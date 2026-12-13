@@ -13,6 +13,162 @@
   /**
    * 构造浏览器与 Node 共用的核心推演引擎实例
    */
+  function stripReasoning(raw) {
+    let s = String(raw || '')
+    s = s.replace(/<(?:think|reasoning|thought)\b[^>]*>[\s\S]*?<\/(?:think|reasoning|thought)>/gi, '')
+    s = s.replace(/<(?:think|reasoning|thought)\b[^>]*>[\s\S]*$/gi, '')
+    return s.trim()
+  }
+
+  function sanitizeJson(src) {
+    let out = '', inStr = false, esc = false
+    for (let i = 0; i < src.length; i++) {
+      const ch = src[i]
+      if (inStr) {
+        if (esc) { out += ch; esc = false }
+        else if (ch === '\\') { out += ch; esc = true }
+        else if (ch === '"') { out += ch; inStr = false }
+        else if (ch === '\r') { /* skip */ }
+        else if (ch === '\n') { out += '\\n' }
+        else if (ch === '\t') { out += '\\t' }
+        else if (ch.charCodeAt(0) < 0x20) { out += ' ' }
+        else { out += ch }
+      } else {
+        if (ch === '"') { out += ch; inStr = true }
+        else if (ch === ',') {
+          let j = i + 1
+          while (j < src.length && /\s/.test(src[j])) j++
+          if (src[j] !== '}' && src[j] !== ']') out += ch
+        } else {
+          out += ch
+        }
+      }
+    }
+    return out
+  }
+
+  function extractBalancedObjects(src) {
+    const res = []
+    let inStr = false, esc = false, depth = 0, start = -1
+    for (let i = 0; i < src.length; i++) {
+      const ch = src[i]
+      if (inStr) {
+        if (esc) esc = false
+        else if (ch === '\\') esc = true
+        else if (ch === '"') inStr = false
+      } else {
+        if (ch === '"') inStr = true
+        else if (ch === '{') { if (depth === 0) start = i; depth++ }
+        else if (ch === '}' && depth > 0) {
+          depth--
+          if (depth === 0 && start >= 0) { res.push(src.slice(start, i + 1)); start = -1 }
+        }
+      }
+    }
+    return res
+  }
+
+  function tryParseObject(cand) {
+    if (!cand) return null
+    for (const s of [cand, sanitizeJson(cand)]) {
+      try {
+        const obj = JSON.parse(s)
+        if (obj && typeof obj === 'object' && !Array.isArray(obj)) return obj
+      } catch {}
+    }
+    return null
+  }
+
+  function readJsonStringField(src, key) {
+    const m = new RegExp('"' + key + '"\\s*:\\s*"').exec(src)
+    if (!m) return ''
+    let out = '', esc = false
+    for (let i = m.index + m[0].length; i < src.length; i++) {
+      const ch = src[i]
+      if (esc) {
+        if (ch === 'n') out += '\n'
+        else if (ch === 'r') out += ''
+        else if (ch === 't') out += '\t'
+        else if (ch === 'u' && /^[0-9a-fA-F]{4}$/.test(src.slice(i + 1, i + 5))) {
+          out += String.fromCharCode(parseInt(src.slice(i + 1, i + 5), 16))
+          i += 4
+        } else out += ch
+        esc = false
+      } else if (ch === '\\') {
+        esc = true
+      } else if (ch === '"') {
+        break
+      } else {
+        out += ch
+      }
+    }
+    return out
+  }
+
+  function recoverTruncatedNarrative(cleaned) {
+    if (!/"body"\s*:\s*"/.test(cleaned)) return null
+    const body = readJsonStringField(cleaned, 'body').trim()
+    if (body.length < 30) return null
+    const out = { body }
+    const title = readJsonStringField(cleaned, 'title').trim()
+    const cg = readJsonStringField(cleaned, 'cg').trim()
+    const location = readJsonStringField(cleaned, 'location').trim()
+    const mood = readJsonStringField(cleaned, 'mood').trim()
+    const memory = readJsonStringField(cleaned, 'memory').trim()
+    if (title) out.title = title
+    if (cg) out.cg = cg
+    if (location) out.location = location
+    if (mood) out.mood = mood
+    if (memory) out.memory = memory
+    const optMatch = cleaned.match(/"options"\s*:\s*\[([\s\S]*?)\]/)
+    if (optMatch) {
+      const opts = []
+      const re = /"((?:\\.|[^"\\])*)"/g
+      let m
+      while ((m = re.exec(optMatch[1]))) {
+        try { opts.push(JSON.parse('"' + m[1] + '"')) } catch { opts.push(m[1]) }
+      }
+      if (opts.length) out.options = opts
+    }
+    return out
+  }
+
+  function parseModelJson(rawText, agent = false) {
+    const cleaned = stripReasoning(rawText)
+    if (!cleaned) return null
+    const candidates = []
+    const fenceRe = /```(?:json)?\s*([\s\S]*?)```/gi
+    let m
+    while ((m = fenceRe.exec(cleaned))) {
+      const block = m[1].trim()
+      if (block) {
+        candidates.push(block)
+        for (const obj of extractBalancedObjects(block)) candidates.push(obj)
+      }
+    }
+    const balanced = extractBalancedObjects(cleaned)
+    const keyRe = agent ? /"(?:kind|action|who|bloc)"\s*:/ : /"body"\s*:/
+    balanced.sort((a, b) => (keyRe.test(b) - keyRe.test(a)) || (b.length - a.length))
+    candidates.push(...balanced)
+    if (cleaned.startsWith('{')) candidates.push(cleaned)
+
+    const seen = new Set()
+    for (const cand of candidates) {
+      if (seen.has(cand)) continue
+      seen.add(cand)
+      const parsed = tryParseObject(cand)
+      if (parsed) return parsed
+    }
+    if (!agent) {
+      const recovered = recoverTruncatedNarrative(cleaned)
+      if (recovered) return recovered
+      if (/<content\b/i.test(cleaned)) return { body: cleaned }
+      const prose = cleaned.replace(/^```(?:\w+)?\s*|\s*```$/g, '').trim()
+      if (prose.length >= 40 && !/^\s*(?:\{\s*"|\[)/.test(prose)) return { body: prose }
+    }
+    return null
+  }
+
   function createRuntime(opts) {
     const card = structuredClone(opts.card)
     const preset = structuredClone(opts.preset)
@@ -66,9 +222,9 @@
             model: agent && c.agent || c.model,
             stream: false,
             temperature: agent ? .45 : .86,
-            max_tokens: agent ? 320 : 3600,
+            max_tokens: agent ? 1024 : 4096,
             messages: [
-              { role: 'system', content: system + '\n仅返回合法 JSON 对象，中文内容。' },
+              { role: 'system', content: system + '\n严格要求：只输出一个合法 JSON 对象，使用中文内容，不要在 JSON 前后附加说明或思考过程；字符串内换行必须转义为 \\n，对话一律使用中文引号“”或「」，严禁在字符串内使用未转义的英文双引号 "。' },
               { role: 'user', content: JSON.stringify(payload) }
             ]
           })
@@ -77,13 +233,14 @@
         throw Error('模型请求失败：' + (err?.message || '网络或跨域受阻') + (opts.isBrowser ? '（纯网页直链调用第三方 API 需服务商开启 CORS，或改用本地演示/本机 Node 版）' : ''))
       }
       check(res.ok, '模型接口 HTTP ' + res.status)
-      const text = (await res.json()).choices?.[0]?.message?.content || ''
-      try {
-        return JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1))
-      } catch {
-        if (!agent && /<content\b/i.test(text)) return { body: text }
-        throw Error('模型未返回可解析 JSON，已保留行动前存档。')
-      }
+      const data = await res.json()
+      const rawContent = data?.choices?.[0]?.message?.content
+      const text = Array.isArray(rawContent)
+        ? rawContent.map(p => (typeof p === 'string' ? p : p?.text || '')).join('')
+        : String(rawContent || '')
+      const parsed = parseModelJson(text, agent)
+      if (parsed) return parsed
+      throw Error('模型未返回可解析 JSON，已保留行动前存档。')
     }
 
     function start(b) {
@@ -179,17 +336,28 @@
       const demo = c.mode === 'demo', active = Object.keys(m).filter(n => m[n].状态 === '在任')
       if (kind === '自由行动') {
         check(t, '请输入行动')
-        if (!demo) {
-          const plan = await llm(c, '你是意图分类器。把玩家的话归为最贴切的一项。只返回 {kind,who,bloc,other,skill}，值严格取自列表。普通对话用自由行动，不推测未下达的命令。', { 输入: t, 类别: actions, 对象: active, 票仓: blocs, 配角: npc.map(v => v.name), 技能: Object.keys(h.技能) }, true)
-          if (actions.includes(plan.kind)) kind = plan.kind
-          if (['军推', '公开卷宗', '交易卷宗', '核验卷宗', '销毁卷宗', '缔结同盟', '起草修正案', '争取地方', '地方稳控'].includes(kind)) throw Error('请手动选择' + kind + '并指定参数')
-          if (active.includes(plan.who)) who = plan.who
-          if (blocs.includes(plan.bloc)) bloc = plan.bloc
-          if (npc.some(n => n.name === plan.other)) other = plan.other
-          if (Object.hasOwn(h.技能, plan.skill)) skill = plan.skill
-        } else {
+        const fallbackKind = () => {
           who = active.find(n => t.includes(n.split('·').pop())) || who
           kind = /全会表决/.test(t) ? '全会表决' : /调查|查阅|追问|核验|侦查/.test(t) ? '调查政敌' : /谈|游说|联络|联系|说服/.test(t) ? '游说委员' : /休整|休息/.test(t) ? '休整' : '自由行动'
+        }
+        if (!demo) {
+          let plan = null
+          try {
+            plan = await llm(c, '你是意图分类器。把玩家的话归为最贴切的一项。只返回 {kind,who,bloc,other,skill}，值严格取自列表。普通对话用自由行动，不推测未下达的命令。', { 输入: t, 类别: actions, 对象: active, 票仓: blocs, 配角: npc.map(v => v.name), 技能: Object.keys(h.技能) }, true)
+          } catch (err) {
+            if (!/JSON/.test(err?.message || '')) throw err
+            fallbackKind()
+          }
+          if (plan) {
+            if (actions.includes(plan.kind)) kind = plan.kind
+            if (['军推', '公开卷宗', '交易卷宗', '核验卷宗', '销毁卷宗', '缔结同盟', '起草修正案', '争取地方', '地方稳控'].includes(kind)) throw Error('请手动选择' + kind + '并指定参数')
+            if (active.includes(plan.who)) who = plan.who
+            if (blocs.includes(plan.bloc)) bloc = plan.bloc
+            if (npc.some(n => n.name === plan.other)) other = plan.other
+            if (Object.hasOwn(h.技能, plan.skill)) skill = plan.skill
+          }
+        } else {
+          fallbackKind()
         }
       }
       const focuses = ['议场发言', '起草修正案', '缔结同盟', '交易卷宗', '游说委员', '调查政敌', '隔离审查', '技能', '先攻']
@@ -306,8 +474,12 @@
         const fallback = { action: profile.trust < 0 ? '窃听挖料' : rand(3) ? plots[preferred] : pick(plots), bloc: rand(3) ? blocs[[0, 2, 1, 3, 0, 1, 4][names.indexOf(n)]] : pick(blocs), intent: profile.goal }
         let v = fallback
         if (c.mode === 'multi') {
-          v = await llm(c, '扮演单一政敌，依据自己立场和有限情报作独立决定。结合个人记忆修正判断。返回 {action,bloc,intent,judgment,speech,partner,move}，partner选同僚关系中的一人，move从结盟、交易、密谋、背叛中选择，背叛需盟约，结盟需信任至少20，judgment是私下对玩家的评价，speech是30字内的本轮公开发言，不得泄露私下情报，行动和票仓必须从候选选取，意图限50字。', { 姓名: n, 同僚关系: factions.own(g, n), 独立记忆: profile, 本人: strip(W[901 + names.indexOf(n)]), 状态: a, 公开局势: forecast(g, kind === '议场发言' ? action : '未披露'), 上轮意图: g.minds[n], 候选: plots, 票仓: blocs }, true)
-          check(plots.includes(v.action) && blocs.includes(v.bloc), '政敌返回了无效指令，本轮未存档')
+          try {
+            const out = await llm(c, '扮演单一政敌，依据自己立场和有限情报作独立决定。结合个人记忆修正判断。返回 {action,bloc,intent,judgment,speech,partner,move}，partner选同僚关系中的一人，move从结盟、交易、密谋、背叛中选择，背叛需盟约，结盟需信任至少20，judgment是私下对玩家的评价，speech是30字内的本轮公开发言，不得泄露私下情报，行动和票仓必须从候选选取，意图限50字。', { 姓名: n, 同僚关系: factions.own(g, n), 独立记忆: profile, 本人: strip(W[901 + names.indexOf(n)]), 状态: a, 公开局势: forecast(g, kind === '议场发言' ? action : '未披露'), 上轮意图: g.minds[n], 候选: plots, 票仓: blocs }, true)
+            if (out && plots.includes(out.action) && blocs.includes(out.bloc)) v = out
+          } catch (err) {
+            if (!/JSON/.test(err?.message || '')) throw err
+          }
         }
         g.minds[n] = String(v.intent || '').slice(0, 80)
         return { n, pair: factions.proposal(g, n, v, rand), speech: typeof v.speech === 'string' ? v.speech.slice(0, 100) : '', judgment: typeof v.judgment === 'string' ? v.judgment.slice(0, 100) : '', action: v.action, bloc: v.bloc, priority: rand(35) - profile.trust / 3 + a.阴谋进度 / 4 - a.对玩家态度 / 3 }
@@ -401,5 +573,5 @@
     }
   }
 
-  return { createRuntime, DEFAULT_SCENES }
+  return { createRuntime, DEFAULT_SCENES, parseModelJson }
 })
