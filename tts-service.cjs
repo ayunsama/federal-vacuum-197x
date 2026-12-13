@@ -1,27 +1,29 @@
 /**
- * 本地多引擎 TTS 合成服务（供 server.cjs 调用）
+ * 本地多引擎 TTS 合成服务（供 server.cjs 与单文件 SEA 版 联邦真空197X.exe 共用）
  * 支持：
- * 1. Breeze TTS 2.0 (HoppouAI/Breeze-TTS-2.cpp 本地服务)：优先使用 tts/voices/<id>.wav 零样本克隆，无参考音时自动走 Voice Design + 实时神态指令
- * 2. Edge-TTS (本机已装 python -m edge_tts)：零体积、19 角色分声线即时出声
- * 3. Custom OpenAI /v1/audio/speech 兼容接口
+ * 1. 自动扫描可执行程序同级目录（tts/breeze、breeze、models 等）中的 Breeze TTS 2.0 引擎与 GGUF 权重，点开游戏即自动后台拉起并在退出时自动回收；
+ * 2. Breeze TTS 2.0：优先使用 tts/voices/<id>.wav + .txt 零样本克隆，无参考音频时自动走 Voice Design + 实时神态指令；
+ * 3. Edge-TTS (本机已装 python -m edge_tts)：零体积、23 角色分声线即时出声；
+ * 4. Custom OpenAI /v1/audio/speech 兼容接口。
  */
 const fs = require('node:fs')
 const path = require('node:path')
 const crypto = require('node:crypto')
 const { spawn } = require('node:child_process')
-const voicesLib = require('./public/engine/voices.js')
 
-const ROOT = __dirname
-const BREEZE_DIR = path.join(ROOT, 'tts', 'breeze')
-const VOICES_DIR = path.join(ROOT, 'tts', 'voices')
-
-function findFiles(dir, predicate) {
+function findFiles(dir, predicate, maxDepth = 3, depth = 0) {
   const out = []
-  if (!fs.existsSync(dir)) return out
-  for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+  if (depth > maxDepth || !dir || !fs.existsSync(dir)) return out
+  let entries = []
+  try { entries = fs.readdirSync(dir, { withFileTypes: true }) } catch { return out }
+  for (const ent of entries) {
+    if (ent.name === 'node_modules' || ent.name === '.git' || ent.name === 'saves') continue
     const full = path.join(dir, ent.name)
-    if (ent.isDirectory()) out.push(...findFiles(full, predicate))
-    else if (predicate(ent.name, full)) out.push(full)
+    if (ent.isDirectory()) {
+      if (depth < maxDepth) out.push(...findFiles(full, predicate, maxDepth, depth + 1))
+    } else if (predicate(ent.name, full)) {
+      out.push(full)
+    }
   }
   return out
 }
@@ -51,25 +53,6 @@ function wrapPcm24kToWav(pcmBuf) {
   return Buffer.concat([header, pcmBuf])
 }
 
-function getLocalRefVoice(actorId) {
-  const cleanId = String(actorId || '').replace(/[^a-z0-9_-]/gi, '')
-  if (!cleanId) return null
-  const wav = path.join(VOICES_DIR, cleanId + '.wav')
-  const txt = path.join(VOICES_DIR, cleanId + '.txt')
-  if (fs.existsSync(wav) && fs.existsSync(txt)) {
-    const refText = fs.readFileSync(txt, 'utf8').trim()
-    if (refText) return { wav, refText }
-  }
-  return null
-}
-
-function listCustomVoices() {
-  if (!fs.existsSync(VOICES_DIR)) return []
-  return fs.readdirSync(VOICES_DIR)
-    .filter(f => f.endsWith('.wav') && fs.existsSync(path.join(VOICES_DIR, f.replace(/\.wav$/, '.txt'))))
-    .map(f => f.replace(/\.wav$/, ''))
-}
-
 async function probeBreeze(breezeUrl) {
   try {
     const u = new URL(breezeUrl)
@@ -92,14 +75,13 @@ function probeEdgeTts() {
   })
 }
 
-async function synthBreeze({ breezeUrl, text, profile, mood, ref }) {
+async function synthBreeze({ breezeUrl, text, profile, mood, ref, voicesLib }) {
   const endpoint = breezeUrl.replace(/\/+$/, '').endsWith('/audio/speech')
     ? breezeUrl.replace(/\/+$/, '')
     : breezeUrl.replace(/\/+$/, '') + '/v1/audio/speech'
   const instruction = voicesLib.buildInstruction(profile, mood)
 
   if (ref) {
-    // 零样本参考声源克隆 + Voice Direction 神态控制
     const form = new FormData()
     form.append('text', text)
     form.append('instructions', mood ? `保持参考声线，当前语气神态：${mood}。` : '保持参考声线，自然沉稳朗读。')
@@ -113,7 +95,6 @@ async function synthBreeze({ breezeUrl, text, profile, mood, ref }) {
     return { buf: wrapPcm24kToWav(raw), mime: 'audio/wav', ext: '.wav', engine: 'breeze-clone' }
   }
 
-  // Voice Design 自然语言捏声线（免参考音频）
   const res = await fetch(endpoint, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -165,7 +146,7 @@ function synthEdge({ text, profile, speed = 1, cacheDir }) {
   })
 }
 
-async function synthCustom({ customUrl, apiKey, model, text, profile, mood }) {
+async function synthCustom({ customUrl, apiKey, model, text, profile, mood, voicesLib }) {
   const res = await fetch(customUrl, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...(apiKey ? { Authorization: 'Bearer ' + apiKey } : {}) },
@@ -184,19 +165,125 @@ async function synthCustom({ customUrl, apiKey, model, text, profile, mood }) {
   return { buf, mime: ct.includes('wav') ? 'audio/wav' : 'audio/mpeg', ext: ct.includes('wav') ? '.wav' : '.mp3', engine: 'custom' }
 }
 
-function createTtsService(saveDir) {
+function createTtsService(saveDir, opts = {}) {
+  const voicesLib = opts.voicesLib || require('./public/engine/voices.js')
+  const baseDir = opts.baseDir || __dirname
   const cacheDir = path.join(saveDir, 'tts_cache')
   fs.mkdirSync(cacheDir, { recursive: true })
 
+  let spawnedChild = null
+  let autoStarted = false
+
+  function searchRoots() {
+    const parent = path.dirname(baseDir)
+    return [
+      path.join(baseDir, 'tts', 'breeze'),
+      path.join(baseDir, 'breeze'),
+      path.join(baseDir, 'models'),
+      baseDir,
+      path.join(parent, 'tts', 'breeze')
+    ]
+  }
+
+  function voiceRoots() {
+    const parent = path.dirname(baseDir)
+    return [
+      path.join(baseDir, 'tts', 'voices'),
+      path.join(baseDir, 'voices'),
+      path.join(parent, 'tts', 'voices')
+    ]
+  }
+
+  function locateBreezeAssets() {
+    let exe = '', model = ''
+    for (const dir of searchRoots()) {
+      const depth = dir === baseDir ? 1 : 3
+      if (!exe) {
+        const hit = findFiles(dir, n => n.toLowerCase() === 'breeze-server.exe', depth)[0]
+        if (hit) exe = hit
+      }
+      if (!model) {
+        const hit = findFiles(dir, n => n.toLowerCase().endsWith('.gguf') && !n.toLowerCase().includes('mmproj'), depth)[0]
+        if (hit) model = hit
+      }
+      if (exe && model) break
+    }
+    return { exe, model }
+  }
+
+  function getLocalRefVoice(actorId) {
+    const cleanId = String(actorId || '').replace(/[^a-z0-9_-]/gi, '')
+    if (!cleanId) return null
+    for (const vDir of voiceRoots()) {
+      const wav = path.join(vDir, cleanId + '.wav')
+      const txt = path.join(vDir, cleanId + '.txt')
+      if (fs.existsSync(wav) && fs.existsSync(txt)) {
+        const refText = fs.readFileSync(txt, 'utf8').trim()
+        if (refText) return { wav, refText }
+      }
+    }
+    return null
+  }
+
+  function listCustomVoices() {
+    const found = new Set()
+    for (const vDir of voiceRoots()) {
+      if (!fs.existsSync(vDir)) continue
+      for (const f of fs.readdirSync(vDir)) {
+        if (f.endsWith('.wav') && fs.existsSync(path.join(vDir, f.replace(/\.wav$/, '.txt')))) {
+          found.add(f.replace(/\.wav$/, ''))
+        }
+      }
+    }
+    return [...found]
+  }
+
+  function stopManagedBreeze() {
+    if (spawnedChild && !spawnedChild.killed) {
+      try { spawnedChild.kill() } catch {}
+      spawnedChild = null
+    }
+  }
+
+  /**
+   * 点开游戏时自动识别同级目录的 Breeze TTS 2.0 引擎与模型，若尚未运行则静默拉起并在退出时自动回收
+   */
+  async function autoStartBreeze(breezeUrl = 'http://127.0.0.1:8080') {
+    const { exe, model } = locateBreezeAssets()
+    if (!exe || !model) return { started: false, reason: 'not_found', exe: !!exe, model: !!model }
+    const already = await probeBreeze(breezeUrl)
+    if (already) return { started: false, alreadyOnline: true, model: path.basename(model) }
+    if (spawnedChild && !spawnedChild.killed) return { started: true, model: path.basename(model) }
+    let portStr = '8080'
+    try { portStr = String(new URL(breezeUrl).port || 8080) } catch {}
+    try {
+      spawnedChild = spawn(exe, [model, '--port', portStr, '--webui'], {
+        cwd: path.dirname(exe),
+        windowsHide: true,
+        stdio: 'ignore'
+      })
+      spawnedChild.on('exit', () => { spawnedChild = null })
+      if (!autoStarted) {
+        autoStarted = true
+        process.on('exit', stopManagedBreeze)
+        process.on('SIGINT', () => { stopManagedBreeze(); process.exit(0) })
+        process.on('SIGTERM', () => { stopManagedBreeze(); process.exit(0) })
+      }
+      return { started: true, pid: spawnedChild.pid, model: path.basename(model), port: portStr }
+    } catch (e) {
+      return { started: false, error: e.message }
+    }
+  }
+
   async function status(breezeUrl = 'http://127.0.0.1:8080') {
-    const exeList = findFiles(BREEZE_DIR, n => n.toLowerCase() === 'breeze-server.exe')
-    const ggufList = findFiles(BREEZE_DIR, n => n.toLowerCase().endsWith('.gguf') && !n.toLowerCase().includes('mmproj'))
+    const { exe, model } = locateBreezeAssets()
     const [breezeOnline, edgeAvailable] = await Promise.all([probeBreeze(breezeUrl), probeEdgeTts()])
     return {
       breezeOnline,
-      breezeInstalled: exeList.length > 0 && ggufList.length > 0,
-      breezeExe: exeList.length > 0,
-      breezeModel: ggufList[0] ? path.basename(ggufList[0]) : '',
+      breezeInstalled: Boolean(exe && model),
+      breezeExe: Boolean(exe),
+      breezeModel: model ? path.basename(model) : '',
+      managedByGame: Boolean(spawnedChild && !spawnedChild.killed),
       edgeAvailable,
       customVoices: listCustomVoices(),
       breezeUrl
@@ -230,10 +317,10 @@ function createTtsService(saveDir) {
 
     let result
     if (active === 'breeze') {
-      result = await synthBreeze({ breezeUrl, text: rawText, profile, mood, ref })
+      result = await synthBreeze({ breezeUrl, text: rawText, profile, mood, ref, voicesLib })
     } else if (active === 'custom') {
       if (!customUrl) throw Error('请先填写自定义 TTS 接口地址')
-      result = await synthCustom({ customUrl, apiKey: reqBody?.apiKey, model: reqBody?.model, text: rawText, profile, mood })
+      result = await synthCustom({ customUrl, apiKey: reqBody?.apiKey, model: reqBody?.model, text: rawText, profile, mood, voicesLib })
     } else {
       result = await synthEdge({ text: rawText, profile, speed, cacheDir })
     }
@@ -242,7 +329,7 @@ function createTtsService(saveDir) {
     return result
   }
 
-  return { status, synthesize }
+  return { status, synthesize, autoStartBreeze, stopManagedBreeze, locateBreezeAssets }
 }
 
 module.exports = { createTtsService }

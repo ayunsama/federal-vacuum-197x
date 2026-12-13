@@ -2,9 +2,10 @@
 /**
  * 将《联邦真空 · 197X》打包为单文件 Windows 离线可执行程序（Node.js 22/24 SEA）
  * 特点：
- *   1. 内嵌全部 data/*.json、public/*、public/engine/*.js 与 public/img/*.png，零外部依赖、免安装 Node.js；
- *   2. 双击即启动本地服务并自动打开浏览器 http://127.0.0.1:19773/，存档自动保存在 exe 同级 saves/ 目录；
- *   3. 用法：node build-exe.mjs
+ *   1. 内嵌全部 data/*.json、public/*（含 tts.js）、public/engine/*.js（含 wargame-map.js、voices.js）、public/img/*.png 与 tts-service.cjs，免安装 Node.js；
+ *   2. 双击即启动本地服务（19773），并自动扫描 exe 同级目录（tts/breeze、breeze、models 等）中的 Breeze TTS 2.0 引擎与 .gguf 模型，识别到即自动无弹窗后台拉起（退出游戏时自动回收进程）；
+ *   3. 自动识别同级 tts/voices/<角色id>.wav + .txt 零样本克隆声源，未放本地模型时自动平滑降级为本机 Edge-TTS / 浏览器语音；
+ *   4. 用法：node build-exe.mjs
  */
 import fs from 'node:fs'
 import path from 'node:path'
@@ -24,6 +25,7 @@ function collectAssets() {
       assets[rel.replace(/\\/g, '/')] = abs
     }
   }
+  addFile('tts-service.cjs')
   for (const dir of ['data', 'public', 'public/engine', 'public/img']) {
     const absDir = path.join(ROOT, dir)
     if (!fs.existsSync(absDir)) continue
@@ -64,7 +66,20 @@ function loadEngine(name) {
   return mod.exports;
 }
 
+function loadEmbeddedModule(key) {
+  const mod = { exports: {} };
+  const fn = new Function('module', 'exports', 'require', '__dirname', '__filename', readText(key));
+  fn(mod, mod.exports, (req) => {
+    if (req === './public/engine/voices.js') return loadEngine('voices.js');
+    return require(req);
+  }, path.dirname(process.execPath), process.execPath);
+  return mod.exports;
+}
+
 const { createRuntime } = loadEngine('runtime.js');
+const voicesLib = loadEngine('voices.js');
+const { createTtsService } = loadEmbeddedModule('tts-service.cjs');
+
 const card = JSON.parse(readText('data/card.json')).data;
 const preset = JSON.parse(readText('data/preset.json'));
 const starts = JSON.parse(readText('data/start.json'));
@@ -106,39 +121,66 @@ const rt = createRuntime({
 });
 const check = rt.check;
 
+const exeDir = path.dirname(process.execPath);
 const port = Number(process.env.PORT || 19773);
-const dir = process.env.FED_SAVES || path.join(path.dirname(process.execPath), 'saves');
+const dir = process.env.FED_SAVES || path.join(exeDir, 'saves');
 fs.mkdirSync(dir, { recursive: true });
+const tts = createTtsService(dir, { baseDir: exeDir, voicesLib });
+
 const slot = (i) => path.join(dir, 'slot' + i + '.json');
 const read = (i) => {
   if (!fs.existsSync(slot(i))) return null;
   return rt.normalizeSave(JSON.parse(fs.readFileSync(slot(i), 'utf8')));
+};
+const readSummary = (i) => {
+  try { return rt.slotSummary(read(i)); } catch { return '存档损坏（可覆盖或导入修复）'; }
+};
+const pickConfig = (raw) => {
+  const out = {};
+  for (const k of ['url', 'model', 'agent', 'mode', 'style', 'difficulty', 'pov', 'tone']) {
+    if (typeof raw?.[k] === 'string') out[k] = raw[k];
+  }
+  return out;
+};
+const safeOrigin = (u) => {
+  try { return new URL(u).origin; } catch { throw Error('接口地址格式无效，请以 https:// 或 http://127.0.0.1 开头'); }
 };
 
 let busy = false;
 async function api(b) {
   const i = b.slot || 1;
   check([1, 2, 3].includes(i), '存档错误');
-  if (b.op === 'preview') return rt.preview(b, read(i));
+  if (b.op === 'preview') {
+    let old = null; try { old = read(i); } catch {}
+    return rt.preview(b, old);
+  }
   if (b.op === 'init') {
-    const slots = [1, 2, 3].map((idx) => rt.slotSummary(read(idx)));
+    const slots = [1, 2, 3].map((idx) => readSummary(idx));
     return { ...rt.initPayload(slots, config()), hostMode: 'exe-standalone' };
   }
+  if (b.op === 'models') {
+    const patch = pickConfig(b.cfg);
+    const c = { ...cfg, ...patch, key: typeof b.cfg?.key === 'string' ? b.cfg.key : '' };
+    if (!c.key && !b.cfg?.clear && safeOrigin(c.url) === safeOrigin(cfg.url)) c.key = cfg.key;
+    return await rt.listModels(c);
+  }
   if (b.op === 'test') {
-    const c = { ...cfg, ...b.cfg };
-    if (!c.key && !c.clear && new URL(c.url).origin === new URL(cfg.url).origin) c.key = cfg.key;
-    if (!b.cfg.testAgent) c.agent = '';
+    const patch = pickConfig(b.cfg);
+    const c = { ...cfg, ...patch, key: typeof b.cfg?.key === 'string' ? b.cfg.key : '' };
+    if (!c.key && !b.cfg?.clear && safeOrigin(c.url) === safeOrigin(cfg.url)) c.key = cfg.key;
+    if (!b.cfg?.testAgent) c.agent = '';
     const reply = await rt.llm(c, '接口测试，返回 {"ok":true}', { test: true }, true);
     check(reply.ok === true, '模型未按要求回复 JSON');
     return { ok: true };
   }
   if (b.op === 'config') {
-    check(['demo', 'single', 'multi'].includes(b.cfg.mode), '未知模式');
-    if (b.cfg.mode !== 'demo') check(b.cfg.model?.trim(), '请填写叙事模型');
-    if (!b.cfg.url) b.cfg.url = cfg.url;
-    if (b.cfg.clear || new URL(b.cfg.url).origin !== new URL(cfg.url).origin) cfg = { ...cfg, key: '' };
-    if (b.cfg.clear) b.cfg.key = '';
-    cfg = { ...cfg, ...b.cfg, key: b.cfg.key || cfg.key };
+    const raw = b.cfg || {}, patch = pickConfig(raw);
+    check(['demo', 'single', 'multi'].includes(patch.mode), '未知模式');
+    if (patch.mode !== 'demo') check(patch.model?.trim(), '请填写叙事模型');
+    if (!patch.url) patch.url = cfg.url;
+    if (raw.clear || safeOrigin(patch.url) !== safeOrigin(cfg.url)) cfg = { ...cfg, key: '' };
+    const nextKey = raw.clear ? '' : (typeof raw.key === 'string' && raw.key ? raw.key : cfg.key);
+    cfg = { ...cfg, ...patch, key: nextKey };
     return config();
   }
   if (b.op === 'load') {
@@ -153,21 +195,32 @@ async function api(b) {
   }
   if (b.op === 'import') {
     const parsed = rt.normalizeSave(b.save);
-    check(parsed && parsed.sd && parsed.sd.主角, '存档格式无效');
     rt.ensureCommit(parsed);
+    const outView = rt.view(parsed);
     fs.writeFileSync(slot(i) + '.tmp', JSON.stringify(parsed));
     fs.renameSync(slot(i) + '.tmp', slot(i));
-    return rt.view(parsed);
+    return outView;
   }
-  check(['turn', 'start'].includes(b.op), '未知操作');
+  check(['turn', 'start', 'undo', 'director'].includes(b.op), '未知操作');
   check(!busy, '本轮尚未结束');
   busy = true;
   try {
-    const old = read(i);
+    let old = null;
+    if (b.op === 'start') {
+      try { old = read(i); } catch { old = null; }
+    } else {
+      old = read(i);
+    }
     let g;
     if (b.op === 'start') {
       check(!old || b.overwrite, '已有存档');
       g = rt.start(b);
+    } else if (b.op === 'undo') {
+      check(old && old.turn === b.turn && old.id === b.id, '进度已变，请重新读档');
+      g = rt.undo(old);
+    } else if (b.op === 'director') {
+      check(old && old.turn === b.turn && old.id === b.id, '进度已变，请重新读档');
+      g = await rt.directorChat(old, b, cfg);
     } else {
       check(old && old.turn === b.turn && old.id === b.id, '进度已变，请重新读档');
       g = await rt.turn(old, b, cfg);
@@ -198,22 +251,45 @@ const url = 'http://127.0.0.1:' + port + '/';
 http.createServer(async (req, res) => {
   try {
     check(req.headers.host === '127.0.0.1:' + port, '请从本机地址访问');
-    if (req.url === '/api') {
-      check(req.method === 'POST' && req.headers['content-type'] === 'application/json' && (!req.headers.origin || req.headers.origin === 'http://127.0.0.1:' + port), '请求错误');
+    const pathname = req.url.split('?')[0];
+    if (pathname === '/api/tts/status' && req.method === 'POST') {
+      check(!req.headers.origin || req.headers.origin === 'http://127.0.0.1:' + port, '请求错误');
+      let body = '';
+      req.setEncoding('utf8');
+      for await (const part of req) { body += part; check(body.length < 16000, '请求过长'); }
+      const parsed = body ? JSON.parse(body) : {};
+      const st = await tts.status(parsed.breezeUrl || 'http://127.0.0.1:8080');
+      res.setHeader('Content-Type', 'application/json');
+      res.end(JSON.stringify(st));
+      return;
+    }
+    if (pathname === '/api/tts' && req.method === 'POST') {
+      check(/^application\\/json\\b/i.test(req.headers['content-type'] || '') && (!req.headers.origin || req.headers.origin === 'http://127.0.0.1:' + port), '请求错误');
+      let body = '';
+      req.setEncoding('utf8');
+      for await (const part of req) { body += part; check(body.length < 32000, '请求过长'); }
+      const audio = await tts.synthesize(JSON.parse(body));
+      res.setHeader('Content-Type', audio.mime);
+      res.setHeader('X-TTS-Engine', audio.engine);
+      res.end(audio.buf);
+      return;
+    }
+    if (pathname === '/api') {
+      check(req.method === 'POST' && /^application\\/json\\b/i.test(req.headers['content-type'] || '') && (!req.headers.origin || req.headers.origin === 'http://127.0.0.1:' + port), '请求错误');
       let body = '';
       req.setEncoding('utf8');
       for await (const part of req) {
         body += part;
-        check(body.length < 300000, '请求过长');
+        check(body.length < 1500000, '请求过长');
       }
       const data = await api(JSON.parse(body));
       res.setHeader('Content-Type', 'application/json');
       res.end(JSON.stringify(data));
       return;
     }
-    const f = req.url === '/' ? 'index.html' : req.url.split('?')[0].slice(1);
+    const f = pathname === '/' ? 'index.html' : pathname.slice(1);
     const assetKey = 'public/' + f;
-    check(/^(index\\.html|app\\.js|council\\.js|council\\.css|style\\.css|web-host\\.js|engine\\/[a-z]+\\.js|img\\/[a-z_]+\\.png)$/.test(f) && ASSET_KEYS.has(assetKey), '未找到');
+    check(/^(index\\.html|app\\.js|council\\.js|tts\\.js|council\\.css|style\\.css|web-host\\.js|engine\\/[a-z0-9-]+\\.js|img\\/[a-z_]+\\.png)$/.test(f) && ASSET_KEYS.has(assetKey), '未找到');
     const ext = f.split('.').pop();
     res.setHeader('Content-Type', MIME[ext] || 'application/octet-stream');
     res.end(readBin(assetKey));
@@ -222,12 +298,18 @@ http.createServer(async (req, res) => {
     res.end(JSON.stringify({ error: e.message }));
   }
 }).listen(port, '127.0.0.1', () => {
-  console.log('===============================================');
+  console.log('=======================================================');
   console.log('  联邦真空 · 197X 离线单文件版已启动');
   console.log('  访问地址: ' + url);
   console.log('  存档目录: ' + dir);
-  console.log('  关闭此窗口即可退出游戏');
-  console.log('===============================================');
+  console.log('  模型扫描: 同级 tts\\\\breeze\\\\ / breeze\\\\ / models\\\\');
+  console.log('  关闭此窗口将自动停止游戏与随行拉起的语音引擎');
+  console.log('=======================================================');
+  tts.autoStartBreeze().then((r) => {
+    if (r?.started) console.log('[语音引擎] 已自动识别并后台拉起 Breeze TTS 2.0：' + r.model + ' (127.0.0.1:' + r.port + ')');
+    else if (r?.alreadyOnline) console.log('[语音引擎] 检测到本地 Breeze TTS 2.0 已在线：' + r.model);
+    else console.log('[语音引擎] 未在同级目录检测到 Breeze 2.0 权重，将自动启用备选语音（把模型放入 tts\\\\breeze\\\\ 即可自动拉起）');
+  }).catch(() => {});
   openBrowser(url);
 }).on('error', (err) => {
   if (err.code === 'EADDRINUSE') {
@@ -246,9 +328,9 @@ function main() {
   const assets = collectAssets()
   const keys = Object.keys(assets)
   const imgCount = keys.filter((k) => k.startsWith('public/img/')).length
-  console.log(`📦 已收集 ${keys.length} 个内嵌资源（含 ${imgCount} 张立绘/场景图）`)
+  console.log(`已收集 ${keys.length} 个内嵌资源（含 ${imgCount} 张立绘/场景图 + TTS 服务模块）`)
   if (imgCount === 0) {
-    console.warn('⚠ 警告：未检测到 public/img/*.png，打包出的 EXE 将缺少图片资源！')
+    console.warn('警告：未检测到 public/img/*.png，打包出的 EXE 将缺少图片资源！')
   }
 
   const entryPath = path.join(OUT_DIR, 'sea-entry.cjs')
@@ -264,10 +346,10 @@ function main() {
     assets
   }, null, 2), 'utf8')
 
-  console.log('🔨 正在生成 Node.js SEA 资源包...')
+  console.log('正在生成 Node.js SEA 资源包...')
   execFileSync(process.execPath, ['--experimental-sea-config', cfgPath], { stdio: 'inherit' })
 
-  console.log('📄 正在复制 Node 运行时并注入单文件资源...')
+  console.log('正在复制 Node 运行时并注入单文件资源...')
   fs.copyFileSync(process.execPath, EXE_PATH)
   const npxBin = process.platform === 'win32' ? 'npx.cmd' : 'npx'
   execFileSync(npxBin, [
@@ -280,7 +362,8 @@ function main() {
   ], { stdio: 'inherit', shell: process.platform === 'win32' })
 
   const sizeMB = (fs.statSync(EXE_PATH).size / 1024 / 1024).toFixed(2)
-  console.log(`\n✅ 离线单文件版已生成: ${EXE_PATH} (${sizeMB} MB)`)
+  console.log(`\n离线单文件版已生成: ${EXE_PATH} (${sizeMB} MB)`)
+  console.log('将 tts/breeze/（含 breeze-server.exe 与 .gguf 模型）放到 EXE 同级目录，双击即可自动识别并拉起本地配音！')
 }
 
 main()

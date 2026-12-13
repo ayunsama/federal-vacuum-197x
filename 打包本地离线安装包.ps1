@@ -25,6 +25,11 @@ foreach ($item in $copyItems) {
     Copy-Item -Path $p -Destination $OutDir -Recurse -Force
   }
 }
+$builtExe = Join-Path $src 'dist-exe\联邦真空197X.exe'
+if (Test-Path -LiteralPath $builtExe) {
+  Copy-Item -LiteralPath $builtExe -Destination (Join-Path $OutDir '联邦真空197X.exe') -Force
+  Write-Host '[OK] 已打包单文件 联邦真空197X.exe（免装 Node.js，双击自动识别同级 tts\breeze\ 并拉起配音）'
+}
 
 $totalMB = [math]::Round(((Get-ChildItem -Path $OutDir -Recurse -File | Measure-Object -Property Length -Sum).Sum / 1MB), 1)
 Write-Host ("[OK] 本地离线安装包已生成：" + $OutDir + "（总计 " + $totalMB + " MB）")

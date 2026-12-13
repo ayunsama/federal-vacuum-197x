@@ -213,6 +213,10 @@ http.createServer(async (req, res) => {
 }).listen(port, '127.0.0.1', () => {
   const url = 'http://127.0.0.1:' + port + '/'
   console.log('联邦真空 197X  ' + url + '  Ctrl+C 关闭')
+  tts.autoStartBreeze().then(r => {
+    if (r?.started) console.log('[语音引擎] 已自动识别并后台拉起本地 Breeze TTS 2.0：' + r.model + ' (127.0.0.1:' + r.port + ')')
+    else if (r?.alreadyOnline) console.log('[语音引擎] 检测到本地 Breeze TTS 2.0 已在线：' + r.model)
+  }).catch(() => {})
   if (process.argv.includes('--open') && process.platform === 'win32') {
     require('node:child_process').spawn('explorer.exe', [url], { windowsHide: true, stdio: 'ignore', detached: true }).unref()
   }
