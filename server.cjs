@@ -176,8 +176,9 @@ http.createServer(async (req, res) => {
       res.end(JSON.stringify(data))
       return
     }
-    const f = req.url === '/' ? 'index.html' : req.url.slice(1)
-    check(/^(index\.html|app\.js|council\.js|council\.css|style\.css|web-host\.js|engine\/[a-z]+\.js|img\/[a-z_]+\.png)$/.test(f) && fs.existsSync('public/' + f), '未找到')
+    const pathname = req.url.split('?')[0]
+    const f = pathname === '/' ? 'index.html' : pathname.slice(1)
+    check(/^(index\.html|app\.js|council\.js|council\.css|style\.css|web-host\.js|engine\/[a-z0-9-]+\.js|img\/[a-z_]+\.png)$/.test(f) && fs.existsSync('public/' + f), '未找到')
     const ext = f.split('.').pop()
     res.setHeader('Content-Type', ({ js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', html: 'text/html; charset=utf-8', png: 'image/png' })[ext])
     res.end(fs.readFileSync('public/' + f))
