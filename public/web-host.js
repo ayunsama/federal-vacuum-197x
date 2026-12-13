@@ -73,7 +73,18 @@
   }
 
   function writeRawSlot(i, g) {
-    localStorage.setItem(STORAGE_PREFIX + i, JSON.stringify(g))
+    for (;;) {
+      try {
+        localStorage.setItem(STORAGE_PREFIX + i, JSON.stringify(g))
+        return
+      } catch (err) {
+        if (Array.isArray(g._history) && g._history.length > 0) {
+          g._history = g._history.slice(1)
+          continue
+        }
+        throw err
+      }
+    }
   }
 
   async function api(op, args = {}) {
@@ -122,7 +133,7 @@
       return rt.view(parsed)
     }
 
-    check(['turn', 'start'].includes(op), '未知操作')
+    check(['turn', 'start', 'undo'].includes(op), '未知操作')
     check(!busy, '本轮尚未结束')
     busy = true
     try {
@@ -131,6 +142,9 @@
       if (op === 'start') {
         check(!old || args.overwrite, '已有存档')
         g = rt.start(args)
+      } else if (op === 'undo') {
+        check(old && old.turn === args.turn && old.id === args.id, '进度已变，请重新读档')
+        g = rt.undo(old)
       } else {
         check(old && old.turn === args.turn && old.id === args.id, '进度已变，请重新读档')
         g = await rt.turn(old, args, cfg)

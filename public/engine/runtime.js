@@ -292,10 +292,29 @@
         chains: council.dossierChains(g),
         motion: g.motion,
         floorEvents: (g.floorEvents || []).slice(-10),
+        canUndo: Array.isArray(g._history) && g._history.length > 0,
+        undoCount: Array.isArray(g._history) ? g._history.length : 0,
+        _history: undefined,
         profiles: undefined,
         minds: undefined,
         memory: undefined
       }
+    }
+
+    const MAX_HISTORY = 10
+
+    function snapshotOf(g) {
+      const copy = structuredClone(g)
+      delete copy._history
+      return copy
+    }
+
+    function undo(g) {
+      check(Array.isArray(g?._history) && g._history.length > 0, '当前已在最早可回退节点，无法继续回退')
+      const hist = g._history.slice(0, -1)
+      const prev = structuredClone(g._history.at(-1))
+      prev._history = hist
+      return prev
     }
 
     function preview(b, old) {
@@ -327,6 +346,8 @@
       check(!g.end, '本局已结束')
       const s = g.sd, h = s.主角, w = s.世界状态, m = s.主席团成员, pr = h.政治资源
       council.ensure(g, names)
+      const prevHistory = Array.isArray(g._history) ? g._history : []
+      const preTurnSnapshot = snapshotOf(g)
       const before = resources(pr, w)
       const beforeAtt = Object.fromEntries(Object.entries(m).map(([n, v]) => [n, v.对玩家态度]))
       const beforeBlocs = Object.fromEntries(Object.entries(s.地方与部门票仓).map(([k, v]) => [k, v.倾向]))
@@ -532,6 +553,7 @@
       for (const [k, v] of Object.entries(s.地方与部门票仓)) if (v.倾向 !== beforeBlocs[k]) deltas.push({ label: k + '倾向', from: beforeBlocs[k], to: v.倾向, delta: v.倾向 - beforeBlocs[k], reason, category: 'bloc' })
       for (const p of g.provinces || []) if (p.score !== beforeProvs[p.name]) deltas.push({ label: p.name + '倾向', from: beforeProvs[p.name], to: p.score, delta: p.score - beforeProvs[p.name], reason, category: 'province' })
       g.log.push({ ...next, kind, action, location: next.location || w.地点, receipts, day: w.天数, time: w.时刻, changes, deltas: deltas.slice(0, 12) })
+      g._history = [...prevHistory, preTurnSnapshot].slice(-MAX_HISTORY)
       return g
     }
 
@@ -567,7 +589,7 @@
     }
 
     return {
-      start, view, preview, turn, llm, check, normalizeSave, initPayload,
+      start, view, preview, turn, undo, llm, check, normalizeSave, initPayload,
       ensureCommit: g => { council.ensure(g, names); g.worldVersion = 4; g.id = uuid(); return g },
       slotSummary: g => g ? g.sd.主角.姓名 + ' · 第' + g.sd.世界状态.天数 + '天 · ' + g.turn + '轮' : '空白'
     }

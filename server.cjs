@@ -103,7 +103,7 @@ async function api(b) {
     fs.renameSync(slot(i) + '.tmp', slot(i))
     return rt.view(parsed)
   }
-  check(['turn', 'start'].includes(b.op), '未知操作')
+  check(['turn', 'start', 'undo'].includes(b.op), '未知操作')
   check(!busy, '本轮尚未结束')
   busy = true
   try {
@@ -112,6 +112,9 @@ async function api(b) {
     if (b.op === 'start') {
       check(!old || b.overwrite, '已有存档')
       g = rt.start(b)
+    } else if (b.op === 'undo') {
+      check(old && old.turn === b.turn && old.id === b.id, '进度已变，请重新读档')
+      g = rt.undo(old)
     } else {
       check(old && old.turn === b.turn && old.id === b.id, '进度已变，请重新读档')
       g = await rt.turn(old, b, cfg)
@@ -134,7 +137,7 @@ http.createServer(async (req, res) => {
       req.setEncoding('utf8')
       for await (const part of req) {
         body += part
-        check(body.length < 300000, '请求过长')
+        check(body.length < 1500000, '请求过长')
       }
       const data = await api(JSON.parse(body))
       res.setHeader('Content-Type', 'application/json')

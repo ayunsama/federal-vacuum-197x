@@ -576,13 +576,25 @@ function workbenchBar(){
  </section>`
 }
 
+function undoTurn(){
+ if(!g?.canUndo)return
+ if(!confirm('确定回退到第 '+(g.turn-1)+' 轮？本轮剧情、掷骰结果与状态变动将被撤销。'))return
+ task(async()=>{
+  $('#notice').textContent='正在回退至第 '+(g.turn-1)+' 轮…'
+  g=await api('undo',{id:g.id,turn:g.turn})
+  play()
+  flashTransition('已回退至上一轮','已恢复第 '+g.turn+' 轮行动前的完整存档状态','gold')
+ })
+}
+
 function play(i=g.log.length-1){
  const s=g.sd,h=s.主角,w=s.世界状态,v=g.log[i],past=i!==g.log.length-1
  document.body.classList.add('reading')
  document.body.dataset.day=String(w.天数||1)
  document.body.classList.toggle('crisis-alert',w.局势紧张度>=65||!!s.待处理事件)
- $('main').innerHTML=`<div class="between rail"><div class="meta">档案 0${slot}　/　${w.当前阶段}　/　${past?'回看第 '+i+' 轮 · 侧栏为当前局势':'第 '+g.turn+' 轮'}</div><div><button onclick="play()">最新进度 · 第 ${g.turn} 轮</button> ${past||g.end?'':'<button class="red" onclick="document.getElementById(\'choice\').scrollIntoView({behavior:\'smooth\'})">拟定指令 ↓</button>'}</div></div>${past?'':guideBanner()}${workbenchBar()}${politicalTools()}<div class="two"><div>${report(v)}
- ${past?'<button onclick="play()">返回最新进度</button>':g.end?'<h2>'+esc(g.end)+'</h2>':`<section id="choice" class="box"><div class="between"><h2>拟定书记处指令</h2><button type="button" class="link-btn" onclick="openTutorial(2)">看不懂选项？点此看分类说明</button></div><div class="choice-hint">${esc(nextStepHint())}</div>${v.options.map((o,k)=>`<button class="opt" data-k="${k}">0${k+1}　${esc(o)}</button>`).join('')}<textarea id="text" rows="3" placeholder="输入行动，或点选上方建议后修改。"></textarea><div class="quick-bar"><span class="qb-label">常用快捷</span>${CORE_QUICK_ACTIONS.map(([k,sub,tip])=>`<button type="button" class="qa-pill" data-kind="${esc(k)}" title="${esc(tip)}"><b>${esc(k)}</b><small>${esc(sub)}</small></button>`).join('')}</div><div class="row">${field('全部指令（已分组）',renderKindSelect('自由行动'))}<div class="row" id="args"></div></div><div id="actionPreview"></div><div class="between"><small>${data.config.mode==='demo'?'本地演示仅提供结算，建议手选明确指令（如游说/调查/发言）':'已选择模型叙事'} · 自动存档</small><button class="red" id="send">执行行动 →</button></div></section>`}</div>${status()}</div>
+ const undoBtn=`<button type="button" onclick="undoTurn()" ${g.canUndo?'':'disabled'} title="${g.canUndo?'撤销最近一轮并恢复行动前存档（可连续回退 '+g.undoCount+' 轮）':'当前已在最早可回退节点'}">↶ 回退上一轮${g.canUndo?' ('+g.undoCount+')':''}</button>`
+ $('main').innerHTML=`<div class="between rail"><div class="meta">档案 0${slot}　/　${w.当前阶段}　/　${past?'回看第 '+i+' 轮 · 侧栏为当前局势':'第 '+g.turn+' 轮'}</div><div><button onclick="play()">最新进度 · 第 ${g.turn} 轮</button> ${undoBtn} ${past||g.end?'':'<button class="red" onclick="document.getElementById(\'choice\').scrollIntoView({behavior:\'smooth\'})">拟定指令 ↓</button>'}</div></div>${past?'':guideBanner()}${workbenchBar()}${politicalTools()}<div class="two"><div>${report(v)}
+ ${past?'<button onclick="play()">返回最新进度</button>':g.end?`<section class="box"><div class="between"><h2>${esc(g.end)}</h2>${g.canUndo?'<button type="button" class="red" onclick="undoTurn()">↶ 回退上一轮重选</button>':''}</div></section>`:`<section id="choice" class="box"><div class="between"><h2>拟定书记处指令</h2><button type="button" class="link-btn" onclick="openTutorial(2)">看不懂选项？点此看分类说明</button></div><div class="choice-hint">${esc(nextStepHint())}</div>${v.options.map((o,k)=>`<button class="opt" data-k="${k}">0${k+1}　${esc(o)}</button>`).join('')}<textarea id="text" rows="3" placeholder="输入行动，或点选上方建议后修改。"></textarea><div class="quick-bar"><span class="qb-label">常用快捷</span>${CORE_QUICK_ACTIONS.map(([k,sub,tip])=>`<button type="button" class="qa-pill" data-kind="${esc(k)}" title="${esc(tip)}"><b>${esc(k)}</b><small>${esc(sub)}</small></button>`).join('')}</div><div class="row">${field('全部指令（已分组）',renderKindSelect('自由行动'))}<div class="row" id="args"></div></div><div id="actionPreview"></div><div class="between"><small>${data.config.mode==='demo'?'本地演示仅提供结算，建议手选明确指令（如游说/调查/发言）':'已选择模型叙事'} · 自动存档</small><button class="red" id="send">执行行动 →</button></div></section>`}</div>${status()}</div>
  ${past||g.end?'':`<div class="mobile-dock"><button onclick="meeting()">会议厅</button><button onclick="$('#map').click()">地图</button><button onclick="vault()">档案室</button><button onclick="bulletin()">简报</button><button class="red" onclick="document.getElementById('choice').scrollIntoView({behavior:'smooth'})">下达指令</button></div>`}`
  if($('#hideGuide'))$('#hideGuide').onclick=()=>{try{localStorage.setItem('fed197x_guide_hide','1')}catch{}$('#guideBanner')?.remove()}
  window.scrollTo(0,0);if(!$('#kind'))return
