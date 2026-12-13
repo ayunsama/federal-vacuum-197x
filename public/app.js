@@ -70,7 +70,88 @@ function showDeltaToasts(deltas){
  })
 }
 
-$('#book').onclick=()=>modal('<h2>联邦档案馆</h2>'+data.books.map(([n,t])=>info(n,`<p class="body">${esc(t)}</p>`)).join('')+data.npc.map(a=>info(a.name,img(a.id)+esc(a.raw.replace(/<[^>]+>/g,'').replaceAll('][','] · [')))).join(''))
+const ARCHIVE_CATS=[
+ ['all','全部归档','★'],
+ ['历史','历史与冷战','📜'],
+ ['地点','地理与地标','🗺️'],
+ ['体制','体制与规则','🏛️'],
+ ['主席团','主席团七席','👤'],
+ ['配角','中枢棋子','♟️']
+]
+
+function formatArchiveBody(item){
+ if(item.fields&&item.fields.length){
+  return `<div class="arc-kv-grid">${item.fields.map(([k,v])=>`<div class="arc-kv-card ${/筹码|弱点|秘密|黑料/.test(k)?'highlight':''}"><span>${esc(k)}</span><p>${esc(v)}</p></div>`).join('')}</div>`
+ }
+ const lines=String(item.body||'').split('\n').map(l=>l.trim()).filter(Boolean)
+ const out=[]
+ for(const line of lines){
+  if(/^【[^】]+】/.test(line)){
+   const m=line.match(/^(【[^】]+】)(.*)$/)
+   out.push(`<h4 class="arc-sec">${esc(m[1])}</h4>`+(m[2].trim()?`<p class="arc-p">${esc(m[2].trim())}</p>`:''))
+  }else if(/^[-•·]\s*/.test(line)){
+   const body=line.replace(/^[-•·]\s*/,'')
+   const kv=body.match(/^([^:：]{1,18})[:：]\s*(.+)$/)
+   out.push(kv?`<div class="arc-li"><b>${esc(kv[1])}</b><span>${esc(kv[2])}</span></div>`:`<div class="arc-li"><span>${esc(body)}</span></div>`)
+  }else{
+   const kv=line.match(/^([^:：]{1,16})[:：]\s*(.+)$/)
+   if(kv&&!/^(?:http|https)/.test(kv[1])){
+    out.push(`<div class="arc-row"><b>${esc(kv[1])}</b><span>${esc(kv[2])}</span></div>`)
+   }else{
+    out.push(`<p class="arc-p">${esc(line)}</p>`)
+   }
+  }
+ }
+ return out.join('')
+}
+
+function openArchive(){
+ const items=Array.isArray(data?.bookArchive)&&data.bookArchive.length?data.bookArchive:data.books.map(([n,t],i)=>({id:i,cat:'历史',code:'DOC-'+String(i+1).padStart(2,'0'),title:n,sub:'',body:t}))
+ let curCat='all',query='',curId=items[0]?.id
+ modal(`<div id="archive">
+  <div class="arc-top">
+   <div><div class="meta">中央书记处 · 机要资料室</div><h2>联邦机要档案馆</h2></div>
+   <input id="arcSearch" type="search" placeholder="搜索人名、地名、机构或关键词…">
+  </div>
+  <div class="arc-tabs" id="arcTabs"></div>
+  <div class="arc-layout">
+   <aside class="arc-nav" id="arcNav"></aside>
+   <div class="arc-reader" id="arcReader"></div>
+  </div>
+ </div>`)
+ const render=()=>{
+  const q=query.trim().toLowerCase()
+  const filtered=items.filter(it=>(curCat==='all'||it.cat===curCat)&&(!q||(it.title+it.sub+it.body+it.code).toLowerCase().includes(q)))
+  if(!filtered.some(x=>x.id===curId))curId=filtered[0]?.id
+  $('#arcTabs').innerHTML=ARCHIVE_CATS.map(([k,label,icon])=>{
+   const cnt=k==='all'?items.length:items.filter(x=>x.cat===k).length
+   return `<button type="button" data-cat="${k}" class="${curCat===k?'active':''}">${icon} ${label} <span>${cnt}</span></button>`
+  }).join('')
+  $('#arcTabs').querySelectorAll('button').forEach(b=>b.onclick=()=>{curCat=b.dataset.cat;render()})
+
+  const nav=$('#arcNav')
+  if(!filtered.length){
+   nav.innerHTML='<div class="arc-empty">未检索到匹配档案</div>'
+   $('#arcReader').innerHTML='<div class="arc-empty">请更换关键词或切换分类</div>'
+   return
+  }
+  const groups=curCat==='all'?ARCHIVE_CATS.slice(1).map(([k,label,icon])=>({k,label:icon+' '+label,list:filtered.filter(x=>x.cat===k)})).filter(g=>g.list.length):[{k:curCat,label:'',list:filtered}]
+  nav.innerHTML=groups.map(gr=>`${gr.label?`<div class="arc-group-title">${gr.label}</div>`:''}${gr.list.map(it=>`<button type="button" class="arc-item ${it.id===curId?'active':''}" data-id="${esc(it.id)}">${it.avatar?`<img class="arc-thumb" src="img/${esc(it.avatar)}.png" alt="">`:`<span class="arc-code">${esc(it.code)}</span>`}<span class="arc-item-txt"><b>${esc(it.title)}</b>${it.sub?`<small>${esc(it.sub)}</small>`:''}</span></button>`).join('')}`).join('')
+  nav.querySelectorAll('.arc-item').forEach(b=>b.onclick=()=>{curId=items.find(x=>String(x.id)===b.dataset.id)?.id;render()})
+
+  const active=filtered.find(x=>x.id===curId)||filtered[0]
+  $('#arcReader').innerHTML=`<div class="arc-paper">
+   <div class="arc-paper-head">
+    <div class="arc-paper-meta"><span class="arc-stamp">${esc(active.code)}</span><span class="arc-cat-pill">${esc(active.cat)}归档</span></div>
+    ${active.avatar?`<div class="arc-profile"><img src="img/${esc(active.avatar)}.png" alt="${esc(active.title)}"><div><h3>${esc(active.title)}</h3><div class="arc-sub">${esc(active.sub||'')}</div>${active.tags?.length?`<div class="arc-tags">${active.tags.map(t=>`<span>${esc(t)}</span>`).join('')}</div>`:''}</div></div>`:`<h3>${esc(active.title)}</h3>${active.sub?`<div class="arc-sub">${esc(active.sub)}</div>`:''}`}
+   </div>
+   <div class="arc-paper-body">${formatArchiveBody(active)}</div>
+  </div>`
+ }
+ $('#arcSearch').oninput=e=>{query=e.target.value;render()}
+ render()
+}
+$('#book').onclick=openArchive
 $('#models').onclick=()=>{
  const c=data.config
  modal(`<h2>叙事与政敌</h2>${field('推演方式',sel('mode',modes,c.mode))}<small>多代理每轮最多 8 次请求。启用模型后，剧情、设定与行动会发往下方服务。密钥仅保留在本次服务进程。</small>${['url','model','agent','key'].map((k,i)=>field(['OpenAI 兼容接口根地址（含 /v1）','叙事模型','政敌及意图模型（留空复用）','API Key'][i],`<input id="${k}" type="${k==='key'?'password':'text'}" value="${esc(c[k])}" placeholder="${k==='key'&&c.hasKey?'已设置，留空沿用':''}">`)).join('')}<label><input id="clear" type="checkbox"> 清除此进程中的密钥</label>
