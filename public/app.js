@@ -79,6 +79,144 @@ const ARCHIVE_CATS=[
  ['配角','中枢棋子','♟️']
 ]
 
+const CORE_QUICK_ACTIONS=[
+ ['自由行动','通用指令','直接输入你想做的事'],
+ ['游说委员','私下拉票','私下谈话拉近态度'],
+ ['调查政敌','挖料压谋','查黑料并压制阴谋'],
+ ['议场发言','公开定调','当众表态试探各席'],
+ ['休整','推进时段','回满 3 AP 推进 6h']
+]
+
+const ACTION_GROUPS=[
+ {label:'★ 核心常用（新手推荐）',items:['自由行动','游说委员','调查政敌','议场发言','休整']},
+ {label:'🏛 议会、结盟与票仓',items:['起草修正案','缔结同盟','主席团表决','拉拢票仓','全会表决']},
+ {label:'🗂 卷宗与秘密情报',items:['核验卷宗','公开卷宗','交易卷宗','销毁卷宗','接触配角']},
+ {label:'🗺 地方与国际局势',items:['争取地方','地方稳控','缓和局势','安抚工潮','西欧贷款']},
+ {label:'⚔ 强力审查与 1v1 对决',items:['隔离审查','军推','技能','先攻','恢复']}
+]
+
+const TUTORIAL_STEPS=[
+ {
+  tag:'STEP 01 / 04 · 胜负规则',
+  title:'七天两步接班：主席团 4 票 → 全会 61 票',
+  lead:'1974 年凌晨 03:17，老书记维尔纳骤逝。你扮演七位主席团委员之一，需要在 7 天（168 小时）国丧内完成合法接班。',
+  cards:[
+   ['第一步 · 主席团授权（≥ 4 / 7 票）','通过游说、起草修正案或卷宗交易拉拢至少 3 名同僚（加上自己共 4 票），在「主席团会议厅」发起表决通过授权。'],
+   ['第二步 · 中央全会追认（≥ 61 / 120 票）','前六天同时经营五大票仓与四大加盟共和国；到了第 7 天且已获主席团授权，发起「全会表决」过半即正式登顶。'],
+   ['三条红线 · 切勿触碰','合法性跌至 0、遭到政敌隔离审查落马，或 168 小时倒计时归零仍未完成双重授权，都会直接出局。']
+  ]
+ },
+ {
+  tag:'STEP 02 / 04 · 回合节奏',
+  title:'每时段 3 点行动点，点推荐指令就能直接玩',
+  lead:'不必一开始就研究全部面板。每轮只需看清三件事：上方剧情与回执、右侧席位态度、下方拟定指令。',
+  cards:[
+   ['最省心的玩法','每轮剧情下方都会给出 01–04 条现成建议，点击即可填入输入框；也可以直接点快捷栏里的 5 个「核心常用」指令。'],
+   ['行动点（AP）与时间推进','每次行动消耗 1 AP；用完 3 AP 或主动「休整」后，时间推进 6 小时并回满 AP，同时政敌会在暗中拉票、窃听或结盟。'],
+   ['看懂右侧态势栏','重点关注「主席团席位」的态度与阴谋条：态度转正就能争取投票，阴谋条快满时务必用「调查政敌」打断。']
+  ]
+ },
+ {
+  tag:'STEP 03 / 04 · 指令分组指南',
+  title:'25 个指令不用死记，按场景现用现找',
+  lead:'下方指令已按用途分为 5 大组，平时 90% 的回合只用「核心常用」，其余专业手段在对应机关一键调用更顺手：',
+  cards:[
+   ['想锁死关键赞成票','点上方「主席团会议厅」查看各席政治压力，直接点击「写修正案」或「暂停私谈」就能自动填好对应指令。'],
+   ['查到黑料怎么用','先去「机密卷宗」核验真伪（谨防伪造反噬）；核实后可「公开卷宗」重创对手，或「交易卷宗」直接换取赞成票。'],
+   ['地方危机与掀桌手段','「联邦地图」亮起红点时再做「地方稳控 / 争取地方」；「军推」需紧张度 ≥ 60 解锁；「技能 / 先攻」仅在 1v1 撕破脸时使用。']
+  ]
+ },
+ {
+  tag:'STEP 04 / 04 · 演示模式与大模型',
+  title:'不接 API 也能玩，接入模型解锁完整小说叙事',
+  lead:'游戏内置完整本地规则引擎，随时可在右上角「模型设置」切换模式，进度全部自动存档。',
+  cards:[
+   ['本地演示 · 无模型','零配置直接游玩全部政治推演、投票唱票、证据链与地图事件；建议优先选择明确行动（如游说、调查、修正案）。'],
+   ['单模型 / 多代理叙事','填入 OpenAI 兼容接口地址、模型名与 API Key 即可生成完整政斗小说剧情，并支持「自由行动」任意输入计策。'],
+   ['随时回看与重开','顶部「世界书」可随时翻阅联邦史与七人档案；「新手教程」随时可再次打开。']
+  ]
+ }
+]
+
+function openTutorial(step=0){
+ const idx=Math.max(0,Math.min(TUTORIAL_STEPS.length-1,step))
+ const s=TUTORIAL_STEPS[idx]
+ modal(`<div class="tut-box">
+  <div class="tut-top">
+   <div class="meta">${esc(s.tag)}</div>
+   <h2>${esc(s.title)}</h2>
+   <p class="tut-lead">${esc(s.lead)}</p>
+  </div>
+  <div class="tut-tabs">${TUTORIAL_STEPS.map((t,i)=>`<button type="button" class="${i===idx?'active':''}" onclick="openTutorial(${i})">0${i+1} ${esc(t.tag.split('·')[1].trim())}</button>`).join('')}</div>
+  <div class="tut-cards">${s.cards.map(([h,p])=>`<div class="tut-card"><b>${esc(h)}</b><p>${esc(p)}</p></div>`).join('')}</div>
+  <div class="tut-foot">
+   <button type="button" ${idx===0?'disabled':''} onclick="openTutorial(${idx-1})">← 上一步</button>
+   <span>${idx+1} / ${TUTORIAL_STEPS.length}</span>
+   ${idx<TUTORIAL_STEPS.length-1
+    ?`<button type="button" class="red" onclick="openTutorial(${idx+1})">下一步 →</button>`
+    :`<button type="button" class="red" id="tutDone">明白了，开始执政 ✓</button>`}
+  </div>
+ </div>`)
+ if($('#tutDone'))$('#tutDone').onclick=()=>{try{localStorage.setItem('fed197x_tutorial_seen','1')}catch{}$('dialog').close()}
+}
+
+function renderKindSelect(selected='自由行动'){
+ const h=g.sd.主角,w=g.sd.世界状态
+ const hasFile=Object.values(h.机密档案库||{}).some(f=>!f.已使用&&!f.已销毁)
+ const used=new Set()
+ const labelFor=k=>{
+  if(k==='全会表决'&&(!g.auth||w.天数!==7))return k+'（需主席团授权且第7天）'
+  if(k==='军推'&&w.局势紧张度<60)return k+'（紧张度≥60解锁）'
+  if(['公开卷宗','交易卷宗','核验卷宗','销毁卷宗'].includes(k)&&!hasFile)return k+'（暂无在库卷宗）'
+  return k
+ }
+ const groupsHtml=ACTION_GROUPS.map(gr=>{
+  const opts=gr.items.filter(k=>data.actions.includes(k))
+  opts.forEach(k=>used.add(k))
+  return `<optgroup label="${esc(gr.label)}">${opts.map(k=>`<option value="${esc(k)}" ${k===selected?'selected':''}>${esc(labelFor(k))}</option>`).join('')}</optgroup>`
+ }).join('')
+ const rest=data.actions.filter(k=>!used.has(k))
+ const restHtml=rest.length?`<optgroup label="其他指令">${rest.map(k=>`<option value="${esc(k)}" ${k===selected?'selected':''}>${esc(k)}</option>`).join('')}</optgroup>`:''
+ return `<select id="kind">${groupsHtml}${restHtml}</select>`
+}
+
+function nextStepHint(){
+ const w=g.sd.世界状态,h=g.sd.主角
+ const hasUnverified=Object.values(h.机密档案库||{}).some(f=>!f.已使用&&!f.已销毁&&!f.已核验)
+ const crisis=(g.provinces||[]).find(p=>p.crisis&&p.crisis!=='局势暂稳')
+ const highPlot=Object.entries(g.sd.主席团成员).find(([,m])=>m.状态==='在任'&&m.阴谋进度>=65)
+ if(g.auth&&w.天数===7)return '决战窗口已开：你已获主席团授权，请确认右侧 120 席预计赞成 ≥ 61 后，发起「全会表决」完成接班。'
+ if(g.turn===0)return '开局指引：可直接点上方 01–04 推荐行动，或先用下方「游说委员 / 调查政敌」试探同僚口风。'
+ if(highPlot)return '警报：'+highPlot[0].split('·').at(-1)+' 阴谋进度已达 '+highPlot[1].阴谋进度+'%，建议立刻使用「调查政敌」压制并挖料。'
+ if(hasUnverified)return '档案提示：你手上有未核验的机密卷宗，公开前建议先执行「核验卷宗」避免伪造反噬。'
+ if(crisis)return '地方急报：'+crisis.name+'出现「'+crisis.crisis+'」，可在「联邦地图」或下拉菜单中执行「地方稳控」。'
+ if(!g.auth){
+  const allies=Object.values(g.sd.主席团成员).filter(m=>m.状态==='在任'&&m.对玩家态度>=15).length
+  if(allies>=3)return '表决窗口：已有 '+allies+' 位同僚倾向我方，可前往「主席团会议厅」检视条件并发起「主席团表决」。'
+  return '阶段目标：先凑齐主席团 4 票授权——建议多用「游说委员」拉近态度，或在「主席团会议厅」起草修正案锁定赞成票。'
+ }
+ return '阶段目标：已获主席团授权！请利用剩余时间用「拉拢票仓 / 争取地方」将 120 席预计赞成票推过 61 票，等待第 7 天全会表决。'
+}
+
+function guideBanner(){
+ if(g.end)return ''
+ let hidden=false
+ try{hidden=localStorage.getItem('fed197x_guide_hide')==='1'}catch{}
+ if(hidden)return ''
+ const s1=g.turn>0,s2=!!g.auth,s3=!!g.ratified
+ return `<section class="guide-banner" id="guideBanner">
+  <div class="gb-head">
+   <div><span class="meta">新手执政向导 · 三步主线目标</span><b>${esc(nextStepHint())}</b></div>
+   <div class="gb-btns"><button type="button" onclick="openTutorial(0)">30 秒图文教程</button><button type="button" id="hideGuide">收起指引</button></div>
+  </div>
+  <div class="gb-steps">
+   <span class="${s1?'done':'now'}">${s1?'✓':'01'} 熟悉局势并完成首次行动</span>
+   <span class="${s2?'done':s1?'now':''}">${s2?'✓':'02'} 争取同僚，赢得主席团 4 票授权</span>
+   <span class="${s3?'done':s2?'now':''}">${s3?'✓':'03'} 第 7 天赢下中央全会 61 票追认</span>
+  </div>
+ </section>`
+}
+
 function formatArchiveBody(item){
  if(item.fields&&item.fields.length){
   return `<div class="arc-kv-grid">${item.fields.map(([k,v])=>`<div class="arc-kv-card ${/筹码|弱点|秘密|黑料/.test(k)?'highlight':''}"><span>${esc(k)}</span><p>${esc(v)}</p></div>`).join('')}</div>`
@@ -152,6 +290,7 @@ function openArchive(){
  render()
 }
 $('#book').onclick=openArchive
+if($('#guide'))$('#guide').onclick=()=>openTutorial(0)
 $('#models').onclick=()=>{
  const c=data.config
  modal(`<h2>叙事与政敌</h2>${field('推演方式',sel('mode',modes,c.mode))}<small>多代理每轮最多 8 次请求。启用模型后，剧情、设定与行动会发往下方服务。密钥仅保留在本次服务进程。</small>${['url','model','agent','key'].map((k,i)=>field(['OpenAI 兼容接口根地址（含 /v1）','叙事模型','政敌及意图模型（留空复用）','API Key'][i],`<input id="${k}" type="${k==='key'?'password':'text'}" value="${esc(c[k])}" placeholder="${k==='key'&&c.hasKey?'已设置，留空沿用':''}">`)).join('')}<label><input id="clear" type="checkbox"> 清除此进程中的密钥</label>
@@ -180,6 +319,7 @@ async function home(){
  const hostBadge=data.hostMode==='web-static'?'网页直链引擎 · 浏览器存档':'本机服务 · 本地文件存档'
  $('main').innerHTML=`<div class="between top"><div><div class="meta">中央书记处　/　机密人事卷宗 · ${hostBadge}</div><h1>七日国丧 <i>谁将接掌联邦？</i></h1></div><div class="row tight">${sel('slot',data.slots.map((n,i)=>[i+1,'档案 0'+(i+1)+'　'+n]),slot)}<button id="load">继续本局 →</button><button id="exportSave" title="导出当前槽位存档 JSON">导出</button><button id="importSave" title="从 JSON 文件导入到当前槽位">导入</button><input id="importFile" type="file" accept=".json" hidden></div></div>
  <div class="desk"><section id="person"></section><section class="sign"><div class="meta">入局授权书　/　03 · 17</div><h2>签署任命</h2><p>1974 年，华盛顿。卡尔·维尔纳猝逝，遗嘱下落不明。争取主席团四票，在第七天赢得全会过半支持。</p>
+ <div class="home-tut-row"><button type="button" id="homeTut">第一次玩？查看 30 秒新手教程 →</button></div>
  ${field('切入时间',sel('late',[['0','第一夜 · 死讯封锁'],['1','第三天 · 讣告公开']]))}${field('身份',sel('role',[['preset','原角色'],['inherit','自创 · 沿用能力'],['bureaucrat','自创 · 文官'],['officer','自创 · 军人'],['agent','自创 · 特工'],['worker','自创 · 工人']]))}<div hidden id="custom"><input id="name" placeholder="自创姓名"><input id="bio" placeholder="人物履历"></div><label><input id="hard" type="checkbox"> 政敌初始阴谋 +10</label><button class="red" id="launch">签署入局密令　 →</button></section></div>
  <div class="between roster"><h3>选择主席团席位</h3><small>07 名委员　/　120 席中央全会</small></div><div class="seats">${data.people.map((a,i)=>`<button data-i="${i}">${img(a.id,'')}<span>0${i+1}</span><b>${a.姓名.split('·')[1]}</b></button>`).join('')}</div>`
  function slots(){slot=+val('slot');const empty=data.slots[slot-1]==='空白';$('#load').disabled=empty;$('#exportSave').disabled=empty}
@@ -199,6 +339,7 @@ async function home(){
   })
  }
  document.querySelectorAll('.seats button').forEach((el,i)=>el.onclick=()=>choose(i));choose(index)
+ if($('#homeTut'))$('#homeTut').onclick=()=>openTutorial(0)
 }
 
 function choose(i){
@@ -440,13 +581,19 @@ function play(i=g.log.length-1){
  document.body.classList.add('reading')
  document.body.dataset.day=String(w.天数||1)
  document.body.classList.toggle('crisis-alert',w.局势紧张度>=65||!!s.待处理事件)
- $('main').innerHTML=`<div class="between rail"><div class="meta">档案 0${slot}　/　${w.当前阶段}　/　${past?'回看第 '+i+' 轮 · 侧栏为当前局势':'第 '+g.turn+' 轮'}</div><div><button onclick="play()">最新进度 · 第 ${g.turn} 轮</button> ${past||g.end?'':'<button class="red" onclick="document.getElementById(\'choice\').scrollIntoView({behavior:\'smooth\'})">拟定指令 ↓</button>'}</div></div>${workbenchBar()}${politicalTools()}<div class="two"><div>${report(v)}
- ${past?'<button onclick="play()">返回最新进度</button>':g.end?'<h2>'+esc(g.end)+'</h2>':`<section id="choice" class="box"><h2>拟定书记处指令</h2>${v.options.map((o,k)=>`<button class="opt" data-k="${k}">0${k+1}　${esc(o)}</button>`).join('')}<textarea id="text" rows="3" placeholder="输入行动，或点选上方建议后修改。"></textarea><div class="row">${field('行动类型',sel('kind',data.actions))}<div class="row" id="args"></div></div><div id="actionPreview"></div><div class="between"><small>${data.config.mode==='demo'?'本地演示仅提供结算，建议手选行动类型':'已选择模型叙事'} · 自动存档</small><button class="red" id="send">执行行动 →</button></div></section>`}</div>${status()}</div>
+ $('main').innerHTML=`<div class="between rail"><div class="meta">档案 0${slot}　/　${w.当前阶段}　/　${past?'回看第 '+i+' 轮 · 侧栏为当前局势':'第 '+g.turn+' 轮'}</div><div><button onclick="play()">最新进度 · 第 ${g.turn} 轮</button> ${past||g.end?'':'<button class="red" onclick="document.getElementById(\'choice\').scrollIntoView({behavior:\'smooth\'})">拟定指令 ↓</button>'}</div></div>${past?'':guideBanner()}${workbenchBar()}${politicalTools()}<div class="two"><div>${report(v)}
+ ${past?'<button onclick="play()">返回最新进度</button>':g.end?'<h2>'+esc(g.end)+'</h2>':`<section id="choice" class="box"><div class="between"><h2>拟定书记处指令</h2><button type="button" class="link-btn" onclick="openTutorial(2)">看不懂选项？点此看分类说明</button></div><div class="choice-hint">${esc(nextStepHint())}</div>${v.options.map((o,k)=>`<button class="opt" data-k="${k}">0${k+1}　${esc(o)}</button>`).join('')}<textarea id="text" rows="3" placeholder="输入行动，或点选上方建议后修改。"></textarea><div class="quick-bar"><span class="qb-label">常用快捷</span>${CORE_QUICK_ACTIONS.map(([k,sub,tip])=>`<button type="button" class="qa-pill" data-kind="${esc(k)}" title="${esc(tip)}"><b>${esc(k)}</b><small>${esc(sub)}</small></button>`).join('')}</div><div class="row">${field('全部指令（已分组）',renderKindSelect('自由行动'))}<div class="row" id="args"></div></div><div id="actionPreview"></div><div class="between"><small>${data.config.mode==='demo'?'本地演示仅提供结算，建议手选明确指令（如游说/调查/发言）':'已选择模型叙事'} · 自动存档</small><button class="red" id="send">执行行动 →</button></div></section>`}</div>${status()}</div>
  ${past||g.end?'':`<div class="mobile-dock"><button onclick="meeting()">会议厅</button><button onclick="$('#map').click()">地图</button><button onclick="vault()">档案室</button><button onclick="bulletin()">简报</button><button class="red" onclick="document.getElementById('choice').scrollIntoView({behavior:'smooth'})">下达指令</button></div>`}`
+ if($('#hideGuide'))$('#hideGuide').onclick=()=>{try{localStorage.setItem('fed197x_guide_hide','1')}catch{}$('#guideBanner')?.remove()}
  window.scrollTo(0,0);if(!$('#kind'))return
+ function syncQuickPills(){
+  const cur=val('kind')
+  document.querySelectorAll('.qa-pill').forEach(b=>b.classList.toggle('active',b.dataset.kind===cur))
+ }
  function args(){
  const k=val('kind'),arg=(a,b,c)=>field(a,sel(b,c))
- $('#text').placeholder=k==='议场发言'?'向选定的委员公开发言，所有在场委员都会听到并回应。':'输入行动，或点选上方建议后修改。'
+ syncQuickPills()
+ $('#text').placeholder=k==='议场发言'?'向选定的委员公开发言，所有在场委员都会听到并回应。':k==='自由行动'?'直接用自然语言输入你的指令或对话，或点击上方 01–04 推荐选项。':'补充本轮行动的具体话术或要求（可选）。'
  const unusedFiles=Object.keys(h.机密档案库).filter(x=>!h.机密档案库[x].已使用&&!h.机密档案库[x].已销毁)
  $('#args').innerHTML=
   (['议场发言','起草修正案','缔结同盟','交易卷宗','技能','先攻','调查政敌','隔离审查','游说委员','自由行动'].includes(k)?arg('对象','who',Object.keys(s.主席团成员)):'')+
@@ -465,6 +612,7 @@ function play(i=g.log.length-1){
  }
  $('#kind').onchange=()=>{args();previewAction()}
  $('#args').onchange=previewAction
+ document.querySelectorAll('.qa-pill').forEach(b=>b.onclick=()=>{$('#kind').value=b.dataset.kind;args();previewAction()})
  args();previewAction()
  document.querySelectorAll('.opt').forEach(el=>el.onclick=()=>{$('#text').value=v.options[+el.dataset.k];$('#text').focus();$('#kind').value='自由行动';args();previewAction()})
  $('#send').onclick=()=>task(async()=>{

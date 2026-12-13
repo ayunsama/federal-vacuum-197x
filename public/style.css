@@ -218,3 +218,44 @@ dialog:has(#archive) section{height:100%;display:flex;flex-direction:column}
 .sb-intel p{margin:0;font-size:12px;line-height:1.6;color:#ddd4c3}
 .sb-wz{margin-top:8px;display:flex;flex-wrap:wrap;gap:4px}
 .sb-wz-empty,.sb-empty{margin-top:8px;font-size:12px;color:#8e887d;text-align:center;padding:6px;border:1px dashed #ffffff14;border-radius:2px}
+/* 新手教程弹窗、入局向导横幅与常用快捷指令栏 */
+.home-tut-row{margin:0 0 12px}
+.home-tut-row button{width:100%;text-align:center;background:#1a2228;border:1px solid #d4b27455;color:#efd59d;font-size:13px;padding:8px 12px}
+.home-tut-row button:hover{background:#232e36;border-color:var(--gold)}
+.guide-banner{margin:10px 0 12px;padding:12px 14px;background:linear-gradient(135deg,#181f24,#12171b);border:1px solid #d4b2744a;border-left:3px solid var(--gold);border-radius:3px}
+.gb-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+.gb-head b{display:block;margin-top:4px;font:600 13.5px/1.5 var(--serif);color:#f3e2c0}
+.gb-btns{display:flex;gap:6px;flex-shrink:0}
+.gb-btns button{font-size:12px;padding:5px 10px}
+.gb-steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px;padding-top:9px;border-top:1px dashed #ffffff18}
+.gb-steps span{font-size:12px;padding:5px 8px;background:#0e1316;border:1px solid #ffffff14;border-radius:2px;color:#9b9487}
+.gb-steps span.now{border-color:#d4b27477;color:#f3dca9;background:#221d14}
+.gb-steps span.done{border-color:#49b37c66;color:#93e5bb;background:#132b20}
+.choice-hint{margin:8px 0 10px;padding:7px 10px;background:#12181c;border-left:3px solid var(--gold);font-size:12.5px;line-height:1.55;color:#e3d4b4}
+.link-btn{background:transparent!important;border:1px solid #d4b27444!important;color:#dfc287!important;font-size:12px!important;padding:4px 9px!important}
+.link-btn:hover{border-color:var(--gold)!important;color:#fff0cb!important}
+.quick-bar{display:flex;align-items:stretch;flex-wrap:wrap;gap:6px;margin:10px 0 8px}
+.qb-label{display:flex;align-items:center;font:700 11.5px var(--serif);color:var(--gold);letter-spacing:.6px;padding-right:4px}
+.qa-pill{display:flex;flex-direction:column;align-items:flex-start;gap:1px;padding:6px 10px!important;background:#141a1e!important;border:1px solid #ffffff1c!important;border-radius:3px;min-width:86px;transition:all .15s}
+.qa-pill b{font:700 12.5px var(--serif);color:#ece3d2}
+.qa-pill small{font-size:11px;color:#999284}
+.qa-pill:hover{border-color:#d4b27488!important;background:#1b2329!important}
+.qa-pill.active{border-color:var(--red)!important;background:linear-gradient(135deg,#331614,#221211)!important;box-shadow:inset 0 0 0 1px #ad3b3066}
+.qa-pill.active b{color:#ffe6c8}
+.qa-pill.active small{color:#e6a99e}
+.tut-box{max-width:720px}
+.tut-top h2{margin:6px 0 8px;font-family:var(--serif);color:#f4e3c1}
+.tut-lead{margin:0 0 12px;font-size:13.5px;line-height:1.65;color:#cfc7b8}
+.tut-tabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px}
+.tut-tabs button{font-size:12px;padding:5px 10px;background:#13181c;border:1px solid #ffffff1a;color:#b8b0a1}
+.tut-tabs button.active{background:#321715;border-color:var(--red);color:#ffebd2}
+.tut-cards{display:grid;gap:10px;margin-bottom:16px}
+.tut-card{padding:11px 13px;background:#13191d;border:1px solid #d4b27433;border-left:3px solid var(--gold);border-radius:2px}
+.tut-card b{display:block;font:700 13.5px var(--serif);color:#f0d69f;margin-bottom:4px}
+.tut-card p{margin:0;font-size:13px;line-height:1.65;color:#d6cfc1}
+.tut-foot{display:flex;justify-content:space-between;align-items:center;padding-top:10px;border-top:1px solid #ffffff16}
+.tut-foot span{font:12px Consolas,monospace;color:#9d9688}
+@media(max-width:760px){
+ .gb-steps{grid-template-columns:1fr}
+ .qa-pill{flex:1 1 calc(50% - 6px)}
+}
