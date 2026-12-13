@@ -10,12 +10,20 @@
 function politicalTools() {
   const count = Object.values(g.sd.主角.机密档案库).filter(f => !f.已使用 && !f.已销毁).length
   const chainReady = (g.chains || []).filter(c => c.corroborated).length
+  const nodes = g.wargameNodes || []
+  const taken = nodes.filter(n => n.owner === '进攻部队').length
+  const engaged = nodes.filter(n => n.engaged).length
+  const hp = g.sd.主角.基础状态?.HP
+  const hpTag = hp ? `${hp.当前}/${hp.最大}` : '备战'
+  const warTag = taken ? `已控 ${taken}/5` : engaged ? `交战 ${engaged}处` : (g.sd.世界状态.局势紧张度 >= 60 ? '戒严态' : '5节点')
   return `<div class="toolrow">
     <button onclick="meeting()">主席团会议厅 <em>07</em></button>
     <button onclick="$('#map').click()">联邦地图 <em>26 席</em></button>
     <button onclick="network()">人物关系网 <em>4层</em></button>
     <button onclick="vault()">机密卷宗 <em>${count}${chainReady ? ' · 联证' : ''}</em></button>
     <button onclick="bulletin()">中央简报 <em>第 ${g.sd.世界状态.天数} 天</em></button>
+    <button class="tool-combat" onclick="combatPanel()">⚔️ 战术交锋 <em>${esc(hpTag)}</em></button>
+    <button class="tool-war" onclick="wargamePanel()">🪖 首都军推 <em>${esc(warTag)}</em></button>
   </div>`
 }
 
@@ -439,4 +447,261 @@ function provincePanel(i) {
     ${g.end ? '' : `<div class="roomactions"><button onclick="delegate('争取地方',{region:g.provinces[${i}].name})">争取该团 · 1AP</button><button class="red" onclick="delegate('地方稳控',{region:g.provinces[${i}].name})" ${g.sd.主角.政治资源.政治资本 < 5 ? 'disabled' : ''}>稳控局势 · 5政资</button></div>`}</div>
     <div class="prov-metrics">${metrics.map(([label, valNum]) => `<div><div class="between"><small>${label}</small><em>${label === '代表团态度' ? p.score : valNum}</em></div><div class="bar"><i style="width:${Math.max(0, Math.min(100, valNum))}%"></i></div></div>`).join('')}</div>
   </div>`
+}
+
+/**
+ * 6. 1v1 战术交锋面板（敌我实时血条/体力/防御/先攻对抗条 + 技能卡牌一键释放）
+ */
+function combatPanel(initialTarget = '') {
+  const s = g.sd, h = s.主角
+  const rivals = Object.entries(s.主席团成员)
+  const activeRivals = rivals.filter(([, m]) => m.状态 === '在任')
+  const roster = activeRivals.length ? activeRivals : rivals
+  let targetName = (initialTarget && s.主席团成员[initialTarget])
+    ? initialTarget
+    : (g.combat?.target && s.主席团成员[g.combat.target] ? g.combat.target : roster[0][0])
+
+  const pct = (cur, max) => Math.max(0, Math.min(100, max > 0 ? Math.round((Number(cur) || 0) / max * 100) : 0))
+  const heroId = data.people[g.i]?.id || 'gregory'
+  const idOf = name => data.people.find(p => p.姓名 === name)?.id || 'kane'
+  const shortN = name => String(name || '').split('·').at(-1)
+
+  agency('1v1 战术交锋 · 权力短兵相接', `<div class="combat-wrap">
+    <div class="combat-picker">
+      <span class="meta">选定交锋目标（点击切换对手）</span>
+      <div class="combat-tabs" id="combatTabs"></div>
+    </div>
+    <div id="combatStage"></div>
+  </div>`)
+
+  function render() {
+    const m = s.主席团成员[targetName]
+    const seat = g.seats?.[targetName] || {}
+    const hHP = h.基础状态?.HP || { 当前: 24, 最大: 24 }
+    const hSP = h.基础状态?.体力 || { 当前: 20, 最大: 20 }
+    const mHP = m.基础状态?.HP || { 当前: 24, 最大: 24 }
+    const mSP = m.基础状态?.体力 || { 当前: 20, 最大: 20 }
+    const cb = g.combat || {}
+    const hasInit = cb.playerInit && cb.rivalInit && (!cb.target || cb.target === targetName)
+    const pInit = cb.playerInit?.total ?? 0
+    const rInit = cb.rivalInit?.total ?? 0
+    const initSum = Math.max(1, pInit + rInit)
+    const pPct = Math.max(18, Math.min(82, Math.round(pInit / initSum * 100)))
+    const pFirst = pInit >= rInit
+    const targetDead = m.状态 !== '在任'
+
+    $('#combatTabs').innerHTML = rivals.map(([name, infoObj]) => {
+      const dead = infoObj.状态 !== '在任'
+      return `<button type="button" class="cb-tab ${name === targetName ? 'active' : ''} ${dead ? 'out' : ''}" data-who="${esc(name)}">
+        ${img(idOf(name))}
+        <span><b>${esc(shortN(name))}</b><small>${dead ? esc(infoObj.状态) : 'HP ' + (infoObj.基础状态?.HP?.当前 ?? '?') + '/' + (infoObj.基础状态?.HP?.最大 ?? '?')}</small></span>
+      </button>`
+    }).join('')
+
+    const rivalSkills = Object.entries(m.技能 || {})
+    const heroSkills = Object.entries(h.技能 || {})
+
+    $('#combatStage').innerHTML = `
+      <div class="combat-arena">
+        <div class="fighter-card hero">
+          <div class="fc-head">
+            ${img(heroId, 'portrait')}
+            <div>
+              <span class="fc-role">我方 · ${esc(h.战斗定位 || '中枢政斗家')}</span>
+              <h3>${esc(h.姓名)}</h3>
+              <small>防御 <b>${esc(h.防御 ?? 12)}</b> · 剩余 AP <b>${esc(h.政治资源.AP.当前)}/3</b></small>
+            </div>
+          </div>
+          <div class="fc-bars">
+            <div class="between"><small>生命 HP</small><em>${esc(hHP.当前)} / ${esc(hHP.最大)}</em></div>
+            <div class="fc-bar hp"><i style="width:${pct(hHP.当前, hHP.最大)}%"></i></div>
+            <div class="between"><small>体力 SP</small><em>${esc(hSP.当前)} / ${esc(hSP.最大)}</em></div>
+            <div class="fc-bar sp"><i style="width:${pct(hSP.当前, hSP.最大)}%"></i></div>
+          </div>
+          <div class="fc-stats">${Object.entries(h.六维 || {}).map(([k, v]) => `<span>${esc(k)} <b>${esc(v)}</b></span>`).join('')}</div>
+        </div>
+
+        <div class="combat-vs-col">
+          <div class="vs-emblem">VS</div>
+          ${hasInit ? `<div class="cb-init-box">
+            <div class="meta">当前先攻对抗</div>
+            <div class="cb-init-nums"><b class="${pFirst ? 'good' : ''}">${esc(pInit)}</b><span>vs</span><b class="${!pFirst ? 'bad' : ''}">${esc(rInit)}</b></div>
+            <div class="ev-tug"><i class="ev-tug-l" style="width:${pPct}%"></i><i class="ev-tug-r" style="width:${100 - pPct}%"></i></div>
+            <small class="${pFirst ? 'good' : 'bad'}">${pFirst ? '我方掌握先手' : esc(shortN(targetName)) + '抢占先机'}</small>
+          </div>` : `<div class="cb-init-box empty"><div class="meta">先攻尚未判定</div><small>先手压制可打乱对手节奏</small></div>`}
+          ${g.end || targetDead ? '' : `<button type="button" class="red" id="cbInitBtn">⚡ 抢占先攻 · 1 AP</button>`}
+        </div>
+
+        <div class="fighter-card rival ${targetDead ? 'out' : ''}">
+          <div class="fc-head">
+            ${img(idOf(targetName), 'portrait')}
+            <div>
+              <span class="fc-role bad">对手 · ${esc(m.战斗定位 || m.状态)}</span>
+              <h3>${esc(targetName)}</h3>
+              <small>防御 <b>${esc(m.防御 ?? 12)}</b> · 态 <b>${esc(m.对玩家态度)}</b> · 谋 <b>${esc(m.阴谋进度)}%</b></small>
+            </div>
+          </div>
+          <div class="fc-bars">
+            <div class="between"><small>生命 HP</small><em>${esc(mHP.当前)} / ${esc(mHP.最大)}</em></div>
+            <div class="fc-bar hp rival"><i style="width:${pct(mHP.当前, mHP.最大)}%"></i></div>
+            <div class="between"><small>体力 SP</small><em>${esc(mSP.当前)} / ${esc(mSP.最大)}</em></div>
+            <div class="fc-bar sp"><i style="width:${pct(mSP.当前, mSP.最大)}%"></i></div>
+          </div>
+          <div class="fc-stats">${Object.entries(m.六维 || {}).map(([k, v]) => `<span>${esc(k)} <b>${esc(v)}</b></span>`).join('')}</div>
+          ${rivalSkills.length ? `<div class="rival-threats"><div class="meta">对手已知战术技能威胁</div>${rivalSkills.map(([sn, sk]) => `<div class="rt-item"><b>${esc(sn)}</b><em>${esc(sk.类型 || '技能')} · ${esc(sk.属性 || '')}${sk.骰式 ? ' · ' + esc(sk.骰式) : ''}</em><p>${esc(sk.效果 || sk.说明 || '')}</p></div>`).join('')}</div>` : ''}
+        </div>
+      </div>
+
+      <section class="skill-deck-wrap">
+        <div class="between">
+          <div><div class="meta">我方战术牌组 · 点击技能直接预填并出招</div><h3>选择交锋手段（目标：${esc(shortN(targetName))} · ${esc(seat.location || '华盛顿')}）</h3></div>
+          ${g.end ? '' : `<div class="roomactions">
+            <button type="button" id="cbHealBtn">✚ 战地恢复 · 1 AP</button>
+            <button type="button" class="red" id="cbPurgeBtn" ${targetDead ? 'disabled' : ''}>⚖️ 双规隔离审查 · 1 AP</button>
+          </div>`}
+        </div>
+        <div class="skill-deck">
+          ${heroSkills.map(([sn, sk]) => {
+            const cost = Number(sk.体力消耗) || 0
+            const lowSp = cost > (Number(hSP.当前) || 0)
+            const kindCls = /攻击/.test(sk.类型) ? 'atk' : /控制/.test(sk.类型) ? 'ctrl' : /恢复/.test(sk.类型) ? 'heal' : 'tac'
+            return `<button type="button" class="skill-card ${kindCls}" data-skill="${esc(sn)}" ${g.end || targetDead || lowSp ? 'disabled' : ''}>
+              <div class="between"><span class="sk-badge ${kindCls}">${esc(sk.类型 || '技能')}</span><small class="${lowSp ? 'bad' : ''}">耗体力 ${cost}</small></div>
+              <b>${esc(sn)}</b>
+              <div class="sk-meta">判定：${esc(sk.属性 || '综合')}${sk.骰式 ? ' · 骰式 ' + esc(sk.骰式) : ''}</div>
+              <p>${esc(sk.效果 || sk.说明 || '对目标发动政治或战术压制')}</p>
+            </button>`
+          }).join('')}
+        </div>
+      </section>
+
+      ${(cb.log || []).length ? `<section class="cb-log"><div class="meta">本局交锋战报记录（最近 ${cb.log.length} 条）</div>${cb.log.slice().reverse().map(l => `<div class="result"><b>第 ${esc(l.turn)} 轮 · ${esc(l.kind)}</b>（${esc(shortN(l.target))}）— ${esc(l.text)}</div>`).join('')}</section>` : ''}
+    `
+
+    document.querySelectorAll('#combatTabs .cb-tab').forEach(btn => btn.onclick = () => {
+      targetName = btn.dataset.who
+      render()
+    })
+    if ($('#cbInitBtn')) $('#cbInitBtn').onclick = () => delegate('先攻', { who: targetName })
+    if ($('#cbHealBtn')) $('#cbHealBtn').onclick = () => delegate('恢复')
+    if ($('#cbPurgeBtn')) $('#cbPurgeBtn').onclick = () => delegate('隔离审查', { who: targetName })
+    document.querySelectorAll('.skill-card[data-skill]').forEach(btn => btn.onclick = () => {
+      delegate('技能', { who: targetName, skill: btn.dataset.skill })
+    })
+  }
+
+  render()
+}
+
+/**
+ * 7. 首都五节点军推沙盘（冷战黑绿军事 SVG 拓扑图 + 节点兵力士气 + 一键强攻/断补/策反）
+ */
+function wargamePanel(fromAction = false) {
+  const nodes = g.wargameNodes || []
+  if (!nodes.length) return
+  const w = g.sd.世界状态, pr = g.sd.主角.政治资源
+  const atkPower = Math.round(9 + (Number(pr.军警控制) || 0) / 12)
+  const martial = (Number(w.局势紧张度) || 0) >= 60
+  const edges = [
+    ['灰楼', '联邦大厦'],
+    ['联邦大厦', '广播塔'],
+    ['灰楼', '电话总局'],
+    ['电话总局', '联邦大厦'],
+    ['联邦大厦', '三号桥'],
+    ['广播塔', '三号桥'],
+    ['电话总局', '三号桥']
+  ]
+  const nodeMap = Object.fromEntries(nodes.map(n => [n.name, n]))
+  let selectedName = (nodes.find(n => n.engaged) || nodes.find(n => n.name === '联邦大厦') || nodes[0]).name
+
+  if (!fromAction) flashTransition('首都戒严态势 · 军事推演沙盘', martial ? '局势已进入武装戒严态 · 可直接夺取首都五节点' : '紧张度未满 60 · 越权军推将引发剧烈政变反噬', martial ? 'red' : 'gold')
+
+  agency('首都五节点军推沙盘 · 华盛顿戒严图', `<div class="war-room">
+    <div class="war-hud">
+      <div class="war-metric"><span>我方推算攻力</span><b>${atkPower}</b><small>军警控制 ${esc(pr.军警控制)}</small></div>
+      <div class="war-metric"><span>已夺战略节点</span><b>${nodes.filter(n => n.owner === '进攻部队').length} / ${nodes.length}</b><small>已发生交火 ${nodes.filter(n => n.engaged).length} 处</small></div>
+      <div class="war-metric ${martial ? 'ok' : 'danger'}"><span>局势紧张度 · 戒严线 60</span><b>${esc(w.局势紧张度)} / 100</b><small>${martial ? '✓ 武装戒严态（无越权反噬）' : '⚠️ <60 越权军推：紧张+18 / 合法性-15'}</small></div>
+    </div>
+
+    <div class="war-map-box">
+      <svg viewBox="0 0 700 340" role="img" aria-label="华盛顿首都五节点军事拓扑沙盘">
+        <defs>
+          <pattern id="warGrid" width="28" height="28" patternUnits="userSpaceOnUse">
+            <path d="M28 0H0V28" fill="none" stroke="#47a06922" stroke-width="1"/>
+          </pattern>
+        </defs>
+        <rect width="700" height="340" fill="#0a130e"/>
+        <rect width="700" height="340" fill="url(#warGrid)"/>
+        <path d="M 30 315 Q 240 285 375 300 T 680 235" fill="none" stroke="#2c665455" stroke-width="14" stroke-linecap="round"/>
+        <text x="585" y="318" fill="#5b9173" font-size="11" letter-spacing="2">POTOMAC RIVER · 波托马克河</text>
+        ${edges.map(([a, b]) => {
+          const na = nodeMap[a], nb = nodeMap[b]
+          if (!na || !nb) return ''
+          const hot = na.engaged || nb.engaged
+          return `<line x1="${na.x}" y1="${na.y}" x2="${nb.x}" y2="${nb.y}" stroke="${hot ? '#6bd89688' : '#3d745466'}" stroke-width="${hot ? 2.4 : 1.6}" stroke-dasharray="${hot ? '6 4' : '4 5'}"/>`
+        }).join('')}
+        ${nodes.map(n => {
+          const mine = n.owner === '进攻部队'
+          const fill = mine ? '#256945' : n.engaged ? '#6e3425' : '#1b3126'
+          const stroke = mine ? '#6ef2a7' : n.engaged ? '#ff7d63' : '#d5b26d'
+          return `<g class="war-node" data-node="${esc(n.name)}" style="cursor:pointer">
+            ${n.engaged ? `<circle class="war-pulse" cx="${n.x}" cy="${n.y}" r="30" fill="none" stroke="${stroke}" stroke-width="1.8"/>` : ''}
+            <circle class="war-ring" cx="${n.x}" cy="${n.y}" r="24" fill="${fill}" stroke="${stroke}" stroke-width="2.4"/>
+            <text x="${n.x}" y="${n.y - 3}" text-anchor="middle" fill="#eef9f0" font-size="11" font-weight="700">${esc(n.name)}</text>
+            <text x="${n.x}" y="${n.y + 11}" text-anchor="middle" fill="#b4e0c2" font-size="9">防${n.def} +${n.terrain}</text>
+            <text x="${n.x}" y="${n.y + 39}" text-anchor="middle" fill="${mine ? '#7ff5b2' : '#ebd09a'}" font-size="11">${mine ? '★ 我方控制' : '守军 ' + n.defStrength + '%'}${n.defSupplyCut ? ' · 断补' : ''}</text>
+          </g>`
+        }).join('')}
+      </svg>
+    </div>
+
+    <div class="areas" id="warNodeBtns">${nodes.map(n => `<button type="button" data-node="${esc(n.name)}">${esc(n.name)} · ${n.owner === '进攻部队' ? '★我控' : '守军' + n.defStrength + '%'}${n.defSupplyCut ? ' [断补]' : ''}</button>`).join('')}</div>
+    <div id="warDetail"></div>
+  </div>`)
+
+  function renderNode(name) {
+    selectedName = name
+    const cur = nodeMap[name] || nodes[0]
+    document.querySelectorAll('.war-node').forEach(el => el.classList.toggle('selected', el.dataset.node === cur.name))
+    document.querySelectorAll('#warNodeBtns button').forEach(el => el.classList.toggle('active', el.dataset.node === cur.name))
+    const mine = cur.owner === '进攻部队'
+    $('#warDetail').innerHTML = `<div class="war-detail-card">
+      <div class="between">
+        <div>
+          <div class="meta">选定战略节点 · ${mine ? '我方控制' : '守备部队控制'}${cur.defSupplyCut ? ' · 补给线已切断' : ''}</div>
+          <h3>${esc(cur.name)} <small>基础防力 ${cur.def} · 地形掩体 +${cur.terrain}</small></h3>
+          <p>${esc(cur.role)}</p>
+        </div>
+        ${g.end ? '' : `<div class="roomactions">
+          <button type="button" class="red" id="warAssault">🔥 强攻夺点 · 1 AP</button>
+          <button type="button" id="warCut">⛓️ 切断补给 · 1 AP</button>
+          <button type="button" id="warDefect">🎭 政治策反 · 1 AP</button>
+        </div>`}
+      </div>
+      <div class="war-forces">
+        <div class="wf-box">
+          <div class="between"><b>守备部队</b><span class="${cur.defSupplyCut ? 'bad' : ''}">${cur.defSupplyCut ? '⚠️ 断补状态' : '补给正常'}</span></div>
+          <div class="between"><small>残余兵力</small><em>${esc(cur.defStrength)}%</em></div>
+          <div class="bar"><i style="width:${Math.max(0, Math.min(100, cur.defStrength))}%"></i></div>
+          <div class="between"><small>部队士气</small><em>${esc(cur.defMorale)}</em></div>
+          <div class="bar"><i style="width:${Math.max(0, Math.min(100, cur.defMorale))}%"></i></div>
+        </div>
+        <div class="wf-box mine">
+          <div class="between"><b>我方进攻集群</b><span class="good">推算攻力 ${atkPower}</span></div>
+          <div class="between"><small>残余兵力</small><em>${esc(cur.atkStrength)}%</em></div>
+          <div class="bar"><i style="width:${Math.max(0, Math.min(100, cur.atkStrength))}%"></i></div>
+          <div class="between"><small>部队士气</small><em>${esc(cur.atkMorale)}</em></div>
+          <div class="bar"><i style="width:${Math.max(0, Math.min(100, cur.atkMorale))}%"></i></div>
+        </div>
+      </div>
+      ${!martial ? `<div class="war-warn">⚠️ 警戒提醒：当前局势紧张度（${esc(w.局势紧张度)}）尚未达到 60 戒严线。此时下达军推命令将被视作武装政变，触发「紧张度 +18、合法性 -15、未结盟委员态度 -10」的剧烈反噬；建议先通过政治博弈或危机升级，或做好一举夺权准备后再动手。</div>` : ''}
+    </div>`
+
+    if ($('#warAssault')) $('#warAssault').onclick = () => delegate('军推', { node: cur.name, method: '强攻' })
+    if ($('#warCut')) $('#warCut').onclick = () => delegate('军推', { node: cur.name, method: '断补' })
+    if ($('#warDefect')) $('#warDefect').onclick = () => delegate('军推', { node: cur.name, method: '策反' })
+  }
+
+  document.querySelectorAll('.war-node, #warNodeBtns button').forEach(el => el.onclick = () => renderNode(el.dataset.node))
+  renderNode(selectedName)
 }

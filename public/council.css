@@ -72,10 +72,155 @@ dialog:has(.office){width:min(920px,96%);background:linear-gradient(145deg,#232b
 /* 动态地图地区面板 */
 .province-box{margin-top:10px;padding:12px;background:#12191e;border:1px solid #ffffff1a}
 .prov-metrics{display:grid;grid-template-columns:repeat(2,1fr);gap:8px 16px;margin-top:10px}
+/* 工具栏战术与军推按钮高亮 */
+.toolrow button.tool-combat{border-bottom-color:#c95040;background:linear-gradient(120deg,#301e1d,#1a1719)}
+.toolrow button.tool-war{border-bottom-color:#4fa772;background:linear-gradient(120deg,#162a1f,#111b15)}
+/* 审查页一键预设栏 */
+.lab-presets{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.lab-presets button{font-size:12.5px;padding:7px 12px;background:#182126;border:1px solid #8a755455}
+.lab-presets button.active{background:#6d3528;border-color:#ebb974;color:#fff4db;box-shadow:0 0 12px #d8674338}
+/* 可视化中枢检定 / 先攻 / 技能 / 军推 / 唱票卡片 */
+.ev-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(275px,1fr));gap:10px;margin:10px 0 12px}
+.ev-card{position:relative;display:flex;gap:12px;align-items:stretch;padding:11px 13px;background:linear-gradient(145deg,#182228,#10171b);border:1px solid #c9a46438;border-left:4px solid #c9a464;box-shadow:0 6px 16px #0005}
+.ev-card.ok{border-left-color:#53ba83}.ev-card.fail{border-left-color:#d45545}
+.ev-card.ev-init,.ev-card.ev-war,.ev-card.ev-vote{flex-direction:column;gap:8px}
+.ev-card.ev-init{border-left-color:#e8ba68;background:linear-gradient(145deg,#25221a,#121619)}
+.ev-card.ev-skill{border-left-color:#d95745;background:linear-gradient(145deg,#25191a,#121619)}
+.ev-card.ev-dmg{border-left-color:#e0483e;background:linear-gradient(145deg,#2c1616,#141214)}
+.ev-card.ev-heal{border-left-color:#49ba82;background:linear-gradient(145deg,#13271e,#101816)}
+.ev-card.ev-war{border-color:#4ca87152;border-left-color:#53c984;background:radial-gradient(circle at top right,#1f3d2a55,transparent 55%),#0d1812;font-family:Consolas,"Courier New",monospace}
+.ev-card.ev-vote{border-left-color:#d8ae68;background:linear-gradient(145deg,#211f1a,#111619)}
+.ev-card.ev-leak{border-left-color:#cc4b3c;background:linear-gradient(145deg,#1b1719,#0e0f12)}
+.ev-d20{flex:none;width:54px;height:58px;display:flex;flex-direction:column;align-items:center;justify-content:center;background:linear-gradient(160deg,#2a353c,#131a1e);border:1.5px solid #cfa96899;clip-path:polygon(50% 0%,98% 25%,98% 75%,50% 100%,2% 75%,2% 25%);box-shadow:inset 0 0 12px #0008}
+.ev-d20 small{font-size:10px;color:#b8ad98;line-height:1;letter-spacing:.5px}
+.ev-d20 b{font-size:21px;line-height:1.15;color:#f7e4be}
+.ev-d20.crit{background:linear-gradient(160deg,#7a591e,#36250b);border-color:#ffd77a;box-shadow:0 0 14px #f7c75966}
+.ev-d20.crit b{color:#ffe69b}
+.ev-d20.fumble{background:linear-gradient(160deg,#6e1e1a,#2a0c0b);border-color:#ff6c5c}
+.ev-d20.fumble b{color:#ff9b8f}
+.ev-num{flex:none;min-width:56px;display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:800;border-right:1px solid #ffffff16;padding-right:10px}
+.ev-num.bad{color:#ff7263}.ev-num.good{color:#69e0a1}.ev-num.warn{color:#f5bf62}
+.ev-body{flex:1;min-width:0;display:flex;flex-direction:column;gap:5px}
+.ev-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.ev-head b{font-size:14px;color:#f5ebd6}
+.ev-tag{font-size:11px;padding:2px 7px;background:#26333a;border:1px solid #ffffff20;color:#dfd4be;letter-spacing:.5px}
+.ev-tag.gold{background:#3e311d;border-color:#d9af6666;color:#ffdca0}
+.ev-tag.red{background:#421f1c;border-color:#d9574566;color:#ffb4a8}
+.ev-tag.good{background:#19392a;border-color:#4fb98266;color:#9df0c3}
+.ev-tag.mil{background:#173422;border-color:#53c98466;color:#99f2bc}
+.ev-stamp{margin-left:auto;font-size:11px;font-weight:700;padding:1px 7px;border:1.5px solid;transform:rotate(-2deg);letter-spacing:1px}
+.ev-stamp.good{color:#78e8ad;border-color:#56c28988;background:#17372888}
+.ev-stamp.bad{color:#ff897a;border-color:#df584788;background:#3f1b1888}
+.ev-stamp.warn{color:#f5ca77;border-color:#d9a64c88;background:#3d2f1788}
+.ev-meter{position:relative;height:14px;background:#0a0f12;border:1px solid #ffffff1a;overflow:visible;margin:2px 0 4px}
+.ev-meter-fill{height:100%;transition:width .35s ease}
+.ev-meter-fill.good{background:linear-gradient(90deg,#2d7a53,#62dc9c)}
+.ev-meter-fill.bad{background:linear-gradient(90deg,#872c24,#e36352)}
+.ev-dc-mark{position:absolute;top:-5px;bottom:-5px;border-left:2px dashed #f3c874;padding-left:4px;font-size:10px;line-height:22px;color:#f8d994;white-space:nowrap;text-shadow:0 1px 3px #000}
+.ev-sub{font-size:12px;color:#c7beae;line-height:1.45}
+.ev-sub strong{color:#fff0d1}
+.ev-status-note{font-size:12px;padding:4px 8px;background:#2b1e1b;border-left:2px solid #e68a5c;color:#ffd8bd}
+.ev-vs-row{display:flex;justify-content:space-between;gap:10px;font-size:12px}
+.ev-side{display:flex;flex-direction:column;gap:2px}.ev-side.right{text-align:right}
+.ev-side b{color:#ebe1cc;font-size:13px}.ev-side.win b{color:#ffe19c}
+.ev-side span{color:#b6b0a2}.ev-side strong{color:#fff}
+.ev-tug{position:relative;display:flex;height:14px;background:#0c1114;border:1px solid #ffffff1f;overflow:hidden}
+.ev-tug-l{background:linear-gradient(90deg,#9c7532,#f0c26b);height:100%}
+.ev-tug-r{background:linear-gradient(90deg,#d85545,#7d251d);height:100%}
+.ev-tug.mil .ev-tug-l{background:linear-gradient(90deg,#267048,#5ce09a)}
+.ev-tug.mil .ev-tug-r{background:linear-gradient(90deg,#c9863a,#6e361c)}
+.ev-tug-mid{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);padding:0 6px;background:#0b1013;border:1px solid #e0be7b88;color:#ffe4a8;font-size:10px;font-weight:700;line-height:14px}
+.ev-war-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 10px;font-size:12px;padding-top:4px;border-top:1px dashed #4ca87144;color:#a8cfb6}
+.ev-vote-nums{display:flex;gap:12px;align-items:baseline;flex-wrap:wrap;font-size:12.5px}
+.ev-vote-nums small{margin-left:auto;color:#cbbd9e}
+.ev-vote-bar{position:relative;display:flex;height:15px;background:#101518;border:1px solid #ffffff1f}
+.ev-vote-bar .vb-yes{background:linear-gradient(90deg,#2d8556,#5ed496);height:100%}
+.ev-vote-bar .vb-no{background:linear-gradient(90deg,#c9473a,#8a251d);height:100%}
+.ev-vote-bar .vb-ab{background:#525d63;height:100%}
+.ev-vote-bar .vb-line{position:absolute;top:-3px;bottom:-3px;width:2px;background:#ffe08c;box-shadow:0 0 6px #ffd46b}
+.ev-vote-seats{display:flex;flex-wrap:wrap;gap:5px;margin-top:2px}
+.ev-seat{display:inline-flex;gap:4px;align-items:center;font-size:11px;padding:2px 6px;background:#12191d;border:1px solid #ffffff18}
+.ev-seat.yes{border-color:#4eb88166;color:#9df0c3}.ev-seat.no{border-color:#d9574566;color:#ffa79a}.ev-seat.ab{color:#a8b2b8}
+.ev-seat em{font-style:normal;opacity:.85}
+.ev-pills{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px}
+.ev-pill{font-size:11.5px;padding:3px 8px;background:#151f24;border:1px solid #ffffff1c;color:#d6ccb8}
+.ev-pill.good{border-color:#4db88055;color:#8ee8b8}.ev-pill.bad{border-color:#d6524255;color:#ffa094}.ev-pill.warn{border-color:#d4a24e55;color:#f5cf84}
+.receipt-lines{margin-top:6px;padding-top:6px;border-top:1px dashed #ffffff18}
+/* 1v1 战术交锋面板 */
+.combat-picker{margin-bottom:12px}
+.combat-tabs{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
+.cb-tab{display:flex;align-items:center;gap:8px;padding:6px 10px;background:#151e23;border:1px solid #7d6d5655;text-align:left}
+.cb-tab img{width:32px;height:32px;border-radius:50%;object-fit:cover;border:1px solid #c9a46488}
+.cb-tab b{display:block;font-size:13px;color:#f0e4cc}.cb-tab small{display:block;font-size:11px;color:#b4aa97}
+.cb-tab.active{background:#3d241f;border-color:#e5a967;box-shadow:0 0 12px #d95a4340}
+.cb-tab.out{opacity:.55}
+.combat-arena{display:grid;grid-template-columns:1fr 165px 1fr;gap:12px;align-items:stretch;margin-bottom:16px}
+.fighter-card{padding:14px;background:linear-gradient(155deg,#1b252b,#10171b);border:1px solid #c7a26544;display:flex;flex-direction:column;gap:10px}
+.fighter-card.hero{border-top:3px solid #63cf95}
+.fighter-card.rival{border-top:3px solid #d95645}
+.fighter-card.out{opacity:.65}
+.fc-head{display:flex;gap:12px;align-items:center}
+.fc-head .portrait{width:64px;height:64px;border-radius:50%;border:2px solid #cfa866;object-fit:cover;flex:none}
+.fc-head h3{margin:2px 0;font-size:16px}
+.fc-role{font-size:11px;padding:1px 6px;background:#1f382b;color:#8ee8b8;display:inline-block}
+.fc-role.bad{background:#3d1d1a;color:#ff9e91}
+.fc-bars{display:flex;flex-direction:column;gap:4px}
+.fc-bar{height:11px;background:#0a1013;border:1px solid #ffffff1a;overflow:hidden}
+.fc-bar i{display:block;height:100%;transition:width .3s ease}
+.fc-bar.hp i{background:linear-gradient(90deg,#2e9b64,#69e5a4)}
+.fc-bar.hp.rival i{background:linear-gradient(90deg,#94261f,#eb6050)}
+.fc-bar.sp i{background:linear-gradient(90deg,#306a8a,#64b8e6)}
+.fc-stats{display:flex;flex-wrap:wrap;gap:5px}
+.fc-stats span{font-size:11.5px;padding:2px 7px;background:#0f161a;border:1px solid #ffffff16;color:#c9bfa9}
+.fc-stats b{color:#f5d594}
+.combat-vs-col{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:10px;padding:10px;background:radial-gradient(circle,#38231d44,#0e1418);border:1px solid #ffffff16;text-align:center}
+.vs-emblem{width:54px;height:54px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:20px;letter-spacing:1px;color:#ffe2a6;background:radial-gradient(circle,#6e2b22,#241212);border:2px solid #d9a75c;box-shadow:0 0 18px #c4463644}
+.cb-init-box{width:100%;display:flex;flex-direction:column;gap:5px}
+.cb-init-nums{display:flex;justify-content:center;gap:8px;align-items:baseline;font-size:18px}
+.cb-init-nums span{font-size:12px;color:#999}
+.rival-threats{padding-top:8px;border-top:1px dashed #ffffff1c;display:flex;flex-direction:column;gap:6px}
+.rt-item{padding:6px 8px;background:#191416;border-left:2px solid #d45242;font-size:12px}
+.rt-item b{color:#ffbfb5;margin-right:6px}.rt-item em{font-style:normal;color:#c4a87e;font-size:11px}
+.rt-item p{margin:3px 0 0;color:#bfb6a8;line-height:1.4}
+.skill-deck-wrap{padding:14px;background:#12191e;border:1px solid #c9a46438}
+.skill-deck{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;margin-top:10px}
+.skill-card{display:flex;flex-direction:column;gap:6px;text-align:left;padding:12px;background:linear-gradient(155deg,#1d272d,#12191d);border:1px solid #ffffff20;border-top:3px solid #d4a662;transition:transform .15s,box-shadow .15s}
+.skill-card:hover:not(:disabled){transform:translateY(-2px);box-shadow:0 8px 18px #0007;border-color:#ebb86f}
+.skill-card.atk{border-top-color:#e05645}.skill-card.ctrl{border-top-color:#ebb85b}.skill-card.heal{border-top-color:#53c984}.skill-card.tac{border-top-color:#5ba6db}
+.skill-card b{font-size:15px;color:#fff0d4}
+.skill-card p{margin:0;font-size:12px;color:#c5bcac;line-height:1.45}
+.sk-meta{font-size:11.5px;color:#e3c182}
+.sk-badge{font-size:10.5px;padding:1px 6px;background:#263238;color:#eee}
+.sk-badge.atk{background:#471e1a;color:#ffaba0}.sk-badge.ctrl{background:#453519;color:#ffe09c}.sk-badge.heal{background:#183b28;color:#93f0be}.sk-badge.tac{background:#193145;color:#9ed4ff}
+.cb-log{margin-top:14px;padding:12px 14px;background:#10161a;border:1px solid #ffffff16}
+/* 首都五节点冷战军推沙盘 */
+.war-room{display:flex;flex-direction:column;gap:12px}
+.war-hud{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.war-metric{padding:10px 12px;background:#0d1912;border:1px solid #3f875c66;border-left:3px solid #59c484}
+.war-metric span{display:block;font-size:11.5px;color:#92bf9f}
+.war-metric b{display:block;font-size:21px;color:#e4f9ea;margin:2px 0}
+.war-metric small{font-size:11.5px;color:#a9ceb5}
+.war-metric.danger{border-color:#c9504066;border-left-color:#e65b4a;background:#1c1212}
+.war-metric.danger b,.war-metric.danger small{color:#ffada2}
+.war-metric.ok b,.war-metric.ok small{color:#86f2b4}
+.war-map-box{border:1px solid #48946677;background:#0a130e;box-shadow:inset 0 0 30px #0009;overflow:hidden}
+.war-map-box svg{display:block;width:100%;height:auto}
+.war-node .war-ring{transition:filter .2s,stroke-width .2s}
+.war-node.selected .war-ring{stroke:#ffffff;stroke-width:3.4;filter:drop-shadow(0 0 10px #7df5b0aa)}
+.war-node:hover .war-ring{filter:brightness(1.2)}
+@keyframes warPulse{0%{r:25;opacity:.9}100%{r:38;opacity:0}}
+.war-pulse{animation:warPulse 1.8s ease-out infinite}
+.war-detail-card{padding:14px;background:#0e1913;border:1px solid #468f6366;border-left:4px solid #59c484}
+.war-detail-card h3 small{font-size:12.5px;color:#9ec9ac;font-weight:400;margin-left:8px}
+.war-detail-card p{margin:4px 0 8px;color:#c2decb;font-size:13px}
+.war-forces{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:8px}
+.wf-box{padding:10px 12px;background:#122119;border:1px solid #ffffff18}
+.wf-box.mine{border-color:#53c98455;background:#10251a}
+.war-warn{margin-top:10px;padding:9px 12px;background:#2b1514;border:1px solid #d9524277;border-left:3px solid #f0604f;color:#ffc4bc;font-size:12.5px;line-height:1.5}
 @media(max-width:650px){
 dialog:has(.office){padding:12px}.toolrow{gap:5px}.toolrow button{font-size:12px;padding:8px 6px}
 .schedule-row{grid-template-columns:1fr;gap:3px}
-.ap-grid,.chain-grid,.intel-grid,.prov-metrics,.columns{grid-template-columns:1fr}
+.ap-grid,.chain-grid,.intel-grid,.prov-metrics,.columns,.ev-grid,.combat-arena,.war-hud,.war-forces,.skill-deck{grid-template-columns:1fr}
 .folders{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:12px;padding-bottom:8px}
 .folders .folder{flex:0 0 88%;scroll-snap-align:start}
 .chairseat{width:76px;padding:4px;font-size:12px}.chairseat .portrait{width:40px;height:40px}.chairseat small{font-size:11px}

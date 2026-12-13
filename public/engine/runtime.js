@@ -9,6 +9,31 @@
     'broadcast_tower', 'cold_sea_strait', 'federal_hall', 'gray_house',
     'guards_base', 'october_works', 'red_star_square', 'werner_death', 'werner_memorial'
   ]
+  const CAPITAL_WAR_NODES = [
+    { name: '灰楼', x: 150, y: 120, terrain: 2, def: 13, role: '国家保卫部总部 · 窃听与审讯中枢' },
+    { name: '联邦大厦', x: 350, y: 145, terrain: 2, def: 12, role: '最高权力机关 · 主席团会议厅所在地' },
+    { name: '广播塔', x: 550, y: 110, terrain: 1, def: 10, role: '中央广播与短波站 · 掌控首都舆论' },
+    { name: '电话总局', x: 255, y: 265, terrain: 1, def: 11, role: '红色专线总机 · 扼守政令与地方通讯' },
+    { name: '三号桥', x: 475, y: 265, terrain: 1, def: 11, role: '波托马克河咽喉 · 控制部队与代表进京通道' }
+  ]
+  function buildWargameNodes(g) {
+    const wz = g.sd.战区 || {}
+    return CAPITAL_WAR_NODES.map(n => {
+      const st = wz[n.name]
+      const defUnit = st?.单位?.['守备部队']
+      const atkUnit = st?.单位?.['进攻部队']
+      return {
+        ...n,
+        owner: st?.归属 || '守备部队',
+        engaged: !!st,
+        defStrength: defUnit?.兵力 ?? 100,
+        defMorale: defUnit?.士气 ?? 65,
+        defSupplyCut: !!defUnit?.断补,
+        atkStrength: atkUnit?.兵力 ?? 100,
+        atkMorale: atkUnit?.士气 ?? 65
+      }
+    })
+  }
 
   /**
    * 构造浏览器与 Node 共用的核心推演引擎实例
@@ -340,6 +365,8 @@
         pendingMotion: g.pendingMotion || null,
         resolutions: g.resolutions || [],
         restraints: g.restraints || {},
+        wargameNodes: buildWargameNodes(g),
+        combat: g.combat || { target: '', playerInit: null, rivalInit: null, winner: '', log: [] },
         floorEvents: (g.floorEvents || []).slice(-10),
         directorChat: (g.directorChat || []).slice(-20),
         lastAudience: codex?.LAST_AUDIENCES?.[g.i] || null,
@@ -375,13 +402,20 @@
       raw = bridge.expand(raw, Object.create(null), rand)
       if (/^\s*@/.test(raw)) raw = '<检定结算>' + raw + '</检定结算>'
       const v = parse(raw)
+      const previewEvents = []
       v.receipts = v.receipts.map(t => {
         check(t.length <= 1400 && !/\d{4,}/.test(t) && (t.match(/@/g) || []).length <= 24, '试算请使用较短的宏与骰式')
         const a = E.rewriteMessage(sd, '<检定结算>' + t + '</检定结算>', { rng: () => rand(1000000) / 1000000 })
         check(!a.error, a.error)
-        return strip(a.text)
+        if (Array.isArray(a.events)) previewEvents.push(...a.events)
+        const txt = strip(a.text)
+        if (a.events?.length >= 2 && a.events.every(ev => ev.type === 'init')) {
+          const [p1, p2] = a.events
+          return '【先攻对抗】' + p1.actor + '(先攻 ' + p1.total + ') vs ' + p2.actor + '(先攻 ' + p2.total + ') → ' + (p1.total >= p2.total ? p1.actor + '夺得先手' : p2.actor + '抢占先机')
+        }
+        return txt
       })
-      return { ...v, title: '原文预览 · ' + sd.主角.姓名 }
+      return { ...v, events: previewEvents, title: '原文预览 · ' + sd.主角.姓名 }
     }
 
     function forecast(g, act) {
@@ -468,7 +502,8 @@
         for (const [k, v] of Object.entries(snapshot)) if (v !== before[k]) deltas.push({ label: k, from: before[k], to: v, delta: v - before[k], reason: '政敌提案表决', category: 'resource' })
         for (const [n, v] of Object.entries(m)) if (v.对玩家态度 !== beforeAtt[n]) deltas.push({ label: n.split('·').at(-1) + '态度', from: beforeAtt[n], to: v.对玩家态度, delta: v.对玩家态度 - beforeAtt[n], reason: '政敌提案表决', category: 'attitude' })
         pushChronicle('政敌提案表决', '《' + res.motion.title + '》' + (res.passed ? '通过' : '否决') + '（' + res.yes + ':' + res.no + '）')
-        g.log.push({ ...next, kind, isReaction: true, action, location: w.地点, receipts: res.receipts, day: w.天数, time: w.时刻, changes, deltas })
+        const voteEvent = { type: 'vote', scope: '主席团', motion: res.motion.title, yes: res.yes, no: res.no, abstain: res.abstain, threshold: 4, passed: res.passed, votes: Object.entries(res.votes).map(([k, v]) => k + ':' + v) }
+        g.log.push({ ...next, kind, isReaction: true, action, location: w.地点, receipts: res.receipts, events: [voteEvent], day: w.天数, time: w.时刻, changes, deltas })
         g._history = [...prevHistory, preTurnSnapshot].slice(-MAX_HISTORY)
         return g
       }
@@ -534,7 +569,7 @@
         const changes = Object.entries(snapshot).filter(([k, v]) => v !== before[k]).map(([k, v]) => [k, v - before[k]])
         const deltas = Object.entries(snapshot).filter(([k, v]) => v !== before[k]).map(([k, v]) => ({ label: k, from: before[k], to: v, delta: v - before[k], reason: '危机应对 · ' + stat, category: 'resource' }))
         pushChronicle('危机应对(' + stat + ')', (ok ? '化解：' : '受挫：') + crisisText)
-        g.log.push({ ...next, kind, isReaction: true, action, location: w.地点, receipts, day: w.天数, time: w.时刻, changes, deltas })
+        g.log.push({ ...next, kind, isReaction: true, action, location: w.地点, receipts, events, day: w.天数, time: w.时刻, changes, deltas })
         g._history = [...prevHistory, preTurnSnapshot].slice(-MAX_HISTORY)
         return g
       }
@@ -771,11 +806,41 @@
           break
         }
         case '缓和局势': run('@tension(变化=-8)'); break
-        case '先攻': run('@init(主角) @init(' + who + ')'); break
-        case '技能': check(Object.hasOwn(h.技能, skill), '请选择技能'); run('@skill(主角,' + skill + ',' + who + ')'); break
-        case '恢复': run('@heal(主角,1d6)'); h.基础状态.体力.当前 = h.基础状态.体力.最大; break
+        case '先攻': {
+          const beforeLen = events.length
+          run('@init(主角) @init(' + who + ')')
+          const pair = events.slice(beforeLen).filter(ev => ev.type === 'init')
+          if (pair.length >= 2) {
+            const pInit = pair[0].total, rInit = pair[1].total
+            const winner = pInit >= rInit ? h.姓名 : who
+            const line = '【先攻对抗】' + h.姓名 + '(先攻 ' + pInit + ') vs ' + who + '(先攻 ' + rInit + ') → ' + (pInit >= rInit ? '我方夺得先手' : who.split('·').at(-1) + '抢占先机')
+            receipts[receipts.length - 1] = line
+            g.combat ??= { target: who, playerInit: null, rivalInit: null, winner: '', log: [] }
+            g.combat.target = who; g.combat.playerInit = pInit; g.combat.rivalInit = rInit; g.combat.winner = winner
+            g.combat.log = [...(g.combat.log || []), '第' + (g.turn + 1) + '轮 · ' + line].slice(-12)
+          }
+          break
+        }
+        case '技能': {
+          check(Object.hasOwn(h.技能, skill), '请选择技能')
+          run('@skill(主角,' + skill + ',' + who + ')')
+          const lastText = receipts.at(-1) || ''
+          g.combat ??= { target: who, playerInit: null, rivalInit: null, winner: '', log: [] }
+          g.combat.target = who
+          g.combat.log = [...(g.combat.log || []), '第' + (g.turn + 1) + '轮 · ' + lastText].slice(-12)
+          break
+        }
+        case '恢复': {
+          run('@heal(主角,1d6)')
+          h.基础状态.体力.当前 = h.基础状态.体力.最大
+          const lastText = receipts.at(-1) || ''
+          g.combat ??= { target: g.combat?.target || '', playerInit: null, rivalInit: null, winner: '', log: [] }
+          g.combat.log = [...(g.combat.log || []), '第' + (g.turn + 1) + '轮 · ' + lastText + '（体力已回满）'].slice(-12)
+          break
+        }
         case '军推': {
-          check(['强攻', '断补', '策反'].includes(b.method) && ['联邦大厦', '广播塔', '电话总局', '灰楼', '三号桥'].includes(b.node), '请选择节点和方式')
+          const nodeInfo = CAPITAL_WAR_NODES.find(n => n.name === b.node)
+          check(['强攻', '断补', '策反'].includes(b.method) && nodeInfo, '请选择节点和方式')
           const preemptive = w.局势紧张度 < 60
           if (preemptive) {
             w.局势紧张度 = Math.min(100, w.局势紧张度 + 18)
@@ -785,7 +850,7 @@
             }
             receipts.push('【先发制人越权军推】在局势未达 60 警戒线时强行调兵夺点，构成公然政变冲击：紧张度 +18，合法性 −15，未结盟委员态度 −10！')
           }
-          run('@wargame(节点=' + b.node + ',方式=' + b.method + ',攻力=' + Math.round(9 + pr.军警控制 / 12) + ',守力=12,地形=2)')
+          run('@wargame(节点=' + nodeInfo.name + ',方式=' + b.method + ',攻力=' + Math.round(9 + pr.军警控制 / 12) + ',守力=' + nodeInfo.def + ',地形=' + nodeInfo.terrain + ')')
           break
         }
         case '自由行动': {
@@ -838,6 +903,7 @@
           receipts.push('【违背主席团决议截获】' + v.n + ' 违反《' + restraint.title + '》擅自暗动「' + v.action + '」，已被程序监督机制当场截获曝光，阴谋进度 −10！')
         } else if (!ev.leaked) {
           receipts.pop()
+          if (events.at(-1)?.type === 'plot') events.pop()
         }
         if (v.leaked) m[v.n].当前动向 = '行动暴露 · ' + v.action
       }
@@ -894,7 +960,7 @@
       for (const [k, v] of Object.entries(s.地方与部门票仓)) if (v.倾向 !== beforeBlocs[k]) deltas.push({ label: k + '倾向', from: beforeBlocs[k], to: v.倾向, delta: v.倾向 - beforeBlocs[k], reason, category: 'bloc' })
       for (const p of g.provinces || []) if (p.score !== beforeProvs[p.name]) deltas.push({ label: p.name + '倾向', from: beforeProvs[p.name], to: p.score, delta: p.score - beforeProvs[p.name], reason, category: 'province' })
       pushChronicle(kind, (receipts.filter(r => !/^AP -1/.test(r)).slice(0, 2).join('；') || action))
-      g.log.push({ ...next, kind, action, location: next.location || w.地点, receipts, day: w.天数, time: w.时刻, changes, deltas: deltas.slice(0, 12) })
+      g.log.push({ ...next, kind, action, location: next.location || w.地点, receipts, events, day: w.天数, time: w.时刻, changes, deltas: deltas.slice(0, 12) })
       g._history = [...prevHistory, preTurnSnapshot].slice(-MAX_HISTORY)
       return g
     }
