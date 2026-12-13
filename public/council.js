@@ -22,8 +22,8 @@ function politicalTools() {
     <button onclick="network()">人物关系网 <em>4层</em></button>
     <button onclick="vault()">机密卷宗 <em>${count}${chainReady ? ' · 联证' : ''}</em></button>
     <button onclick="bulletin()">中央简报 <em>第 ${g.sd.世界状态.天数} 天</em></button>
-    <button class="tool-combat" onclick="combatPanel()">⚔️ 战术交锋 <em>${esc(hpTag)}</em></button>
-    <button class="tool-war" onclick="wargamePanel()">🪖 首都军推 <em>${esc(warTag)}</em></button>
+    <button onclick="combatPanel()">战术交锋 <em>${esc(hpTag)}</em></button>
+    <button onclick="wargamePanel()">首都军推 <em>${esc(warTag)}</em></button>
   </div>`
 }
 
@@ -529,7 +529,7 @@ function combatPanel(initialTarget = '') {
             <div class="ev-tug"><i class="ev-tug-l" style="width:${pPct}%"></i><i class="ev-tug-r" style="width:${100 - pPct}%"></i></div>
             <small class="${pFirst ? 'good' : 'bad'}">${pFirst ? '我方掌握先手' : esc(shortN(targetName)) + '抢占先机'}</small>
           </div>` : `<div class="cb-init-box empty"><div class="meta">先攻尚未判定</div><small>先手压制可打乱对手节奏</small></div>`}
-          ${g.end || targetDead ? '' : `<button type="button" class="red" id="cbInitBtn">⚡ 抢占先攻 · 1 AP</button>`}
+          ${g.end || targetDead ? '' : `<button type="button" class="red" id="cbInitBtn">抢占先攻 · 1 AP</button>`}
         </div>
 
         <div class="fighter-card rival ${targetDead ? 'out' : ''}">
@@ -556,8 +556,8 @@ function combatPanel(initialTarget = '') {
         <div class="between">
           <div><div class="meta">我方战术牌组 · 点击技能直接预填并出招</div><h3>选择交锋手段（目标：${esc(shortN(targetName))} · ${esc(seat.location || '华盛顿')}）</h3></div>
           ${g.end ? '' : `<div class="roomactions">
-            <button type="button" id="cbHealBtn">✚ 战地恢复 · 1 AP</button>
-            <button type="button" class="red" id="cbPurgeBtn" ${targetDead ? 'disabled' : ''}>⚖️ 双规隔离审查 · 1 AP</button>
+            <button type="button" id="cbHealBtn">战地整备 · 1 AP</button>
+            <button type="button" class="red" id="cbPurgeBtn" ${targetDead ? 'disabled' : ''}>双规隔离审查 · 1 AP</button>
           </div>`}
         </div>
         <div class="skill-deck">
@@ -614,7 +614,7 @@ function wargamePanel(fromAction = false) {
     <div class="war-hud">
       <div class="war-metric"><span>我方推算攻力</span><b>${atkPower}</b><small>军警控制 ${esc(pr.军警控制)} · 含机动加成</small></div>
       <div class="war-metric"><span>已夺战略防区</span><b>${nodes.filter(n => n.owner === '进攻部队').length} / ${nodes.length}</b><small>交火战区 ${nodes.filter(n => n.engaged).length} 处 · 断补 ${nodes.filter(n => n.defSupplyCut && n.owner !== '进攻部队').length} 处</small></div>
-      <div class="war-metric ${martial ? 'ok' : 'danger'}"><span>局势紧张度 · 戒严线 60</span><b>${esc(w.局势紧张度)} / 100</b><small>${martial ? '✓ 武装戒严态（无越权反噬）' : '⚠️ <60 越权军推：紧张+18 / 合法性-15'}</small></div>
+      <div class="war-metric ${martial ? 'ok' : 'danger'}"><span>局势紧张度 · 戒严线 60</span><b>${esc(w.局势紧张度)} / 100</b><small>${martial ? '武装戒严态（无越权反噬）' : '未达 60 线 · 越权军推触发政变反噬'}</small></div>
     </div>
 
     <div class="war-toolbar">
@@ -684,14 +684,14 @@ function wargamePanel(fromAction = false) {
           <p>${esc(cur.role)}</p>
         </div>
         ${g.end ? '' : `<div class="roomactions">
-          <button type="button" class="red" id="warAssault" data-preview="强攻">🔥 强攻夺点 · 1 AP</button>
-          <button type="button" id="warCut" data-preview="断补">⛓️ 切断补给 · 1 AP</button>
-          <button type="button" id="warDefect" data-preview="策反">🎭 政治策反 · 1 AP</button>
+          <button type="button" class="red" id="warAssault" data-preview="强攻">强攻夺点 · 1 AP</button>
+          <button type="button" id="warCut" data-preview="断补">切断补给 · 1 AP</button>
+          <button type="button" id="warDefect" data-preview="策反">政治策反 · 1 AP</button>
         </div>`}
       </div>
       <div class="war-forces">
         <div class="wf-box">
-          <div class="between"><b>${esc(geo.unitTag || '守备部队')}（守方）</b><span class="${cur.defSupplyCut ? 'bad' : ''}">${cur.defSupplyCut ? '⚠️ 断补状态' : '补给正常'}</span></div>
+          <div class="between"><b>${esc(geo.unitTag || '守备部队')}（守方）</b><span class="${cur.defSupplyCut ? 'bad' : ''}">${cur.defSupplyCut ? '补给中断' : '补给正常'}</span></div>
           <div class="between"><small>残余兵力</small><em>${esc(cur.defStrength)}%</em></div>
           <div class="bar"><i style="width:${Math.max(0, Math.min(100, cur.defStrength))}%"></i></div>
           <div class="between"><small>部队士气</small><em>${esc(cur.defMorale)}</em></div>
@@ -705,7 +705,7 @@ function wargamePanel(fromAction = false) {
           <div class="bar"><i style="width:${Math.max(0, Math.min(100, cur.atkMorale))}%"></i></div>
         </div>
       </div>
-      ${!martial ? `<div class="war-warn">⚠️ 警戒提醒：当前局势紧张度（${esc(w.局势紧张度)}）尚未达到 60 戒严线。此时下达军推命令将被视作武装政变，触发「紧张度 +18、合法性 -15、未结盟委员态度 -10」的剧烈反噬；建议先通过政治博弈或危机升级，或做好一举夺权准备后再动手。</div>` : ''}
+      ${!martial ? `<div class="war-warn">警戒提示：当前局势紧张度（${esc(w.局势紧张度)}）尚未达到 60 戒严线。此时下达军推命令将被视作武装政变，触发「紧张度 +18、合法性 -15、未结盟委员态度 -10」的剧烈反噬；建议先通过政治博弈或危机升级，或做好一举夺权准备后再动手。</div>` : ''}
     </div>`
 
     if ($('#warAssault')) $('#warAssault').onclick = () => delegate('军推', { node: cur.name, method: '强攻' })

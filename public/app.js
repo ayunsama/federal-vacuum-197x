@@ -515,7 +515,7 @@ function renderEventCards(events){
     const leftPct=Math.max(18,Math.min(82,Math.round((Number(p1.total)||0)/sum*100)))
     const p1Win=Number(p1.total)>=Number(p2.total)
     cards.push(`<div class="ev-card ev-init">
-     <div class="ev-head"><span class="ev-tag gold">⚡ 先攻对抗</span><span class="ev-stamp ${p1Win?'good':'bad'}">${esc(shortName(p1Win?p1.actor:p2.actor))}${p1Win?'夺得先手':'抢占先机'}</span></div>
+     <div class="ev-head"><span class="ev-tag gold">先攻对抗</span><span class="ev-stamp ${p1Win?'good':'bad'}">${esc(shortName(p1Win?p1.actor:p2.actor))}${p1Win?'夺得先手':'抢占先机'}</span></div>
      <div class="ev-vs-row">
       <div class="ev-side ${p1Win?'win':''}"><b>${esc(shortName(p1.actor))}</b><span>d20=${esc(p1.d20)} · 总值 <strong>${esc(p1.total)}</strong></span></div>
       <div class="ev-side right ${!p1Win?'win':''}"><b>${esc(shortName(p2.actor))}</b><span>d20=${esc(p2.d20)} · 总值 <strong>${esc(p2.total)}</strong></span></div>
@@ -526,7 +526,7 @@ function renderEventCards(events){
     cards.push(`<div class="ev-card ev-roll">
      <div class="ev-d20 ${ev.d20===20?'crit':ev.d20===1?'fumble':''}"><small>d20</small><b>${esc(ev.d20)}</b></div>
      <div class="ev-body">
-      <div class="ev-head"><span class="ev-tag gold">⚡ 先攻检定</span><b>${esc(shortName(ev.actor))}</b><span class="ev-stamp good">先攻 ${esc(ev.total)}</span></div>
+      <div class="ev-head"><span class="ev-tag gold">先攻检定</span><b>${esc(shortName(ev.actor))}</b><span class="ev-stamp good">先攻 ${esc(ev.total)}</span></div>
       <div class="ev-sub">先攻投掷结果已锁定，用于本轮出手顺位判定。</div>
      </div>
     </div>`)
@@ -556,7 +556,7 @@ function renderEventCards(events){
    cards.push(`<div class="ev-card ev-purge ${ok?'ok':'fail'}">
     <div class="ev-d20 ${ev.d20===20?'crit':ev.d20===1?'fumble':''}"><small>d20</small><b>${esc(ev.d20)}</b></div>
     <div class="ev-body">
-     <div class="ev-head"><span class="ev-tag red">⚖️ ${esc(ev.mode||'双规审查')}</span><b>目标：${esc(shortName(ev.target))}</b><span class="ev-stamp ${ok?'good':'bad'}">${ok?'审查拿下':'审查受阻'}</span></div>
+     <div class="ev-head"><span class="ev-tag red">${esc(ev.mode||'双规审查')}</span><b>目标：${esc(shortName(ev.target))}</b><span class="ev-stamp ${ok?'good':'bad'}">${ok?'审查拿下':'审查受阻'}</span></div>
      <div class="ev-meter"><div class="ev-meter-fill ${ok?'good':'bad'}" style="width:${pct(Number(ev.total)||0,maxScale)}%"></div><span class="ev-dc-mark" style="left:${pct(Number(ev.dc)||15,maxScale)}%">DC ${esc(ev.dc)}</span></div>
      <div class="ev-sub">审查总值 <strong>${esc(ev.total)}</strong> ／ 抗辩难度 <b>DC ${esc(ev.dc)}</b></div>
     </div>
@@ -571,7 +571,7 @@ function renderEventCards(events){
    cards.push(`<div class="ev-card ev-skill ${ok?'ok':'fail'}">
     <div class="ev-d20 ${ev.d20===20?'crit':ev.d20===1?'fumble':''}"><small>${ev.d20!=null?'d20':'技'}</small><b>${esc(ev.d20??'★')}</b></div>
     <div class="ev-body">
-     <div class="ev-head"><span class="ev-tag red">⚔️ ${esc(ev.kind||'技能')}</span><b>${esc(ev.skill)}</b><span class="ev-stamp ${ok?'good':'bad'}">${ok?'命中生效':'未能命中'}</span></div>
+     <div class="ev-head"><span class="ev-tag red">技能 · ${esc(ev.kind||'战术')}</span><b>${esc(ev.skill)}</b><span class="ev-stamp ${ok?'good':'bad'}">${ok?'命中生效':'未能命中'}</span></div>
      <div class="ev-sub">${esc(shortName(ev.actor))} → <b>${esc(shortName(ev.target||'目标'))}</b>${dmgVal!=null?` · <strong class="bad">-${esc(dmgVal)} HP</strong>`:''}</div>
      ${hasDc?`<div class="ev-meter"><div class="ev-meter-fill ${ok?'good':'bad'}" style="width:${pct(Number(ev.total)||0,maxScale)}%"></div><span class="ev-dc-mark" style="left:${pct(Number(ev.dc)||14,maxScale)}%">DC ${esc(ev.dc)}</span></div>`:''}
      ${ev.status?`<div class="ev-status-note">状态效果：${esc(ev.status)}</div>`:''}
@@ -584,7 +584,7 @@ function renderEventCards(events){
    cards.push(`<div class="ev-card ev-dmg">
     <div class="ev-num bad">-${esc(ev.amount)}</div>
     <div class="ev-body">
-     <div class="ev-head"><span class="ev-tag red">💥 战损冲击</span><b>${esc(label)}</b></div>
+     <div class="ev-head"><span class="ev-tag red">战损冲击</span><b>${esc(label)}</b></div>
      <div class="ev-sub">造成 <strong>${esc(ev.amount)}</strong> 点生命/冲击伤害</div>
     </div>
    </div>`)
@@ -594,7 +594,7 @@ function renderEventCards(events){
    cards.push(`<div class="ev-card ev-heal">
     <div class="ev-num good">+${esc(ev.amount)}</div>
     <div class="ev-body">
-     <div class="ev-head"><span class="ev-tag good">✚ 战地整备</span><b>${esc(shortName(ev.target||'主角'))}</b>${ev.revived?'<span class="ev-stamp good">脱离濒危</span>':''}</div>
+     <div class="ev-head"><span class="ev-tag good">战地整备</span><b>${esc(shortName(ev.target||'主角'))}</b>${ev.revived?'<span class="ev-stamp good">脱离濒危</span>':''}</div>
      <div class="ev-sub">恢复 <strong>+${esc(ev.amount)}</strong>${ev.before!=null&&ev.after!=null?`（${esc(ev.before)} → <b>${esc(ev.after)}</b>）`:''}</div>
     </div>
    </div>`)
@@ -608,7 +608,7 @@ function renderEventCards(events){
     const isTie=ev.ok==null&&Number(ev.atkTotal)===Number(ev.defTotal)
     const verdict=ev.mode==='断补'?(ev.ok?'补给切断':'破交受阻'):(isTie?'焦灼拉锯':atkWin?'攻方突破':'守军固守')
     cards.push(`<div class="ev-card ev-war">
-     <div class="ev-head"><span class="ev-tag mil">🪖 首都军推 · ${esc(ev.mode||'强攻')}</span><b>${esc(ev.node)}</b><span class="ev-stamp ${atkWin?'good':isTie?'warn':'bad'}">${verdict}</span></div>
+     <div class="ev-head"><span class="ev-tag mil">首都军推 · ${esc(ev.mode||'强攻')}</span><b>${esc(ev.node)}</b><span class="ev-stamp ${atkWin?'good':isTie?'warn':'bad'}">${verdict}</span></div>
      <div class="ev-vs-row">
       <div class="ev-side ${atkWin?'win':''}"><b>${esc(ev.atkName||'进攻部队')}</b><span>战力 <strong>${esc(ev.atkTotal)}</strong></span></div>
       <div class="ev-side right ${!atkWin&&!isTie?'win':''}"><b>${esc(ev.defName||'守备部队')}</b><span>防力 <strong>${esc(ev.defTotal)}</strong></span></div>
@@ -625,7 +625,7 @@ function renderEventCards(events){
     const ok=!!ev.ok
     const maxScale=Math.max(25,Number(ev.dc)||16,Number(ev.total)||0)+3
     cards.push(`<div class="ev-card ev-war">
-     <div class="ev-head"><span class="ev-tag mil">🪖 首都军推 · ${esc(ev.mode||'策反')}</span><b>${esc(ev.node)}</b><span class="ev-stamp ${ok?'good':'bad'}">${ok?'守军倒戈':'策反败露'}</span></div>
+     <div class="ev-head"><span class="ev-tag mil">首都军推 · ${esc(ev.mode||'策反')}</span><b>${esc(ev.node)}</b><span class="ev-stamp ${ok?'good':'bad'}">${ok?'守军倒戈':'策反败露'}</span></div>
      <div class="ev-meter"><div class="ev-meter-fill ${ok?'good':'bad'}" style="width:${pct(Number(ev.total)||0,maxScale)}%"></div><span class="ev-dc-mark" style="left:${pct(Number(ev.dc)||16,maxScale)}%">DC ${esc(ev.dc)}</span></div>
      <div class="ev-sub">目标：${esc(ev.target||'守备部队')} · d20=${esc(ev.d20)} → 总值 <strong>${esc(ev.total)}</strong> ／ <b>DC ${esc(ev.dc)}</b></div>
     </div>`)
@@ -640,7 +640,7 @@ function renderEventCards(events){
    const thrP=Math.min(98,Math.max(2,thr/total*100))
    const seatChips=Array.isArray(ev.votes)&&ev.votes.length<=9?`<div class="ev-vote-seats">${ev.votes.map(s=>{const [n,st='']=String(s).split(':');const cls=/赞成/.test(st)?'yes':/反对/.test(st)?'no':'ab';return `<span class="ev-seat ${cls}"><b>${esc(shortName(n))}</b><em>${esc(st)}</em></span>`}).join('')}</div>`:''
    cards.push(`<div class="ev-card ev-vote">
-    <div class="ev-head"><span class="ev-tag gold">🏛 ${esc(ev.scope||'主席团')}唱票</span><b>《${esc(ev.motion||'议案表决')}》</b><span class="ev-stamp ${ev.passed?'good':'bad'}">${ev.passed?'法定通过':'遭到否决'}</span></div>
+    <div class="ev-head"><span class="ev-tag gold">${esc(ev.scope||'主席团')}唱票</span><b>《${esc(ev.motion||'议案表决')}》</b><span class="ev-stamp ${ev.passed?'good':'bad'}">${ev.passed?'法定通过':'遭到否决'}</span></div>
     <div class="ev-vote-nums"><span class="good">赞成 <b>${yes}</b></span><span class="bad">反对 <b>${no}</b></span><span class="muted">弃权 <b>${abstain}</b></span><small>过半门槛 ${thr} 票</small></div>
     <div class="ev-vote-bar"><i class="vb-yes" style="width:${yesP}%"></i><i class="vb-no" style="width:${noP}%"></i><i class="vb-ab" style="width:${abP}%"></i><span class="vb-line" style="left:${thrP}%" title="通过门槛 ${thr} 票"></span></div>
     ${seatChips}
@@ -651,7 +651,7 @@ function renderEventCards(events){
    cards.push(`<div class="ev-card ev-leak">
     <div class="ev-num warn">!${esc(ev.impact)}</div>
     <div class="ev-body">
-     <div class="ev-head"><span class="ev-tag red">📂 ${esc(ev.kind||'黑料曝光')}</span><b>${esc(shortName(ev.target))}</b></div>
+     <div class="ev-head"><span class="ev-tag red">${esc(ev.kind||'黑料曝光')}</span><b>${esc(shortName(ev.target))}</b></div>
      <div class="ev-sub">舆论与政治威信遭受 <strong>${esc(ev.impact)}</strong> 点冲击</div>
     </div>
    </div>`)
@@ -662,7 +662,7 @@ function renderEventCards(events){
   }else if(ev.type==='foreign'){
    pills.push(`<span class="ev-pill warn">境外·${esc(ev.power||ev.field)} ${ev.delta>0?'+':''}${ev.delta}（${ev.before}→${ev.after}）</span>`)
   }else if(ev.type==='tick'){
-   pills.push(`<span class="ev-pill">⏱ 时间推进 +${esc(ev.hours||ev.delta||6)}h</span>`)
+   pills.push(`<span class="ev-pill">时间推进 +${esc(ev.hours||ev.delta||6)}h</span>`)
   }else if(ev.type==='cost'&&ev.cost){
    pills.push(`<span class="ev-pill">消耗 ${esc(Object.entries(ev.cost).map(([k,v])=>k+v).join(' '))}</span>`)
   }
@@ -716,7 +716,6 @@ function renderReceiptFeed(receipts,events){
    const desc=parts.length>=4?parts.slice(3).join(' · '):(parts[2]||'')
    const badTag=/密谋|拆台|反水|背叛|打压|串联|突袭/.test(tag)
    feed.push(`<div class="rf-item rf-plot">
-    <div class="rf-icon">🕵️</div>
     <div class="rf-main">
      <div class="rf-head">
       <span class="rf-tag ${badTag?'red':'gold'}">主席团暗流 · ${esc(tag.trim())}</span>
@@ -733,7 +732,6 @@ function renderReceiptFeed(receipts,events){
   const restText=headTag?headTag[2]:line
   if(/越权|政变|反噬|伪造|警报|危机|落马|哗然|抓捕/.test(tagText||line)){
    feed.push(`<div class="rf-item rf-alert">
-    <div class="rf-icon">🚨</div>
     <div class="rf-main">
      <div class="rf-head"><span class="rf-tag red">${esc(tagText||'中枢警报')}</span></div>
      <div class="rf-body">${highlightReceiptText(restText)}</div>
@@ -744,9 +742,8 @@ function renderReceiptFeed(receipts,events){
   // 3. 地方 / 外交 / 舆论急电卡
   if(/地方|代表团|共和国|工潮|铁路|白令海|西欧|罗斯拉维亚|外交|电报/.test(tagText||line)){
    feed.push(`<div class="rf-item rf-wire">
-    <div class="rf-icon">📡</div>
     <div class="rf-main">
-     <div class="rf-head"><span class="rf-tag cyan">${esc(tagText||'地方与境外急电')}</span></div>
+     <div class="rf-head"><span class="rf-tag gold">${esc(tagText||'地方与境外急电')}</span></div>
      <div class="rf-body">${highlightReceiptText(restText)}</div>
     </div>
    </div>`)
@@ -754,7 +751,6 @@ function renderReceiptFeed(receipts,events){
   }
   // 4. 暖金书记处批复 / 常规行动通报卡
   feed.push(`<div class="rf-item rf-memo">
-   <div class="rf-icon">📜</div>
    <div class="rf-main">
     ${tagText?`<div class="rf-head"><span class="rf-tag gold">${esc(tagText)}</span></div>`:''}
     <div class="rf-body">${highlightReceiptText(restText)}</div>
@@ -763,7 +759,7 @@ function renderReceiptFeed(receipts,events){
  }
  const apBadge=apList.length?`<span class="rf-ap-pill">◆ ${esc(apList[0])}</span>`:''
  const feedHtml=feed.length?`<div class="rf-feed">${feed.join('')}</div>`:''
- const ledgerHtml=rawLedger.length?`<details class="raw-ledger"><summary>📋 原始掷骰与规则明细账本（${rawLedger.length} 条）</summary><div class="raw-ledger-body">${rawLedger.map(t=>`<div class="raw-line">${highlightReceiptText(t)}</div>`).join('')}</div></details>`:''
+ const ledgerHtml=rawLedger.length?`<details class="raw-ledger"><summary>展开原始掷骰与规则明细账本（${rawLedger.length} 条）</summary><div class="raw-ledger-body">${rawLedger.map(t=>`<div class="raw-line">${highlightReceiptText(t)}</div>`).join('')}</div></details>`:''
  return {apBadge,feedHtml,ledgerHtml}
 }
 
@@ -797,7 +793,7 @@ function report(v){
 
 const LAB_PRESETS={
  all:{
-  label:'★ 综合全览（全卡片）',
+  label:'01 · 综合全览',
   text:`<scene location="联邦大厦" time="凌晨 03:28" mood="剑拔弩张" cg="federal_hall">红木会议桌两侧灯光骤暗，保卫部专员守在门外，各方同时摊牌。</scene>
 <content>{露西娅·凯恩}：<kane|压低声音>“这份名单归保卫部封存。若书记处坚持越权动议，就别怪我们按战时条例接管走廊。”</kane></content>
 <检定结算>@roll(主角,手腕,DC=13)</检定结算>
@@ -811,7 +807,7 @@ const LAB_PRESETS={
 2. 调动近卫军控制三号桥咽喉</options>`
  },
  combat:{
-  label:'⚔️ 战斗轮专场',
+  label:'02 · 战斗轮专场',
   text:`<scene location="灰楼" time="深夜 23:40" mood="短兵相接" cg="gray_house">走廊尽头熄灭了半数顶灯，双方警卫的手同时按在了大衣内侧。</scene>
 <content>{露西娅·凯恩}：<kane|冷笑>“你带着书记处的签令闯进灰楼，是打算在这里分出胜负？”</kane></content>
 <检定结算>@init(主角) @init(露西娅·凯恩)</检定结算>
@@ -822,7 +818,7 @@ const LAB_PRESETS={
 2. 稳住呼吸恢复体力，退回联邦大厦召集票数</options>`
  },
  wargame:{
-  label:'🪖 首都军推专场',
+  label:'03 · 首都军推专场',
   text:`<scene location="中央广播塔" time="凌晨 04:15" mood="红色警戒" cg="broadcast_tower">装甲输送车沿波托马克河岸展开，首都五大战略节点进入武装对峙态。</scene>
 <content>{玛格丽特·霍恩}：<horn|冷静>“三号桥与电话总局必须在一小时内见分晓，否则地方代表专列进不了华盛顿。”</horn></content>
 <检定结算>@wargame(节点=联邦大厦,方式=强攻,攻力=15,守力=12,地形=2)</检定结算>
@@ -833,7 +829,7 @@ const LAB_PRESETS={
 2. 切断广播塔补给并封锁短波频道</options>`
  },
  vote:{
-  label:'🏛 议场与唱票专场',
+  label:'04 · 议场与唱票专场',
   text:`<scene location="联邦大厦" time="午后 14:10" mood="暗流汹涌" cg="federal_hall">七把高背橡木椅已坐满，书记员按下唱票铃，黑料卷宗被直接摊在红木长桌上。</scene>
 <content>{维多利亚·兰伯特}：<lambert|审视>“程序可以走，但各席的政治条件与这份绝密账本，今天必须当场见个真章。”</lambert></content>
 <检定结算>@roll(主角,威望,DC=13)</检定结算>
