@@ -40,8 +40,9 @@
    */
   function stripReasoning(raw) {
     let s = String(raw || '')
-    s = s.replace(/<(?:think|reasoning|thought)\b[^>]*>[\s\S]*?<\/(?:think|reasoning|thought)>/gi, '')
-    s = s.replace(/<(?:think|reasoning|thought)\b[^>]*>[\s\S]*$/gi, '')
+    s = s.replace(/<(?:think|reasoning|thought|思维链)\b[^>]*>[\s\S]*?<\/(?:think|reasoning|thought|思维链)>/gi, '')
+    s = s.replace(/<(?:think|reasoning|thought|思维链)\b[^>]*>[\s\S]*$/gi, '')
+    s = s.replace(/^\s*(?:Thinking Process|思考过程)\s*[:：][\s\S]*?(?=\n\s*(?:\{|```json\b))/i, '')
     return s.trim()
   }
 
@@ -130,16 +131,40 @@
     return out
   }
 
+  function unescapeLooseString(raw) {
+    return String(raw || '')
+      .replace(/\\n/g, '\n')
+      .replace(/\\r/g, '')
+      .replace(/\\t/g, '\t')
+      .replace(/\\"/g, '"')
+      .replace(/\\\\/g, '\\')
+      .trim()
+  }
+
+  function extractAnchoredStringField(src, key) {
+    const startRe = new RegExp('"' + key + '"\\s*:\\s*"')
+    const m = startRe.exec(src)
+    if (!m) return ''
+    const rest = src.slice(m.index + m[0].length)
+    // 优先按下一个已知 JSON 字段键或对象结尾锚点截取，免疫正文内部未转义的英文双引号
+    const boundaryRe = /"\s*(?:,\s*"(?:title|body|options|cg|location|seatLocations|memory|mood|dispatch|speeches|reply|patch|action|bloc|intent|judgment|speech|partner|move|kind|who|other|skill)"\s*:|\s*\}|\s*$)/
+    const bm = boundaryRe.exec(rest)
+    const rawVal = bm ? rest.slice(0, bm.index) : rest.replace(/"\s*\}?\s*$/, '')
+    const anchored = unescapeLooseString(rawVal)
+    const strict = readJsonStringField(src, key).trim()
+    return anchored.length >= strict.length ? anchored : strict
+  }
+
   function recoverTruncatedNarrative(cleaned) {
     if (!/"body"\s*:\s*"/.test(cleaned)) return null
-    const body = readJsonStringField(cleaned, 'body').trim()
-    if (body.length < 30) return null
+    const body = extractAnchoredStringField(cleaned, 'body')
+    if (body.length < 20) return null
     const out = { body }
-    const title = readJsonStringField(cleaned, 'title').trim()
-    const cg = readJsonStringField(cleaned, 'cg').trim()
-    const location = readJsonStringField(cleaned, 'location').trim()
-    const mood = readJsonStringField(cleaned, 'mood').trim()
-    const memory = readJsonStringField(cleaned, 'memory').trim()
+    const title = extractAnchoredStringField(cleaned, 'title')
+    const cg = extractAnchoredStringField(cleaned, 'cg')
+    const location = extractAnchoredStringField(cleaned, 'location')
+    const mood = extractAnchoredStringField(cleaned, 'mood')
+    const memory = extractAnchoredStringField(cleaned, 'memory')
     if (title) out.title = title
     if (cg) out.cg = cg
     if (location) out.location = location
@@ -151,7 +176,7 @@
       const re = /"((?:\\.|[^"\\])*)"/g
       let m
       while ((m = re.exec(optMatch[1]))) {
-        try { opts.push(JSON.parse('"' + m[1] + '"')) } catch { opts.push(m[1]) }
+        try { opts.push(JSON.parse('"' + m[1] + '"')) } catch { opts.push(unescapeLooseString(m[1])) }
       }
       if (opts.length) out.options = opts
     }
@@ -172,7 +197,7 @@
       }
     }
     const balanced = extractBalancedObjects(cleaned)
-    const keyRe = agent ? /"(?:kind|action|who|bloc)"\s*:/ : /"body"\s*:/
+    const keyRe = agent ? /"(?:ok|kind|action|who|bloc)"\s*:/ : /"body"\s*:/
     balanced.sort((a, b) => (keyRe.test(b) - keyRe.test(a)) || (b.length - a.length))
     candidates.push(...balanced)
     if (cleaned.startsWith('{')) candidates.push(cleaned)
@@ -184,13 +209,21 @@
       const parsed = tryParseObject(cand)
       if (parsed) return parsed
     }
-    if (!agent) {
-      const recovered = recoverTruncatedNarrative(cleaned)
-      if (recovered) return recovered
-      if (/<content\b/i.test(cleaned)) return { body: cleaned }
-      const prose = cleaned.replace(/^```(?:\w+)?\s*|\s*```$/g, '').trim()
-      if (prose.length >= 40 && !/^\s*(?:\{\s*"|\[)/.test(prose)) return { body: prose }
+    if (agent) {
+      // 兼容模型接口测试时输出单引号或宽松布尔格式，如 {'ok': true} / {"ok": "true"}
+      if (/['"]?ok['"]?\s*:\s*(?:true|['"]true['"])/i.test(cleaned)) return { ok: true }
+      return null
     }
+    const recovered = recoverTruncatedNarrative(cleaned)
+    if (recovered) return recovered
+    // 导演室回复兜底
+    if (/"reply"\s*:\s*"/.test(cleaned)) {
+      const reply = extractAnchoredStringField(cleaned, 'reply')
+      if (reply) return { reply, patch: null }
+    }
+    if (/<content\b/i.test(cleaned)) return { body: cleaned }
+    const prose = cleaned.replace(/^```(?:\w+)?\s*|\s*```$/g, '').trim()
+    if (prose.length >= 25 && !/^\s*(?:\{\s*\}|\[\s*\])\s*$/.test(prose)) return { body: prose }
     return null
   }
 
@@ -291,7 +324,7 @@
             temperature: agent ? .45 : .86,
             max_tokens: agent ? 1024 : 4096,
             messages: [
-              { role: 'system', content: system + '\n严格要求：只输出一个合法 JSON 对象，使用中文内容，不要在 JSON 前后附加说明或思考过程；字符串内换行必须转义为 \\n，对话一律使用中文引号“”或「」，严禁在字符串内使用未转义的英文双引号 "。' },
+              { role: 'system', content: system + '\n严格要求：只输出一个合法 JSON 对象，使用中文内容，不要在 JSON 前后附加说明或思考过程；字符串内换行必须转义为 \\n，对话一律使用中文引号“”或「」，严禁在 body 内使用未转义的英文双引号 " 或带属性引号的 XML 标签（直接写正文与 {角色全名}：<头像代号|神态>台词</头像代号>）。' },
               { role: 'user', content: JSON.stringify(payload) }
             ]
           })
@@ -302,13 +335,19 @@
       check(res.ok, '模型接口 HTTP ' + res.status)
       let data
       try { data = await res.json() } catch { throw Error('模型接口未返回合法 JSON 响应（可能返回了网关错误页）') }
-      const rawContent = data?.choices?.[0]?.message?.content
+      if (data?.error?.message) throw Error('模型接口返回错误：' + String(data.error.message).slice(0, 180))
+      const msgObj = data?.choices?.[0]?.message || {}
+      const rawContent = msgObj.content ?? msgObj.reasoning_content ?? data?.choices?.[0]?.text ?? ''
       const text = Array.isArray(rawContent)
         ? rawContent.map(p => (typeof p === 'string' ? p : p?.text || '')).join('')
         : String(rawContent || '')
       const parsed = parseModelJson(text, agent)
       if (parsed) return parsed
-      throw Error('模型未返回可解析 JSON，已保留行动前存档。')
+      const excerpt = text.replace(/\s+/g, ' ').trim().slice(0, 160)
+      if (!opts.isBrowser && typeof console !== 'undefined') {
+        console.warn('[LLM_PARSE_FAIL]', agent ? 'agent' : 'narrative', 'raw=', excerpt || '(空响应)')
+      }
+      throw Error('模型未返回可解析 JSON，已保留行动前存档。实际返回：' + (excerpt || '（空内容，可能是反代超时、Cookie 失效或触发安全拦截）'))
     }
 
     function start(b) {
