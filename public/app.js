@@ -1,5 +1,5 @@
 const $=q=>document.querySelector(q),esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;'),val=id=>$('#'+id)?.value
-const img=(id,cl='portrait')=>`<img class="${cl}" src="img/${esc(id)}.png" alt="">`
+const img=(id,cl='portrait')=>`<img class="${cl}" src="img/${esc(id)}.png" alt="" onerror="this.style.display='none'">`
 const sel=(id,a,v)=>`<select id="${id}">${a.map(x=>{let [k,n]=Array.isArray(x)?x:[x,x];return `<option value="${esc(k)}" ${k===v?'selected':''}>${esc(n)}</option>`}).join('')}</select>`
 const field=(name,t)=>`<label>${name}${t}</label>`,info=(title,t)=>`<details><summary>${esc(title)}</summary>${t}</details>`
 let data,g,slot=1,index=0,busy=false,currentLogIndex=0,directorOpen=false

@@ -98,39 +98,64 @@
     ensureLocations(g, names)
     const w = g.sd.世界状态, m = g.sd.主席团成员
     const alerts = []
+    const curLoc = CAPITAL_LOCATIONS.includes(w.地点) ? w.地点 : '一号官邸'
+    const isCouncilVenueAction = ['议场发言', '主席团表决'].includes(kind)
+    const isCongressAction = kind === '全会表决'
+    const meetingVenue = isCongressAction ? '联邦大厦' : (['一号官邸', '联邦大厦', '治丧大厅'].includes(curLoc) ? curLoc : '联邦大厦')
+
+    if (isCongressAction && w.地点 !== '联邦大厦') {
+      w.地点 = '联邦大厦'
+      alerts.push('会场转移 · 中央全会在联邦大厦召开，你与在京委员齐聚大会堂')
+    } else if (isCouncilVenueAction && w.地点 !== meetingVenue) {
+      w.地点 = meetingVenue
+      alerts.push('会场转移 · 主席团紧急会议改至「' + meetingVenue + '」召开')
+    }
+
     for (const [n, a] of Object.entries(m)) {
       const idx = names.indexOf(n)
+      const prevLoc = g.locations[n]
       if (a.状态 !== '在任') { g.locations[n] = '灰楼（软禁审查）'; continue }
       // 斯通进京时间线：第1天前期在匹兹堡，第1天中后期上专列，第2天正式抵京
-      if (idx === 6 && isOffCapital(g.locations[n])) {
+      if (idx === 6 && isOffCapital(prevLoc)) {
         if (w.天数 >= 2) {
-          g.locations[n] = '联邦大厦'
-          alerts.push('行踪动向 · ' + n + '已乘专列抵达华盛顿联邦大厦')
-        } else if (w.治丧倒计时小时 <= 156 && g.locations[n] !== '进京专列（途中）') {
+          g.locations[n] = meetingVenue === '一号官邸' && isCouncilVenueAction ? '一号官邸' : '联邦大厦'
+          alerts.push('行踪动向 · ' + n + '已乘专机/专列抵达华盛顿「' + g.locations[n] + '」')
+        } else if (w.治丧倒计时小时 <= 156 && prevLoc !== '进京专列（途中）') {
           g.locations[n] = '进京专列（途中）'
           alerts.push('行踪动向 · ' + n + '已离开匹兹堡，正乘专列赶赴华盛顿')
         }
         continue
       }
-      if (['议场发言', '主席团表决', '全会表决'].includes(kind)) {
-        g.locations[n] = '联邦大厦'
+      // 主席团表决 / 议场发言尊重玩家当前所在合法会场（如一号官邸），绝不再把同场委员强行瞬移到联邦大厦！
+      if (isCouncilVenueAction || isCongressAction) {
+        if (prevLoc !== meetingVenue) {
+          g.locations[n] = meetingVenue
+          alerts.push('行踪动向 · ' + n + '自「' + prevLoc + '」赶赴「' + meetingVenue + '」出席会议')
+        }
         continue
       }
       const d = (decisions || []).find(x => x.n === n)
-      if (d?.location && CAPITAL_LOCATIONS.includes(d.location)) {
+      if (d?.location && CAPITAL_LOCATIONS.includes(d.location) && d.location !== prevLoc) {
         g.locations[n] = d.location
+        alerts.push('行踪动向 · ' + n + '已离开「' + prevLoc + '」，前往「' + d.location + '」')
         continue
       }
-      if (tick || d?.executed) {
+      // 仅在非同场议事轮且政敌实际执行了外勤秘密行动时才迁移地点，并明确记录动向，避免跨 6 小时集体无故瞬移
+      const keepTogether = ['游说委员', '缔结同盟', '交易卷宗', '起草修正案', '公开卷宗'].includes(kind)
+      if (!keepTogether && d?.executed) {
         const act = d?.action || ''
-        if (act === '军警布防') g.locations[n] = idx === 1 ? '灰楼' : idx === 2 ? '近卫军基地' : CAPITAL_HOME_LOCATIONS[idx] || '联邦大厦'
-        else if (act === '窃听挖料') g.locations[n] = idx === 1 ? '灰楼' : '联邦大厦'
-        else if (act === '舆论放风') g.locations[n] = idx === 4 ? '中央广播塔' : '联邦大厦'
-        else if (act === '拉票串联' || act === '秘密交易') g.locations[n] = w.天数 >= 3 ? '治丧大厅' : '联邦大厦'
-        else if (w.天数 === 1 && w.治丧倒计时小时 <= 162 && idx === 2 && g.locations[n] === '近卫军基地') {
-          g.locations[n] = '一号官邸'
-          alerts.push('行踪动向 · ' + n + '已率随行副官自近卫军基地抵达一号官邸')
+        let targetLoc = prevLoc
+        if (act === '军警布防') targetLoc = idx === 1 ? '灰楼' : idx === 2 ? '近卫军基地' : prevLoc
+        else if (act === '窃听挖料' && idx === 1) targetLoc = '灰楼'
+        else if (act === '舆论放风' && idx === 4) targetLoc = '中央广播塔'
+        else if (tick && (act === '拉票串联' || act === '秘密交易') && w.天数 >= 2) targetLoc = w.天数 >= 3 ? '治丧大厅' : '联邦大厦'
+        if (targetLoc && targetLoc !== prevLoc) {
+          g.locations[n] = targetLoc
+          alerts.push('行踪动向 · ' + n + '已自「' + prevLoc + '」动身前往「' + targetLoc + '」')
         }
+      } else if (tick && w.天数 === 1 && w.治丧倒计时小时 <= 162 && idx === 2 && prevLoc === '近卫军基地') {
+        g.locations[n] = curLoc === '一号官邸' ? '一号官邸' : '联邦大厦'
+        alerts.push('行踪动向 · ' + n + '已率随行副官自近卫军基地抵达「' + g.locations[n] + '」')
       }
     }
     return alerts

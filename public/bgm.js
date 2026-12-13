@@ -9,10 +9,10 @@
 (function (root) {
   const STORAGE_KEY = 'fed197x_bgm_cfg_v1'
   const TRACKS = {
-    ambient: { id: 'ambient', name: '寻常 · 深夜政务', sub: '64 BPM · D小调弦乐与钟摆', bpm: 64 },
-    dispute: { id: 'dispute', name: '争执 · 密室交锋', sub: '108 BPM · 紧绷小二度与心悸鼓', bpm: 108 },
+    ambient: { id: 'ambient', name: '寻常 · 深夜政务', sub: '68 BPM · 大提琴弦乐与毛毡钢琴母带', bpm: 68, audioUrl: 'audio/bgm_ambient.mp3?v=20261214l' },
+    dispute: { id: 'dispute', name: '争执 · 密室交锋', sub: '112 BPM · 暗涌低音与心悸定音鼓母带', bpm: 112, audioUrl: 'audio/bgm_dispute.mp3?v=20261214l' },
     council: { id: 'council', name: '主席团表决 · 激辩唱票', sub: '142 BPM · 宽声场电音摇滚激辩母带 v2', bpm: 142, subdiv: 4, audioUrl: 'audio/bgm_council.mp3?v=20261214k' },
-    wargame: { id: 'wargame', name: '首都军推 · 戒严沙盘', sub: '126 BPM · 冷战军鼓与电报短波', bpm: 126 }
+    wargame: { id: 'wargame', name: '首都军推 · 戒严沙盘', sub: '128 BPM · 冷战军鼓铜管与短波母带', bpm: 128, audioUrl: 'audio/bgm_wargame.mp3?v=20261214l' }
   }
 
   const DEFAULT_CFG = {

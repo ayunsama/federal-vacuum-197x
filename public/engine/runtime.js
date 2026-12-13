@@ -278,6 +278,46 @@
       '治丧大厅': 'werner_memorial',
       '红星广场': 'red_star_square'
     }
+    /**
+     * 保底切图逻辑：优先选用已放入 public/img/ 的专属物品/事件/结局 CG，未放入时自动回退到最贴切的现有地点图（零裂图）
+     */
+    const firstValidCg = (...cands) => cands.find(k => k && scenes.includes(k)) || ''
+    function pickFallbackCg(g, kind, receipts = [], actionText = '', extra = {}) {
+      const w = g.sd.世界状态, pr = g.sd.主角属性
+      const recStr = (receipts || []).join(' ')
+      const textAll = [actionText || '', recStr].join(' ')
+      // 1. 结局专属 CG（最高优先级）
+      if (g.end) {
+        if (g.auth && g.ratified) {
+          const ctrlNodes = Object.values(g.sd.战区?.节点 || {}).filter(n => n?.控制方 === '我方').length
+          if (w.局势紧张度 >= 65 || ctrlNodes >= 3) return firstValidCg('ending_iron_hand', 'ending_successor', 'red_star_square', 'federal_hall')
+          if (w.局势紧张度 <= 30 && pr.合法性 >= 75) return firstValidCg('ending_reform_pact', 'ending_successor', 'federal_hall', 'red_star_square')
+          return firstValidCg('ending_successor', 'red_star_square', 'federal_hall')
+        }
+        if (g.end.includes('失去执政资格')) {
+          if (w.局势紧张度 >= 80) return firstValidCg('ending_exile', 'ending_purged', 'gray_house')
+          return firstValidCg('ending_purged', 'gray_house')
+        }
+        return firstValidCg('ending_vacuum_split', 'werner_memorial', 'federal_hall')
+      }
+      // 2. 高光事件与表决/军推/物品专属 CG
+      if (extra.targetAway) return firstValidCg('red_phone', SCENE_PLACES[w.地点])
+      if (recStr.includes('已乘专机/专列抵达华盛顿') || recStr.includes('抵达华盛顿')) return firstValidCg('special_plane', 'federal_hall')
+      if (['主席团表决', '全会表决', '表决政敌议案'].includes(kind)) {
+        if (/通过|授权|接任/.test(recStr)) return firstValidCg('vote_approved', SCENE_PLACES[w.地点], 'federal_hall')
+        return firstValidCg('council_clash', SCENE_PLACES[w.地点], 'federal_hall')
+      }
+      if (kind === '军推') return firstValidCg('capital_martial_law', 'guards_base')
+      if (kind === '隔离审查') return firstValidCg('ending_purged', 'council_clash', 'gray_house')
+      if (kind === '议场发言') return firstValidCg('council_clash', SCENE_PLACES[w.地点], 'federal_hall')
+      if (/红匣子/.test(textAll)) return firstValidCg('red_box', SCENE_PLACES[w.地点])
+      if (/七号清查令|暗格|遗嘱/.test(textAll)) return firstValidCg('order_seven', 'secret_dossier', SCENE_PLACES[w.地点])
+      if (/03:17|抢救记录|尸检|病历/.test(textAll)) return firstValidCg('medical_record', 'werner_death')
+      if (/真理灯塔报|号外|舆论放风/.test(textAll)) return firstValidCg('truth_press', 'broadcast_tower')
+      if (['公开卷宗', '交易卷宗', '核验卷宗', '调查政敌', '销毁卷宗'].includes(kind)) return firstValidCg('secret_dossier', SCENE_PLACES[w.地点], 'gray_house')
+      if (extra.moved && extra.place) return firstValidCg(SCENE_PLACES[extra.place], SCENE_PLACES[w.地点])
+      return firstValidCg(SCENE_PLACES[w.地点], 'federal_hall')
+    }
     const plots = '拉票串联 窃听挖料 军警布防 舆论放风 秘密交易'.split(' ')
     const bridge = bridgeLib.create(card, preset)
     const parse = raw => bridge.parse(raw, scenes, [...people, ...npc])
@@ -513,7 +553,7 @@
             '提出我方反制性的自拟决议回击对手（行动 · 1 AP）',
             '稳住局势，联络摇摆席位巩固多数票（行动 · 1 AP）'
           ],
-          cg: 'federal_hall'
+          cg: pickFallbackCg(g, '表决政敌议案', receipts, action)
         }
         if (!demo) {
           const scope = [action, res.motion.title, res.motion.sponsor, w.地点].join(' ')
@@ -662,7 +702,7 @@
             '切换为「游说委员」，正式向' + who.split('·').at(-1) + '提出政治交换',
             '结束交谈，转而核验或调查其他政敌的底牌'
           ],
-          cg: moved ? SCENE_PLACES[place] : ''
+          cg: pickFallbackCg(g, kind, receipts, action, { targetAway, moved, place })
         }
         if (!demo) {
           const scope = [action, w.地点, g.log.at(-1).body.slice(-600)].join(' ')
@@ -963,7 +1003,8 @@
       else if (g.auth && g.ratified) g.end = '获得主席团与中央全会双重授权，正式接任最高主席'
       else if (!w.治丧倒计时小时) g.end = '国丧结束，未能获得双重授权'
       council.brief(g, kind)
-      let next = { title: kind, body: (tick ? crisis + '\n\n' : '') + '【本地推演】' + (g.end || '本轮行动已结算。请查阅回执，决定下一步。'), options: [], cg: tick ? ['werner_death', 'gray_house', 'federal_hall', 'werner_memorial', 'october_works', 'guards_base', 'red_star_square'][w.天数 - 1] : '' }
+      const fallbackCg = pickFallbackCg(g, kind, receipts, action)
+      let next = { title: kind, body: (tick ? crisis + '\n\n' : '') + '【本地推演】' + (g.end || '本轮行动已结算。请查阅回执，决定下一步。'), options: [], cg: fallbackCg }
       if (!demo) {
         const scope = [action, w.地点, g.log.at(-1).body.slice(-800)].join(' ')
         const lore = card.character_book.entries.filter(a => a.enabled && ![3, 4, 5, 6, 7, 8, 30, 32, 33].includes(a.id) && (!s.替位原名 || !a.comment.includes(s.替位原名)) && (a.constant || a.id >= 901 || a.keys.some(k => scope.includes(k)))).map(a => a.comment + '\n' + strip(a.content))
@@ -986,7 +1027,7 @@
         }
         const parsed = parse(v.body)
         check(parsed.body, '未返回可见剧情，行动未保存')
-        next = { ...parsed, title: String(v.title || kind), options: Array.isArray(v.options) && v.options.length ? v.options.slice(0, 4).map(String) : parsed.options, cg: scenes.includes(v.cg) ? v.cg : parsed.cg || next.cg, mood: parsed.mood || String(v.mood || ''), dispatch: (parsed.dispatch.length ? parsed.dispatch : Array.isArray(v.dispatch) ? v.dispatch : []).slice(0, 2).map(String) }
+        next = { ...parsed, title: String(v.title || kind), options: Array.isArray(v.options) && v.options.length ? v.options.slice(0, 4).map(String) : parsed.options, cg: g.end ? fallbackCg : (scenes.includes(v.cg) ? v.cg : parsed.cg || fallbackCg), mood: parsed.mood || String(v.mood || ''), dispatch: (parsed.dispatch.length ? parsed.dispatch : Array.isArray(v.dispatch) ? v.dispatch : []).slice(0, 2).map(String) }
       }
       if (kind === '议场发言') g.debates.push({ day: w.天数, turn: g.turn, who, text: t, replies: g.speeches })
       council.ensureDossiers(g)
