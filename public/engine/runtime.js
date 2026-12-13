@@ -275,7 +275,8 @@
         throw Error('模型请求失败：' + (err?.message || '网络或跨域受阻') + (opts.isBrowser ? '（纯网页直链调用第三方 API 需服务商开启 CORS，或改用本地演示/本机 Node 版）' : ''))
       }
       check(res.ok, '模型接口 HTTP ' + res.status)
-      const data = await res.json()
+      let data
+      try { data = await res.json() } catch { throw Error('模型接口未返回合法 JSON 响应（可能返回了网关错误页）') }
       const rawContent = data?.choices?.[0]?.message?.content
       const text = Array.isArray(rawContent)
         ? rawContent.map(p => (typeof p === 'string' ? p : p?.text || '')).join('')
@@ -796,27 +797,35 @@
       if (!tick || kind !== '休整') run('@cost(主角,AP=1)')
       if (tick) {
         run('@tick(小时=6)')
-        council.refillRivalAP(g)
         const provAlerts = council.tickProvinces(g, rand)
         for (const alertText of provAlerts) receipts.push('地方急报 · ' + alertText)
       }
+      const pmCheckMsg = council.checkPendingMotion(g, tick)
+      if (pmCheckMsg) receipts.push(pmCheckMsg)
       council.sync(g)
-      const decisions = await Promise.all(active.filter(n => m[n].状态 === '在任').map(async n => {
-        const a = m[n], preferred = [0, 1, 2, 4, 3, 2, 0][names.indexOf(n)]
-        const profile = council.privateView(g, n)
-        const fallback = { action: profile.trust < 0 ? '窃听挖料' : rand(3) ? plots[preferred] : pick(plots), bloc: rand(3) ? blocs[[0, 2, 1, 3, 0, 1, 4][names.indexOf(n)]] : pick(blocs), intent: profile.goal }
-        let v = fallback
-        if (c.mode === 'multi') {
-          try {
-            const out = await llm(c, '扮演单一政敌，依据自己立场和有限情报作独立决定。结合个人记忆与已生效主席团决议修正判断。返回 {action,bloc,intent,judgment,speech,partner,move,location}，partner选同僚关系中的一人，move从结盟、交易、密谋、背叛中选择，背叛需盟约，结盟需信任至少20，judgment是私下对玩家的评价，speech是30字内的本轮公开发言，不得泄露私下情报，location为本轮你在华盛顿的去向（若你尚在匹兹堡未抵京则保持原地），行动和票仓必须从候选选取，意图限50字。', { 姓名: n, 当前地点: g.locations?.[n] || '联邦大厦', 合法地点: council.CAPITAL_LOCATIONS, 已生效的主席团决议: g.resolutions || [], 我方所受程序约束: g.restraints?.[n] || null, 同僚关系: factions.own(g, n), 独立记忆: profile, 本人: strip(W[901 + names.indexOf(n)]), 状态: a, 公开局势: forecast(g, kind === '议场发言' ? action : '未披露'), 上轮意图: g.minds[n], 候选: plots, 票仓: blocs }, true)
-            if (out && plots.includes(out.action) && blocs.includes(out.bloc)) v = out
-          } catch (err) {
-            if (!/JSON/.test(err?.message || '')) throw err
+      const activeRivals = active.filter(n => m[n].状态 === '在任')
+      const decisions = []
+      const batchSize = c.mode === 'multi' ? 3 : activeRivals.length || 1
+      for (let idx = 0; idx < activeRivals.length; idx += batchSize) {
+        const batch = activeRivals.slice(idx, idx + batchSize)
+        const settledBatch = await Promise.all(batch.map(async n => {
+          const a = m[n], preferred = [0, 1, 2, 4, 3, 2, 0][names.indexOf(n)]
+          const profile = council.privateView(g, n)
+          const fallback = { action: profile.trust < 0 ? '窃听挖料' : rand(3) ? plots[preferred] : pick(plots), bloc: rand(3) ? blocs[[0, 2, 1, 3, 0, 1, 4][names.indexOf(n)]] : pick(blocs), intent: profile.goal }
+          let v = fallback
+          if (c.mode === 'multi') {
+            try {
+              const out = await llm(c, '扮演单一政敌，依据自己立场和有限情报作独立决定。结合个人记忆与已生效主席团决议修正判断。返回 {action,bloc,intent,judgment,speech,partner,move,location}，partner选同僚关系中的一人，move从结盟、交易、密谋、背叛中选择，背叛需盟约，结盟需信任至少20，judgment是私下对玩家的评价，speech是30字内的本轮公开发言，不得泄露私下情报，location为本轮你在华盛顿的去向（若你尚在匹兹堡未抵京则保持原地），行动和票仓必须从候选选取，意图限50字。', { 姓名: n, 当前地点: g.locations?.[n] || '联邦大厦', 合法地点: council.CAPITAL_LOCATIONS, 已生效的主席团决议: g.resolutions || [], 我方所受程序约束: g.restraints?.[n] || null, 同僚关系: factions.own(g, n), 独立记忆: profile, 本人: strip(W[901 + names.indexOf(n)]), 状态: a, 公开局势: forecast(g, kind === '议场发言' ? action : '未披露'), 上轮意图: g.minds[n], 候选: plots, 票仓: blocs }, true)
+              if (out && plots.includes(out.action) && blocs.includes(out.bloc)) v = out
+            } catch {
+              // 单个政敌接口触发限流/超时/JSON 异常时静默降级为本地规则决策，避免整轮雪崩
+            }
           }
-        }
-        g.minds[n] = String(v.intent || '').slice(0, 80)
-        return { n, pair: factions.proposal(g, n, v, rand), speech: typeof v.speech === 'string' ? v.speech.slice(0, 100) : '', judgment: typeof v.judgment === 'string' ? v.judgment.slice(0, 100) : '', action: v.action, bloc: v.bloc, location: typeof v.location === 'string' ? v.location : '', priority: rand(35) - profile.trust / 3 + a.阴谋进度 / 4 - a.对玩家态度 / 3 }
-      }))
+          g.minds[n] = String(v.intent || '').slice(0, 80)
+          return { n, pair: factions.proposal(g, n, v, rand), speech: typeof v.speech === 'string' ? v.speech.slice(0, 100) : '', judgment: typeof v.judgment === 'string' ? v.judgment.slice(0, 100) : '', action: v.action, bloc: v.bloc, location: typeof v.location === 'string' ? v.location : '', priority: rand(35) - profile.trust / 3 + a.阴谋进度 / 4 - a.对玩家态度 / 3 }
+        }))
+        decisions.push(...settledBatch)
+      }
       decisions.sort((a, b) => b.priority - a.priority)
       for (const v of decisions.filter(v => m[v.n].对玩家态度 < 0 && (g.rivalAP?.[v.n]?.cur ?? 0) > 0).slice(0, tick ? 2 : 1)) {
         if (!council.spendRivalAP(g, v.n, 1)) continue
@@ -841,6 +850,8 @@
       if (rivalMotion) {
         receipts.push('【政敌拍桌动议 · 耗 1 AP】' + rivalMotion.sponsor + ' 正式提交议案《' + rivalMotion.title + '》，请立刻进入 0 AP 即时表决！')
       }
+      // 跨 6 小时时段结束本时段结算后，再统一为新时段回满政敌 AP
+      if (tick) council.refillRivalAP(g)
       const tier = [30, 60, 85].filter(k => w.局势紧张度 >= k).length, stage = w.当前阶段 === '丧期第一夜' ? 0 : w.当前阶段 === '主席团拉锯' ? 1 : 2
       const crisis = (W[30] || '').split('\n').filter(l => /^- \d/.test(l))[stage * 4 + tier]?.split('：').pop()?.split('；')[0] || ''
       if (pr.合法性 <= 0 || h.身份状态 !== '在任') g.end = '失去执政资格'
@@ -917,7 +928,7 @@
         '3. 严格尊重已结算回执与各委员真实所在地点（未抵京者严禁闪现入室）；严禁在 patch.body 结尾让 NPC 转向玩家问“你选A还是B”。', {
         正在校对的轮次索引: logIdx,
         是否最新轮: logIdx === g.log.length - 1,
-        当前轮次原文: { title: target.title, time: target.time, location: target.location, action: target.action, receipts: target.receipts, body: target.body, options: target.options },
+        当前轮次原文: { title: target.title, time: target.time, location: target.location, action: target.action, receipts: target.receipts, body: target.rawBody || target.body, options: target.options },
         当前世界状态: { 天数: w.天数, 时刻: w.时刻, 倒计时小时: w.治丧倒计时小时, 主角地点: w.地点, 当前在场委员: presence.here, 不在场委员与真实所在地点: presence.away },
         已生效的主席团决议: g.resolutions || [],
         受程序约束的委员与禁令: g.restraints || {},
@@ -930,13 +941,14 @@
         导演室历史对话: chatHistory,
         玩家本次要求: msg
       })
-      const reply = String(v.reply || (v.patch?.body ? '已按你的要求直接修订本轮原文。' : '已收到你的意见。')).trim()
+      const reply = String(v.reply || (!v.patch && v.body ? v.body : '') || (v.patch?.body ? '已按你的要求直接修订本轮原文。' : '已收到你的意见。')).trim()
       const patch = v.patch && typeof v.patch === 'object' ? v.patch : null
       const applied = []
       if (patch) {
         if (typeof patch.body === 'string' && patch.body.trim().length >= 20) {
           const parsed = parse(patch.body)
           if (parsed.body) {
+            target.rawBody = patch.body
             target.body = parsed.body
             target.blocks = parsed.blocks
             if (parsed.mood) target.mood = parsed.mood
@@ -978,13 +990,38 @@
       return g
     }
 
+    function validateSave(g) {
+      check(g && typeof g === 'object' && !Array.isArray(g), '存档必须是合法对象')
+      check(Number.isInteger(g.i) && g.i >= 0 && g.i < names.length, '存档席位索引无效')
+      check(Number.isInteger(g.turn) && g.turn >= 0, '存档回合数无效')
+      check(Array.isArray(g.log) && g.log.length > 0, '存档缺少剧情记录')
+      const sd = g.sd
+      check(sd && typeof sd === 'object', '存档缺少世界数据 sd')
+      check(sd.主角 && typeof sd.主角.姓名 === 'string' && sd.主角.政治资源?.AP && typeof sd.主角.政治资源.合法性 === 'number', '存档主角状态残缺')
+      check(sd.世界状态 && Number.isInteger(sd.世界状态.天数) && typeof sd.世界状态.局势紧张度 === 'number', '存档世界状态残缺')
+      check(sd.主席团成员 && typeof sd.主席团成员 === 'object', '存档缺少主席团成员')
+      const rivalKeys = Object.keys(sd.主席团成员)
+      check(rivalKeys.length === 6 && rivalKeys.every(k => names.includes(k)), '存档主席团席位名单不完整或含非法姓名')
+      check(sd.地方与部门票仓 && sd.地方与部门票仓['地方工业诸侯'], '存档票仓结构残缺')
+      sd.主角.机密档案库 ??= {}
+      sd.主角.密谋承诺 ??= {}
+      sd.主角.基础状态 ??= { 体力: { 当前: 20, 最大: 20 } }
+      sd.主角.属性 ??= {}
+      sd.主角.六维 ??= {}
+      sd.主角.技能 ??= {}
+      sd.境外态势 ??= {}
+      sd.战区 ??= {}
+      g.minds ??= {}
+      return g
+    }
+
     function normalizeSave(g) {
       if (!g) return null
-      if (g.worldVersion === 3) return atlas.restore(g)
-      if (g.worldVersion) return g
-      const updated = atlas.adapt(g, g.sd.替位原名 ? g.sd.主角.姓名 : '')
-      check(Object.keys(updated.sd.主席团成员).length === 6, '旧档姓名冲突，原存档已保留')
-      return updated
+      if (g.worldVersion === 3) return validateSave(atlas.restore(g))
+      if (g.worldVersion) return validateSave(g)
+      const updated = atlas.adapt(g, g.sd?.替位原名 ? g.sd.主角.姓名 : '')
+      check(Object.keys(updated.sd?.主席团成员 || {}).length === 6, '旧档姓名冲突，原存档已保留')
+      return validateSave(updated)
     }
 
     function buildBookArchive() {

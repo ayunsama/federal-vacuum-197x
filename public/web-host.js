@@ -71,7 +71,7 @@
           }
         }
       })
-    })()
+    })().catch(err => { runtimePromise = null; throw err })
     return runtimePromise
   }
 
@@ -79,6 +79,22 @@
     const raw = localStorage.getItem(STORAGE_PREFIX + i)
     if (!raw) return null
     return rt.normalizeSave(JSON.parse(raw))
+  }
+
+  function readSummary(rt, i) {
+    try { return rt.slotSummary(readRawSlot(rt, i)) } catch { return '存档损坏（可覆盖或导入修复）' }
+  }
+
+  function pickConfig(raw) {
+    const out = {}
+    for (const k of ['url', 'model', 'agent', 'mode', 'style', 'difficulty', 'pov', 'tone']) {
+      if (typeof raw?.[k] === 'string') out[k] = raw[k]
+    }
+    return out
+  }
+
+  function safeOrigin(u) {
+    try { return new URL(u).origin } catch { throw Error('接口地址格式无效，请以 https:// 开头') }
   }
 
   function writeRawSlot(i, g) {
@@ -101,35 +117,39 @@
     const i = args.slot || 1
     check([1, 2, 3].includes(i), '存档错误')
 
-    if (op === 'preview') return rt.preview(args, readRawSlot(rt, i))
+    if (op === 'preview') {
+      let old = null; try { old = readRawSlot(rt, i) } catch {}
+      return rt.preview(args, old)
+    }
     if (op === 'init') {
-      const slots = [1, 2, 3].map(idx => rt.slotSummary(readRawSlot(rt, idx)))
+      const slots = [1, 2, 3].map(idx => readSummary(rt, idx))
       return { ...rt.initPayload(slots, publicCfg()), hostMode: 'web-static' }
     }
     if (op === 'models') {
-      const c = { ...cfg, ...args.cfg }
-      if (!c.key && !c.clear && new URL(c.url).origin === new URL(cfg.url).origin) c.key = cfg.key
+      const patch = pickConfig(args.cfg)
+      const c = { ...cfg, ...patch, key: typeof args.cfg?.key === 'string' ? args.cfg.key : '' }
+      if (!c.key && !args.cfg?.clear && safeOrigin(c.url) === safeOrigin(cfg.url)) c.key = cfg.key
       return await rt.listModels(c)
     }
     if (op === 'test') {
-      const c = { ...cfg, ...args.cfg }
-      if (!c.key && !c.clear && new URL(c.url).origin === new URL(cfg.url).origin) c.key = cfg.key
-      if (!args.cfg.testAgent) c.agent = ''
+      const patch = pickConfig(args.cfg)
+      const c = { ...cfg, ...patch, key: typeof args.cfg?.key === 'string' ? args.cfg.key : '' }
+      if (!c.key && !args.cfg?.clear && safeOrigin(c.url) === safeOrigin(cfg.url)) c.key = cfg.key
+      if (!args.cfg?.testAgent) c.agent = ''
       const reply = await rt.llm(c, '接口测试，返回 {"ok":true}', { test: true }, true)
       check(reply.ok === true, '模型未按要求回复 JSON')
       return { ok: true }
     }
     if (op === 'config') {
-      const b = args.cfg || {}
-      check(['demo', 'single', 'multi'].includes(b.mode), '未知模式')
-      if (b.mode !== 'demo') check(b.model?.trim(), '请填写叙事模型')
-      if (!b.url) b.url = cfg.url
-      if (b.clear || new URL(b.url).origin !== new URL(cfg.url).origin) cfg = { ...cfg, key: '' }
-      if (b.clear) b.key = ''
-      cfg = { ...cfg, ...b, key: b.key || cfg.key }
+      const raw = args.cfg || {}, patch = pickConfig(raw)
+      check(['demo', 'single', 'multi'].includes(patch.mode), '未知模式')
+      if (patch.mode !== 'demo') check(patch.model?.trim(), '请填写叙事模型')
+      if (!patch.url) patch.url = cfg.url
+      if (raw.clear || safeOrigin(patch.url) !== safeOrigin(cfg.url)) cfg = { ...cfg, key: '' }
+      const nextKey = raw.clear ? '' : (typeof raw.key === 'string' && raw.key ? raw.key : cfg.key)
+      cfg = { ...cfg, ...patch, key: nextKey }
       try {
-        const persist = Object.fromEntries(['url', 'model', 'agent', 'mode', 'style', 'difficulty', 'pov', 'tone'].map(k => [k, cfg[k]]))
-        localStorage.setItem(CFG_STORAGE_KEY, JSON.stringify(persist))
+        localStorage.setItem(CFG_STORAGE_KEY, JSON.stringify(pickConfig(cfg)))
       } catch {}
       return publicCfg()
     }
@@ -145,17 +165,22 @@
     }
     if (op === 'import') {
       const parsed = rt.normalizeSave(args.save)
-      check(parsed && parsed.sd && parsed.sd.主角, '存档格式无效')
       rt.ensureCommit(parsed)
+      const outView = rt.view(parsed)
       writeRawSlot(i, parsed)
-      return rt.view(parsed)
+      return outView
     }
 
     check(['turn', 'start', 'undo', 'director'].includes(op), '未知操作')
     check(!busy, '本轮尚未结束')
     busy = true
     try {
-      const old = readRawSlot(rt, i)
+      let old = null
+      if (op === 'start') {
+        try { old = readRawSlot(rt, i) } catch { old = null }
+      } else {
+        old = readRawSlot(rt, i)
+      }
       let g
       if (op === 'start') {
         check(!old || args.overwrite, '已有存档')

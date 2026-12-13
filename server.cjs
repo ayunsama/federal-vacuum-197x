@@ -58,36 +58,55 @@ const read = i => {
   if (!fs.existsSync(slot(i))) return null
   return rt.normalizeSave(JSON.parse(fs.readFileSync(slot(i), 'utf8')))
 }
+const readSummary = i => {
+  try { return rt.slotSummary(read(i)) } catch { return '存档损坏（可覆盖或导入修复）' }
+}
+const pickConfig = raw => {
+  const out = {}
+  for (const k of ['url', 'model', 'agent', 'mode', 'style', 'difficulty', 'pov', 'tone']) {
+    if (typeof raw?.[k] === 'string') out[k] = raw[k]
+  }
+  return out
+}
+const safeOrigin = u => {
+  try { return new URL(u).origin } catch { throw Error('接口地址格式无效，请以 https:// 开头') }
+}
 
 let busy = false
 async function api(b) {
   const i = b.slot || 1
   check([1, 2, 3].includes(i), '存档错误')
-  if (b.op === 'preview') return rt.preview(b, read(i))
+  if (b.op === 'preview') {
+    let old = null; try { old = read(i) } catch {}
+    return rt.preview(b, old)
+  }
   if (b.op === 'init') {
-    const slots = [1, 2, 3].map(idx => rt.slotSummary(read(idx)))
+    const slots = [1, 2, 3].map(idx => readSummary(idx))
     return { ...rt.initPayload(slots, config()), hostMode: 'node-local' }
   }
   if (b.op === 'models') {
-    const c = { ...cfg, ...b.cfg }
-    if (!c.key && !c.clear && new URL(c.url).origin === new URL(cfg.url).origin) c.key = cfg.key
+    const patch = pickConfig(b.cfg)
+    const c = { ...cfg, ...patch, key: typeof b.cfg?.key === 'string' ? b.cfg.key : '' }
+    if (!c.key && !b.cfg?.clear && safeOrigin(c.url) === safeOrigin(cfg.url)) c.key = cfg.key
     return await rt.listModels(c)
   }
   if (b.op === 'test') {
-    const c = { ...cfg, ...b.cfg }
-    if (!c.key && !c.clear && new URL(c.url).origin === new URL(cfg.url).origin) c.key = cfg.key
-    if (!b.cfg.testAgent) c.agent = ''
+    const patch = pickConfig(b.cfg)
+    const c = { ...cfg, ...patch, key: typeof b.cfg?.key === 'string' ? b.cfg.key : '' }
+    if (!c.key && !b.cfg?.clear && safeOrigin(c.url) === safeOrigin(cfg.url)) c.key = cfg.key
+    if (!b.cfg?.testAgent) c.agent = ''
     const reply = await rt.llm(c, '接口测试，返回 {"ok":true}', { test: true }, true)
     check(reply.ok === true, '模型未按要求回复 JSON')
     return { ok: true }
   }
   if (b.op === 'config') {
-    check(['demo', 'single', 'multi'].includes(b.cfg.mode), '未知模式')
-    if (b.cfg.mode !== 'demo') check(b.cfg.model?.trim(), '请填写叙事模型')
-    if (!b.cfg.url) b.cfg.url = cfg.url
-    if (b.cfg.clear || new URL(b.cfg.url).origin !== new URL(cfg.url).origin) cfg = { ...cfg, key: '' }
-    if (b.cfg.clear) b.cfg.key = ''
-    cfg = { ...cfg, ...b.cfg, key: b.cfg.key || cfg.key }
+    const raw = b.cfg || {}, patch = pickConfig(raw)
+    check(['demo', 'single', 'multi'].includes(patch.mode), '未知模式')
+    if (patch.mode !== 'demo') check(patch.model?.trim(), '请填写叙事模型')
+    if (!patch.url) patch.url = cfg.url
+    if (raw.clear || safeOrigin(patch.url) !== safeOrigin(cfg.url)) cfg = { ...cfg, key: '' }
+    const nextKey = raw.clear ? '' : (typeof raw.key === 'string' && raw.key ? raw.key : cfg.key)
+    cfg = { ...cfg, ...patch, key: nextKey }
     return config()
   }
   if (b.op === 'load') {
@@ -102,17 +121,22 @@ async function api(b) {
   }
   if (b.op === 'import') {
     const parsed = rt.normalizeSave(b.save)
-    check(parsed && parsed.sd && parsed.sd.主角, '存档格式无效')
     rt.ensureCommit(parsed)
+    const outView = rt.view(parsed)
     fs.writeFileSync(slot(i) + '.tmp', JSON.stringify(parsed))
     fs.renameSync(slot(i) + '.tmp', slot(i))
-    return rt.view(parsed)
+    return outView
   }
   check(['turn', 'start', 'undo', 'director'].includes(b.op), '未知操作')
   check(!busy, '本轮尚未结束')
   busy = true
   try {
-    const old = read(i)
+    let old = null
+    if (b.op === 'start') {
+      try { old = read(i) } catch { old = null }
+    } else {
+      old = read(i)
+    }
     let g
     if (b.op === 'start') {
       check(!old || b.overwrite, '已有存档')
@@ -140,7 +164,7 @@ http.createServer(async (req, res) => {
   try {
     check(req.headers.host === '127.0.0.1:' + port, '请从本机地址访问')
     if (req.url === '/api') {
-      check(req.method === 'POST' && req.headers['content-type'] === 'application/json' && (!req.headers.origin || req.headers.origin === 'http://127.0.0.1:' + port), '请求错误')
+      check(req.method === 'POST' && /^application\/json\b/i.test(req.headers['content-type'] || '') && (!req.headers.origin || req.headers.origin === 'http://127.0.0.1:' + port), '请求错误')
       let body = ''
       req.setEncoding('utf8')
       for await (const part of req) {

@@ -95,7 +95,7 @@
       used.add(n); used.add(b)
       const a = m[n], v = m[b]
       const plot = (x, delta) => { x.阴谋进度 = Math.min(Math.max(99, x.阴谋进度), Math.max(0, x.阴谋进度 + delta)) }
-      let detail = '', visibility = 'top_secret'
+      let detail = '', visibility = 'top_secret', nextRumor = ''
       if (action === '结盟') {
         e.allied = true; e.alliedUntil = curTurn + 5; e.trust += 18
         e.publicNote = n.split('·').at(-1) + '与' + b.split('·').at(-1) + '达成临时同盟（有效期至第' + e.alliedUntil + '行动轮）'
@@ -123,30 +123,32 @@
           plot(v, 5)
           detail = b + '获得情报与资源，欠下一次政治人情'
         }
-        e.rumorNote = '秘书处传言' + n.split('·').at(-1) + '与' + b.split('·').at(-1) + '近期有过私下资源交换'
+        nextRumor = '秘书处传言' + n.split('·').at(-1) + '与' + b.split('·').at(-1) + '近期有过私下资源交换'
       } else if (e.trust >= 0) {
         const candidates = Object.keys(m).filter(x => x !== n && x !== b && m[x].状态 === '在任')
         const target = candidates[rand(candidates.length || 1)]
         const hitPlayer = !target || (a.对玩家态度 < -10 && v.对玩家态度 < -10 && rand(100) < 40)
         if (hitPlayer) {
           detail = '合谋在议程与舆论上共同排挤' + playerDept + '（玩家）'
-          e.rumorNote = '走廊风声称' + n.split('·').at(-1) + '与' + b.split('·').at(-1) + '正准备联手夹击我方'
+          nextRumor = '走廊风声称' + n.split('·').at(-1) + '与' + b.split('·').at(-1) + '正准备联手夹击我方'
         } else {
           plot(m[target], -9)
           detail = '联合排挤' + target
-          e.rumorNote = '传闻' + n.split('·').at(-1) + '与' + b.split('·').at(-1) + '正联手压制' + target.split('·').at(-1)
+          nextRumor = '传闻' + n.split('·').at(-1) + '与' + b.split('·').at(-1) + '正联手压制' + target.split('·').at(-1)
         }
         e.trust += 6; plot(a, 4); plot(v, 4)
       } else {
         plot(v, -7); e.trust -= 6
         detail = '暗中拆台，削弱对方的串联'
-        e.rumorNote = '机要员私语称' + n.split('·').at(-1) + '暗中破坏了' + b.split('·').at(-1) + '的票仓联系'
+        nextRumor = '机要员私语称' + n.split('·').at(-1) + '暗中破坏了' + b.split('·').at(-1) + '的票仓联系'
       }
       e.trust = clamp(e.trust)
       const known = ['结盟', '背叛'].includes(action) || rand(100) < 28
       if (known && visibility !== 'public') visibility = 'secret'
       const rumored = !known && rand(100) < 45
       if (rumored) { e.rumorRevealed = true; visibility = 'rumor' }
+      // 仅公开或流言层级才写入 rumorNote，严防绝密行动内容直泄
+      if ((known || rumored) && nextRumor) e.rumorNote = nextRumor
       const event = { turn: g.turn + 1, n, b, action, detail, known, rumored, layer: visibility }
       e.history.push(event)
       for (const name of [n, b]) {
@@ -173,7 +175,7 @@
         resourceExchange: history.length ? e.resourceExchange : '需调查后确认双方资源筹码',
         debt: debtVisible, debtReason: debtVisible ? e.debtReason : '',
         secretCount: history.filter(x => x.layer === 'secret').length,
-        rumorCount: rumors.length, hiddenHint: e.history.some(x => !x.known), history
+        rumorCount: rumors.length, hiddenHint: rumors.length > 0, history
       }
     })
   }

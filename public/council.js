@@ -52,7 +52,7 @@ function meeting(replay = false) {
   const latest = g.sessions.filter(x => x.scope === '主席团').at(-1)
   const current = latest?.turn === g.turn
   const motion = g.motion || { title: '推举治丧主席', version: 1, text: '依例推举治丧主席并筹备中央全会。', clauses: [] }
-  const isCustomVote = current && latest?.motion && latest.motion !== motion.title
+  const isCustomVote = current && (latest?.isCustom || latest?.isRival || (latest?.motion && latest.motion !== motion.title))
   const displayTitle = isCustomVote ? latest.motion : (motion.title || '推举治丧主席')
   const displayText = isCustomVote ? (latest.motionText || latest.motion) : (motion.text || '')
   const displayClauses = isCustomVote ? (latest.clauses || []) : (motion.clauses || [])
@@ -217,7 +217,7 @@ function myNetwork() {
     document.querySelectorAll('[data-person]').forEach((el, j) => el.classList.toggle('talking', j === i))
     const history = g.contacts.filter(x => !i || x.name === n).slice(-6).reverse()
     const promises = Object.entries(pledges).filter(([k]) => !i || n === k)
-    $('#connection').innerHTML = `<div class="between"><h3>${esc(n)}</h3><em>${i ? '态度 ' + m.对玩家态度 + '　/　' + s.relation : '我方全部承诺'}</em></div>
+    $('#connection').innerHTML = `<div class="between"><h3>${esc(n)}</h3><em>${i ? '态度 ' + esc(m.对玩家态度) + '　/　' + esc(s.relation) : '我方全部承诺'}</em></div>
     ${i ? '<p>政治目标：' + esc(s.goal) + '<br>会议条件：' + esc(s.pressure) + (s.conditionMet ? ' <strong class="good">✓ 已满足</strong>' : '') + '</p>' : ''}
     ${g.pacts[n] ? '<p>盟约：' + esc(g.pacts[n].terms) + (g.pacts[n].expiresTurn ? '（有效期至第 ' + g.pacts[n].expiresTurn + ' 轮）' : '') + '</p>' : ''}
     ${promises.map(([k, v]) => '<p>密约：' + esc(k) + ' · ' + esc(v) + '</p>').join('')}
