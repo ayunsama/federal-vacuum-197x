@@ -594,7 +594,7 @@ function combatPanel(initialTarget = '') {
 }
 
 /**
- * 7. 首都五节点军推沙盘（冷战黑绿军事 SVG 拓扑图 + 节点兵力士气 + 一键强攻/断补/策反）
+ * 7. 首都五节点军推沙盘（高精度 2D 华盛顿特区 1:25000 军事地形沙盘 + 图层开关 + 缩放平移 + 军标兵牌 + 战术箭头预演）
  */
 function wargamePanel(fromAction = false) {
   const nodes = g.wargameNodes || []
@@ -602,92 +602,103 @@ function wargamePanel(fromAction = false) {
   const w = g.sd.世界状态, pr = g.sd.主角.政治资源
   const atkPower = Math.round(9 + (Number(pr.军警控制) || 0) / 12)
   const martial = (Number(w.局势紧张度) || 0) >= 60
-  const edges = [
-    ['灰楼', '联邦大厦'],
-    ['联邦大厦', '广播塔'],
-    ['灰楼', '电话总局'],
-    ['电话总局', '联邦大厦'],
-    ['联邦大厦', '三号桥'],
-    ['广播塔', '三号桥'],
-    ['电话总局', '三号桥']
-  ]
   const nodeMap = Object.fromEntries(nodes.map(n => [n.name, n]))
   let selectedName = (nodes.find(n => n.engaged) || nodes.find(n => n.name === '联邦大厦') || nodes[0]).name
+  let previewMethod = '强攻'
+  const layers = { sectors: true, urban: true, topo: true, routes: true }
+  let zoom = 1, panX = 0, panY = 0
 
-  if (!fromAction) flashTransition('首都戒严态势 · 军事推演沙盘', martial ? '局势已进入武装戒严态 · 可直接夺取首都五节点' : '紧张度未满 60 · 越权军推将引发剧烈政变反噬', martial ? 'red' : 'gold')
+  if (!fromAction) flashTransition('首都戒严态势 · 1:25000 作战沙盘', martial ? '局势已进入武装戒严态 · 可直接夺取首都五大战区' : '紧张度未满 60 · 越权军推将引发剧烈政变反噬', martial ? 'red' : 'gold')
 
-  agency('首都五节点军推沙盘 · 华盛顿戒严图', `<div class="war-room">
+  agency('华盛顿首都特区 · 1:25000 军事推演沙盘', `<div class="war-room">
     <div class="war-hud">
-      <div class="war-metric"><span>我方推算攻力</span><b>${atkPower}</b><small>军警控制 ${esc(pr.军警控制)}</small></div>
-      <div class="war-metric"><span>已夺战略节点</span><b>${nodes.filter(n => n.owner === '进攻部队').length} / ${nodes.length}</b><small>已发生交火 ${nodes.filter(n => n.engaged).length} 处</small></div>
+      <div class="war-metric"><span>我方推算攻力</span><b>${atkPower}</b><small>军警控制 ${esc(pr.军警控制)} · 含机动加成</small></div>
+      <div class="war-metric"><span>已夺战略防区</span><b>${nodes.filter(n => n.owner === '进攻部队').length} / ${nodes.length}</b><small>交火战区 ${nodes.filter(n => n.engaged).length} 处 · 断补 ${nodes.filter(n => n.defSupplyCut && n.owner !== '进攻部队').length} 处</small></div>
       <div class="war-metric ${martial ? 'ok' : 'danger'}"><span>局势紧张度 · 戒严线 60</span><b>${esc(w.局势紧张度)} / 100</b><small>${martial ? '✓ 武装戒严态（无越权反噬）' : '⚠️ <60 越权军推：紧张+18 / 合法性-15'}</small></div>
     </div>
 
-    <div class="war-map-box">
-      <svg viewBox="0 0 700 340" role="img" aria-label="华盛顿首都五节点军事拓扑沙盘">
-        <defs>
-          <pattern id="warGrid" width="28" height="28" patternUnits="userSpaceOnUse">
-            <path d="M28 0H0V28" fill="none" stroke="#47a06922" stroke-width="1"/>
-          </pattern>
-        </defs>
-        <rect width="700" height="340" fill="#0a130e"/>
-        <rect width="700" height="340" fill="url(#warGrid)"/>
-        <path d="M 30 315 Q 240 285 375 300 T 680 235" fill="none" stroke="#2c665455" stroke-width="14" stroke-linecap="round"/>
-        <text x="585" y="318" fill="#5b9173" font-size="11" letter-spacing="2">POTOMAC RIVER · 波托马克河</text>
-        ${edges.map(([a, b]) => {
-          const na = nodeMap[a], nb = nodeMap[b]
-          if (!na || !nb) return ''
-          const hot = na.engaged || nb.engaged
-          return `<line x1="${na.x}" y1="${na.y}" x2="${nb.x}" y2="${nb.y}" stroke="${hot ? '#6bd89688' : '#3d745466'}" stroke-width="${hot ? 2.4 : 1.6}" stroke-dasharray="${hot ? '6 4' : '4 5'}"/>`
-        }).join('')}
-        ${nodes.map(n => {
-          const mine = n.owner === '进攻部队'
-          const fill = mine ? '#256945' : n.engaged ? '#6e3425' : '#1b3126'
-          const stroke = mine ? '#6ef2a7' : n.engaged ? '#ff7d63' : '#d5b26d'
-          return `<g class="war-node" data-node="${esc(n.name)}" style="cursor:pointer">
-            ${n.engaged ? `<circle class="war-pulse" cx="${n.x}" cy="${n.y}" r="30" fill="none" stroke="${stroke}" stroke-width="1.8"/>` : ''}
-            <circle class="war-ring" cx="${n.x}" cy="${n.y}" r="24" fill="${fill}" stroke="${stroke}" stroke-width="2.4"/>
-            <text x="${n.x}" y="${n.y - 3}" text-anchor="middle" fill="#eef9f0" font-size="11" font-weight="700">${esc(n.name)}</text>
-            <text x="${n.x}" y="${n.y + 11}" text-anchor="middle" fill="#b4e0c2" font-size="9">防${n.def} +${n.terrain}</text>
-            <text x="${n.x}" y="${n.y + 39}" text-anchor="middle" fill="${mine ? '#7ff5b2' : '#ebd09a'}" font-size="11">${mine ? '★ 我方控制' : '守军 ' + n.defStrength + '%'}${n.defSupplyCut ? ' · 断补' : ''}</text>
-          </g>`
-        }).join('')}
-      </svg>
+    <div class="war-toolbar">
+      <div class="war-layers">
+        <button type="button" class="active" data-layer="sectors">防区着色</button>
+        <button type="button" class="active" data-layer="urban">街区与铁路</button>
+        <button type="button" class="active" data-layer="topo">地形等高线</button>
+        <button type="button" class="active" data-layer="routes">补给与突击箭</button>
+      </div>
+      <div class="war-zoom">
+        <button type="button" id="warZoomIn" title="放大地图">＋ 放大</button>
+        <button type="button" id="warZoomOut" title="缩小地图">－ 缩小</button>
+        <button type="button" id="warZoomReset" title="重置地图视角">重置视角</button>
+      </div>
     </div>
 
-    <div class="areas" id="warNodeBtns">${nodes.map(n => `<button type="button" data-node="${esc(n.name)}">${esc(n.name)} · ${n.owner === '进攻部队' ? '★我控' : '守军' + n.defStrength + '%'}${n.defSupplyCut ? ' [断补]' : ''}</button>`).join('')}</div>
+    <div class="war-map-viewport" id="warViewport">
+      <div class="war-map-canvas" id="warMapCanvas"></div>
+    </div>
+
+    <div class="war-legend">
+      <span><i class="lg-dot mine"></i>我方控制防区</span>
+      <span><i class="lg-dot hold"></i>守备部队防区</span>
+      <span><i class="lg-dot hot"></i>交火冲突区</span>
+      <span><i class="lg-line rail"></i>北方进京铁路</span>
+      <span><i class="lg-line atk"></i>主攻/包抄/渗透预演箭</span>
+      <span class="war-legend-tip">支持点击防区/兵牌选点 · 拖拽平移地图</span>
+    </div>
+
+    <div class="areas" id="warNodeBtns">${nodes.map(n => `<button type="button" data-node="${esc(n.name)}">${esc(n.name)} · ${n.owner === '进攻部队' ? '★我控' : '守军' + n.defStrength + '%'}${n.defSupplyCut && n.owner !== '进攻部队' ? ' [断补]' : ''}</button>`).join('')}</div>
     <div id="warDetail"></div>
   </div>`)
 
-  function renderNode(name) {
+  function applyTransform() {
+    const cv = $('#warMapCanvas')
+    if (cv) cv.style.transform = `translate(${panX}px,${panY}px) scale(${zoom})`
+  }
+
+  function renderMap() {
+    const cv = $('#warMapCanvas')
+    if (!cv) return
+    if (window.FedWargameMap && typeof window.FedWargameMap.buildCapitalSvg === 'function') {
+      cv.innerHTML = window.FedWargameMap.buildCapitalSvg(nodes, selectedName, previewMethod, layers)
+    }
+    cv.querySelectorAll('[data-node]').forEach(el => {
+      el.onclick = e => {
+        e.stopPropagation()
+        selectNode(el.dataset.node)
+      }
+    })
+    applyTransform()
+  }
+
+  function selectNode(name) {
     selectedName = name
     const cur = nodeMap[name] || nodes[0]
-    document.querySelectorAll('.war-node').forEach(el => el.classList.toggle('selected', el.dataset.node === cur.name))
+    const geo = window.FedWargameMap?.NODE_GEO?.[cur.name] || {}
     document.querySelectorAll('#warNodeBtns button').forEach(el => el.classList.toggle('active', el.dataset.node === cur.name))
     const mine = cur.owner === '进攻部队'
+    const effDef = cur.def + cur.terrain - (cur.defSupplyCut ? 3 : 0)
+
     $('#warDetail').innerHTML = `<div class="war-detail-card">
       <div class="between">
         <div>
-          <div class="meta">选定战略节点 · ${mine ? '我方控制' : '守备部队控制'}${cur.defSupplyCut ? ' · 补给线已切断' : ''}</div>
-          <h3>${esc(cur.name)} <small>基础防力 ${cur.def} · 地形掩体 +${cur.terrain}</small></h3>
+          <div class="meta">${esc(geo.code || 'SEC')} · ${esc(geo.sectorName || '首都战区')} · ${mine ? '我方已控制' : '守备部队控制'}${cur.defSupplyCut && !mine ? ' · 补给线已切断' : ''}</div>
+          <h3>${esc(cur.name)} <small>基础防力 ${cur.def} · 地形掩体 +${cur.terrain}${cur.defSupplyCut && !mine ? ' · 断补 -3' : ''}（综合防力 ${effDef}）</small></h3>
           <p>${esc(cur.role)}</p>
         </div>
         ${g.end ? '' : `<div class="roomactions">
-          <button type="button" class="red" id="warAssault">🔥 强攻夺点 · 1 AP</button>
-          <button type="button" id="warCut">⛓️ 切断补给 · 1 AP</button>
-          <button type="button" id="warDefect">🎭 政治策反 · 1 AP</button>
+          <button type="button" class="red" id="warAssault" data-preview="强攻">🔥 强攻夺点 · 1 AP</button>
+          <button type="button" id="warCut" data-preview="断补">⛓️ 切断补给 · 1 AP</button>
+          <button type="button" id="warDefect" data-preview="策反">🎭 政治策反 · 1 AP</button>
         </div>`}
       </div>
       <div class="war-forces">
         <div class="wf-box">
-          <div class="between"><b>守备部队</b><span class="${cur.defSupplyCut ? 'bad' : ''}">${cur.defSupplyCut ? '⚠️ 断补状态' : '补给正常'}</span></div>
+          <div class="between"><b>${esc(geo.unitTag || '守备部队')}（守方）</b><span class="${cur.defSupplyCut ? 'bad' : ''}">${cur.defSupplyCut ? '⚠️ 断补状态' : '补给正常'}</span></div>
           <div class="between"><small>残余兵力</small><em>${esc(cur.defStrength)}%</em></div>
           <div class="bar"><i style="width:${Math.max(0, Math.min(100, cur.defStrength))}%"></i></div>
           <div class="between"><small>部队士气</small><em>${esc(cur.defMorale)}</em></div>
           <div class="bar"><i style="width:${Math.max(0, Math.min(100, cur.defMorale))}%"></i></div>
         </div>
         <div class="wf-box mine">
-          <div class="between"><b>我方进攻集群</b><span class="good">推算攻力 ${atkPower}</span></div>
+          <div class="between"><b>我方进攻集群（攻方）</b><span class="good">推算攻力 ${atkPower} vs 防力 ${effDef}</span></div>
           <div class="between"><small>残余兵力</small><em>${esc(cur.atkStrength)}%</em></div>
           <div class="bar"><i style="width:${Math.max(0, Math.min(100, cur.atkStrength))}%"></i></div>
           <div class="between"><small>部队士气</small><em>${esc(cur.atkMorale)}</em></div>
@@ -700,8 +711,50 @@ function wargamePanel(fromAction = false) {
     if ($('#warAssault')) $('#warAssault').onclick = () => delegate('军推', { node: cur.name, method: '强攻' })
     if ($('#warCut')) $('#warCut').onclick = () => delegate('军推', { node: cur.name, method: '断补' })
     if ($('#warDefect')) $('#warDefect').onclick = () => delegate('军推', { node: cur.name, method: '策反' })
+    document.querySelectorAll('#warDetail [data-preview]').forEach(btn => {
+      btn.onmouseenter = () => {
+        if (previewMethod !== btn.dataset.preview) {
+          previewMethod = btn.dataset.preview
+          renderMap()
+        }
+      }
+    })
+    renderMap()
   }
 
-  document.querySelectorAll('.war-node, #warNodeBtns button').forEach(el => el.onclick = () => renderNode(el.dataset.node))
-  renderNode(selectedName)
+  // 图层开关、缩放与拖拽平移交互
+  document.querySelectorAll('.war-layers button').forEach(btn => {
+    btn.onclick = () => {
+      const key = btn.dataset.layer
+      layers[key] = !layers[key]
+      btn.classList.toggle('active', layers[key])
+      renderMap()
+    }
+  })
+  $('#warZoomIn').onclick = () => { zoom = Math.min(2.1, +(zoom + 0.25).toFixed(2)); applyTransform() }
+  $('#warZoomOut').onclick = () => { zoom = Math.max(1, +(zoom - 0.25).toFixed(2)); if (zoom === 1) { panX = 0; panY = 0 } applyTransform() }
+  $('#warZoomReset').onclick = () => { zoom = 1; panX = 0; panY = 0; applyTransform() }
+
+  const vp = $('#warViewport')
+  if (vp) {
+    let dragging = false, sx = 0, sy = 0
+    vp.onpointerdown = e => {
+      if (e.target.closest('[data-node]')) return
+      dragging = true; sx = e.clientX - panX; sy = e.clientY - panY
+      vp.classList.add('dragging')
+    }
+    vp.onpointermove = e => {
+      if (!dragging) return
+      const limX = (zoom - 1) * 320 + 60, limY = (zoom - 1) * 200 + 40
+      panX = Math.max(-limX, Math.min(limX, e.clientX - sx))
+      panY = Math.max(-limY, Math.min(limY, e.clientY - sy))
+      applyTransform()
+    }
+    const stopDrag = () => { dragging = false; vp.classList.remove('dragging') }
+    vp.onpointerup = stopDrag
+    vp.onpointerleave = stopDrag
+  }
+
+  document.querySelectorAll('#warNodeBtns button').forEach(el => el.onclick = () => selectNode(el.dataset.node))
+  selectNode(selectedName)
 }

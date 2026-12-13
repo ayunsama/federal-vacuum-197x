@@ -1,4 +1,5 @@
 dialog:has(.office){width:min(920px,96%);background:linear-gradient(145deg,#232b2f,#10171a);border-color:#9a855d;max-height:94vh}
+dialog:has(.war-room){width:min(1100px,97%)}
 .office h2{margin:6px 0 14px}.office h3{margin:8px 0}.office p{margin:10px 0}.office{overflow-wrap:anywhere}
 .schedule{border:1px solid #d3ad6c42;padding:12px;margin-bottom:16px;background:#121a1e}
 .schedule-row{display:grid;grid-template-columns:108px 160px 1fr;gap:12px;padding:9px;border-bottom:1px solid #ffffff18;color:#b9b1a3}
@@ -146,6 +147,41 @@ dialog:has(.office){width:min(920px,96%);background:linear-gradient(145deg,#232b
 .ev-pill{font-size:11.5px;padding:3px 8px;background:#151f24;border:1px solid #ffffff1c;color:#d6ccb8}
 .ev-pill.good{border-color:#4db88055;color:#8ee8b8}.ev-pill.bad{border-color:#d6524255;color:#ffa094}.ev-pill.warn{border-color:#d4a24e55;color:#f5cf84}
 .receipt-lines{margin-top:6px;padding-top:6px;border-top:1px dashed #ffffff18}
+/* 美化后的中枢回执通报卡（警报 / 主席团暗流 / 电传 / 批复）+ 折叠原始骰点账本 */
+.receipt-top{align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+.receipt-chips{display:flex;flex-wrap:wrap;gap:5px;align-items:center}
+.receipt-chips .chip{margin:0;border:1px solid #ffffff1a}
+.receipt-chips .chip.good{color:#86ebb3;border-color:#4eb88055;background:#132a1e}
+.receipt-chips .chip.bad{color:#ff9b8f;border-color:#d9554555;background:#2e1615}
+.rf-ap-pill{font-size:11.5px;font-weight:700;padding:3px 9px;background:#2b2316;border:1px solid #d9ae6266;color:#ffe2a6;letter-spacing:.5px}
+.rf-feed{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+.rf-item{display:flex;gap:11px;align-items:flex-start;padding:11px 13px;border:1px solid #ffffff1a;border-left:4px solid #c9a464;background:linear-gradient(145deg,#182126,#10161a);box-shadow:0 4px 12px #0004}
+.rf-item.rf-alert{background:linear-gradient(145deg,#2d1514,#160d0e);border-color:#e0564555;border-left-color:#f05c4a}
+.rf-item.rf-plot{background:linear-gradient(145deg,#1d171c,#111014);border-color:#b84e6244;border-left-color:#d45b74}
+.rf-item.rf-wire{background:linear-gradient(145deg,#132325,#0d1618);border-color:#4ea5b044;border-left-color:#5ec4cf}
+.rf-item.rf-memo{background:linear-gradient(145deg,#1b2226,#11171b);border-color:#d4ad6938;border-left-color:#deb76f}
+.rf-icon{flex:none;width:28px;height:28px;display:grid;place-items:center;font-size:15px;background:#0a0f12aa;border:1px solid #ffffff18;border-radius:3px;margin-top:1px}
+.rf-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
+.rf-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.rf-tag{font-size:11px;font-weight:700;padding:2px 8px;letter-spacing:.6px;border:1px solid #ffffff22}
+.rf-tag.red{background:#471b18;border-color:#ea625077;color:#ffb4a8}
+.rf-tag.gold{background:#3b2e19;border-color:#deb56866;color:#ffe2a8}
+.rf-tag.cyan{background:#16353a;border-color:#5ec4cf66;color:#a5eef5}
+.rf-actors{font-size:13px;color:#f5ead6}
+.rf-actors em{font-style:normal;color:#e08c7a;margin:0 3px}
+.rf-body{font-size:13.5px;line-height:1.65;color:#dfd7c8;overflow-wrap:anywhere}
+.rf-item.rf-alert .rf-body{color:#ffd8d1}
+.rf-verdict{display:inline-block;padding:0 6px;border-radius:2px;font-size:12.5px}
+.rf-verdict.good{background:#193d2b;color:#8af2b9;border:1px solid #4eb88066}
+.rf-verdict.bad{background:#471b18;color:#ffa396;border:1px solid #e0564566}
+.rf-num{display:inline-block;padding:0 5px;margin:0 1px;font-weight:700;font-family:Consolas,monospace;font-size:12.5px;border-radius:2px}
+.rf-num.good{background:#163928;color:#7ef0b2}
+.rf-num.bad{background:#461c19;color:#ff9486}
+.raw-ledger{margin-top:10px;padding:8px 12px;background:#0d1316;border:1px dashed #ffffff1c}
+.raw-ledger summary{font-size:12px;color:#a89f8e;letter-spacing:.5px}
+.raw-ledger summary:hover{color:#e8c584}
+.raw-ledger-body{margin-top:8px;padding-top:6px;border-top:1px solid #ffffff12;display:flex;flex-direction:column;gap:5px}
+.raw-line{font-size:12px;font-family:Consolas,"Courier New",monospace;color:#a9b3b8;line-height:1.5;padding:4px 8px;background:#12191d;border-left:2px solid #596c75}
 /* 1v1 战术交锋面板 */
 .combat-picker{margin-bottom:12px}
 .combat-tabs{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
@@ -193,8 +229,8 @@ dialog:has(.office){width:min(920px,96%);background:linear-gradient(145deg,#232b
 .sk-badge{font-size:10.5px;padding:1px 6px;background:#263238;color:#eee}
 .sk-badge.atk{background:#471e1a;color:#ffaba0}.sk-badge.ctrl{background:#453519;color:#ffe09c}.sk-badge.heal{background:#183b28;color:#93f0be}.sk-badge.tac{background:#193145;color:#9ed4ff}
 .cb-log{margin-top:14px;padding:12px 14px;background:#10161a;border:1px solid #ffffff16}
-/* 首都五节点冷战军推沙盘 */
-.war-room{display:flex;flex-direction:column;gap:12px}
+/* 首都五节点 1:25000 平面 2D 冷战军推沙盘 */
+.war-room{display:flex;flex-direction:column;gap:10px}
 .war-hud{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 .war-metric{padding:10px 12px;background:#0d1912;border:1px solid #3f875c66;border-left:3px solid #59c484}
 .war-metric span{display:block;font-size:11.5px;color:#92bf9f}
@@ -203,13 +239,35 @@ dialog:has(.office){width:min(920px,96%);background:linear-gradient(145deg,#232b
 .war-metric.danger{border-color:#c9504066;border-left-color:#e65b4a;background:#1c1212}
 .war-metric.danger b,.war-metric.danger small{color:#ffada2}
 .war-metric.ok b,.war-metric.ok small{color:#86f2b4}
-.war-map-box{border:1px solid #48946677;background:#0a130e;box-shadow:inset 0 0 30px #0009;overflow:hidden}
-.war-map-box svg{display:block;width:100%;height:auto}
+.war-toolbar{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding:7px 10px;background:#0b140f;border:1px solid #3f825a55}
+.war-layers,.war-zoom{display:flex;gap:6px;flex-wrap:wrap}
+.war-toolbar button{font-size:12px;padding:4px 10px;background:#13211a;border:1px solid #48856055;color:#a5cbb2}
+.war-toolbar button.active{background:#1d442e;border-color:#69e59e;color:#e8fff0;box-shadow:0 0 8px #52cf8838}
+.war-map-viewport{position:relative;border:1px solid #48946688;background:#08100c;box-shadow:inset 0 0 34px #000b;overflow:hidden;cursor:grab;user-select:none;touch-action:none}
+.war-map-viewport.dragging{cursor:grabbing}
+.war-map-canvas{transform-origin:center center;transition:transform .12s ease-out}
+.war-map-viewport.dragging .war-map-canvas{transition:none}
+.war-map-canvas svg{display:block;width:100%;height:auto}
+.war-sector{cursor:pointer;transition:opacity .18s}
+.war-sector:hover{filter:brightness(1.25)}
+.war-node,.war-counter{cursor:pointer}
 .war-node .war-ring{transition:filter .2s,stroke-width .2s}
-.war-node.selected .war-ring{stroke:#ffffff;stroke-width:3.4;filter:drop-shadow(0 0 10px #7df5b0aa)}
-.war-node:hover .war-ring{filter:brightness(1.2)}
-@keyframes warPulse{0%{r:25;opacity:.9}100%{r:38;opacity:0}}
+.war-node.selected .war-ring{stroke:#ffffff;stroke-width:3.4;filter:drop-shadow(0 0 12px #7df5b0cc)}
+.war-node:hover .war-ring,.war-counter:hover{filter:brightness(1.22)}
+@keyframes warPulse{0%{r:30;opacity:.92}100%{r:46;opacity:0}}
 .war-pulse{animation:warPulse 1.8s ease-out infinite}
+@keyframes tacFlow{from{stroke-dashoffset:32}to{stroke-dashoffset:0}}
+.tac-arrow-flow{animation:tacFlow 1.1s linear infinite}
+.war-legend{display:flex;flex-wrap:wrap;gap:12px;align-items:center;padding:6px 10px;background:#0b140f;border:1px solid #3c785444;font-size:11.5px;color:#a6ccb2}
+.war-legend span{display:inline-flex;align-items:center;gap:5px}
+.war-legend-tip{margin-left:auto;color:#d6be86}
+.lg-dot{display:inline-block;width:11px;height:11px;border-radius:2px;border:1px solid #fff4}
+.lg-dot.mine{background:#258a54;border-color:#69ef9f}
+.lg-dot.hold{background:#876832;border-color:#e5bd71}
+.lg-dot.hot{background:#a13526;border-color:#ff7e68}
+.lg-line{display:inline-block;width:18px;height:3px}
+.lg-line.rail{background:repeating-linear-gradient(90deg,#dfc07d 0 5px,#121a15 5px 8px)}
+.lg-line.atk{background:linear-gradient(90deg,#ff5e4d,#f2b857)}
 .war-detail-card{padding:14px;background:#0e1913;border:1px solid #468f6366;border-left:4px solid #59c484}
 .war-detail-card h3 small{font-size:12.5px;color:#9ec9ac;font-weight:400;margin-left:8px}
 .war-detail-card p{margin:4px 0 8px;color:#c2decb;font-size:13px}

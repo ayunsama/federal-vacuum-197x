@@ -671,6 +671,99 @@ function renderEventCards(events){
  return `${cards.length?`<div class="ev-grid">${cards.join('')}</div>`:''}${pills.length?`<div class="ev-pills">${pills.join('')}</div>`:''}`
 }
 
+/**
+ * 高亮正文里的成败词与数值增减（严格在 esc 转义后处理，防 XSS）
+ */
+function highlightReceiptText(raw){
+ return esc(raw)
+  .replace(/【(大?成功|通过|命中|联证生效|攻方突破[^】]*|大?失败|否决|反噬|未命中|守军固守[^】]*)】/g,(_,x)=>`<strong class="rf-verdict ${/失败|否决|反噬|未命中|守军/.test(x)?'bad':'good'}">${x}</strong>`)
+  .replace(/((?:紧张度|合法性|政治资本|军警控制|秘密资金|态度|阴谋|威信|倾向|兵力|士气|战备)\s*)([+\-−]\d+%?)/g,(_,k,n)=>{
+   const isNeg=/^[-−]/.test(n)
+   const good=/紧张度|阴谋|战备/.test(k)?isNeg:!isNeg
+   return `${k}<span class="rf-num ${good?'good':'bad'}">${n}</span>`
+  })
+}
+
+/**
+ * 将引擎回执数组智能去重并渲染为结构化通报卡片（警报/主席团暗流/电传/批复）+ 折叠原始骰点账本
+ */
+function renderReceiptFeed(receipts,events){
+ if(!Array.isArray(receipts)||!receipts.length)return {apBadge:'',feedHtml:'',ledgerHtml:''}
+ const hasEvents=Array.isArray(events)&&events.length>0
+ const apList=[],feed=[],rawLedger=[]
+ const isCoveredByCard=line=>{
+  if(!hasEvents)return false
+  return /^(?:d20\(|【先攻对抗】|\[军推|【技能·|【主席团唱票|【中央全会表决|【双规审查|\[黑料曝光\]|\[国丧时钟|\[局势紧张度|\[境外介入|\d+d\d+\[)/.test(line)
+ }
+ for(const item of receipts){
+  const line=String(item||'').trim()
+  if(!line)continue
+  if(/^AP\s*[-−]\d+/i.test(line)){
+   apList.push(line)
+   rawLedger.push(line)
+   continue
+  }
+  if(isCoveredByCard(line)){
+   rawLedger.push(line)
+   continue
+  }
+  // 1. 主席团动态 / 政敌暗流情报卡
+  const plotMatch=line.match(/^主席团动态\s*·\s*([^·→]+?)(?:\s*→\s*([^·]+?))?\s*·\s*([^·]+?)\s*·\s*(.+)$/)
+  if(plotMatch){
+   const [,actor,target,tag,desc]=plotMatch
+   const badTag=/密谋|拆台|反水|背叛|打压|串联|突袭/.test(tag)
+   feed.push(`<div class="rf-item rf-plot">
+    <div class="rf-icon">🕵️</div>
+    <div class="rf-main">
+     <div class="rf-head">
+      <span class="rf-tag ${badTag?'red':'gold'}">主席团暗流 · ${esc(tag.trim())}</span>
+      <b class="rf-actors">${esc(actor.trim())}${target?` <em>→</em> ${esc(target.trim())}`:''}</b>
+     </div>
+     <div class="rf-body">${highlightReceiptText(desc.trim())}</div>
+    </div>
+   </div>`)
+   continue
+  }
+  // 2. 红色警报 / 越权政变 / 反噬卡
+  const headTag=line.match(/^【([^】]+)】\s*(.*)$/)
+  const tagText=headTag?headTag[1]:''
+  const restText=headTag?headTag[2]:line
+  if(/越权|政变|反噬|伪造|警报|危机|落马|哗然|抓捕/.test(tagText||line)){
+   feed.push(`<div class="rf-item rf-alert">
+    <div class="rf-icon">🚨</div>
+    <div class="rf-main">
+     <div class="rf-head"><span class="rf-tag red">${esc(tagText||'中枢警报')}</span></div>
+     <div class="rf-body">${highlightReceiptText(restText)}</div>
+    </div>
+   </div>`)
+   continue
+  }
+  // 3. 地方 / 外交 / 舆论急电卡
+  if(/地方|代表团|共和国|工潮|铁路|白令海|西欧|罗斯拉维亚|外交|电报/.test(tagText||line)){
+   feed.push(`<div class="rf-item rf-wire">
+    <div class="rf-icon">📡</div>
+    <div class="rf-main">
+     <div class="rf-head"><span class="rf-tag cyan">${esc(tagText||'地方与境外急电')}</span></div>
+     <div class="rf-body">${highlightReceiptText(restText)}</div>
+    </div>
+   </div>`)
+   continue
+  }
+  // 4. 暖金书记处批复 / 常规行动通报卡
+  feed.push(`<div class="rf-item rf-memo">
+   <div class="rf-icon">📜</div>
+   <div class="rf-main">
+    ${tagText?`<div class="rf-head"><span class="rf-tag gold">${esc(tagText)}</span></div>`:''}
+    <div class="rf-body">${highlightReceiptText(restText)}</div>
+   </div>
+  </div>`)
+ }
+ const apBadge=apList.length?`<span class="rf-ap-pill">◆ ${esc(apList[0])}</span>`:''
+ const feedHtml=feed.length?`<div class="rf-feed">${feed.join('')}</div>`:''
+ const ledgerHtml=rawLedger.length?`<details class="raw-ledger"><summary>📋 原始掷骰与规则明细账本（${rawLedger.length} 条）</summary><div class="raw-ledger-body">${rawLedger.map(t=>`<div class="raw-line">${highlightReceiptText(t)}</div>`).join('')}</div></details>`:''
+ return {apBadge,feedHtml,ledgerHtml}
+}
+
 function report(v){
  const blocks=v.blocks||[{type:'text',text:v.body}]
  const bios=blocks.filter(x=>x.type==='bio')
@@ -692,10 +785,11 @@ function report(v){
   ? `<div class="delta-strip">${v.deltas.map(d=>{const good=d.label==='紧张度'?d.delta<0:d.delta>0;return `<span class="delta-pill ${good?'good':'bad'}"><b>${esc(d.label)}</b> ${esc(d.from)} → ${esc(d.to)}</span>`}).join('')}</div>`
   : ''
  const cardsHtml=renderEventCards(v.events)
+ const {apBadge,feedHtml,ledgerHtml}=renderReceiptFeed(v.receipts,v.events)
  const hasReceiptBox=!!(v.receipts?.length||cardsHtml)
  return `<article><div class="still">${v.cg?img(v.cg,''):''}<div class="subtitle"><div class="meta">${esc(v.location||'中央书记处')}　 /　${esc(v.time)}　${esc(v.mood)}${v.editedByDirector?'　·　🎬 导演已修订':''}</div><h2>${esc(v.title)}</h2></div></div><div class="paper">${v.action?'<small>上轮指令　/　'+esc(v.action)+'</small>':''}${blocks.map(block).join('')}</div></article>
  ${v.dispatch?.length?info('平行密电　/　仅玩家可见 · '+v.dispatch.length,v.dispatch.map(a=>'<div class="wire">'+esc(a).replace('|','<br>')+'</div>').join('')):''}
- ${hasReceiptBox?`<section class="box receipt"><div class="between"><h3>${esc(deptLabel(g?.sd?.主角))}回执</h3><span>${(v.changes||[]).map(([k,n])=>'<span class="chip">'+esc(k)+(n>0?' +':' ')+esc(n)+'</span>').join('')}</span></div>${deltaHtml}${cardsHtml}${(v.receipts||[]).length?`<div class="receipt-lines">${v.receipts.map(t=>'<div class="result">'+esc(t).replace(/【(大?成功|通过|命中|联证生效|大?失败|否决|反噬)】/g,(_,x)=>'<strong class="'+(/失败|否决|反噬/.test(x)?'bad':'good')+'">'+x+'</strong>')+'</div>').join('')}</div>`:''}</section>`:''}`
+ ${hasReceiptBox?`<section class="box receipt"><div class="between receipt-top"><h3>${esc(deptLabel(g?.sd?.主角))}回执</h3><span class="receipt-chips">${apBadge}${(v.changes||[]).map(([k,n])=>'<span class="chip '+(k==='紧张度'?(n<0?'good':'bad'):(n>0?'good':'bad'))+'">'+esc(k)+(n>0?' +':' ')+esc(n)+'</span>').join('')}</span></div>${deltaHtml}${cardsHtml}${feedHtml}${ledgerHtml}</section>`:''}`
 }
 
 const LAB_PRESETS={
