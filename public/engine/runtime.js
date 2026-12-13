@@ -627,7 +627,7 @@
           w.地点 = place
           receipts.push('【场景移动 · 0 AP】已动身前往「' + place + '」，不消耗行动点，不推进时钟。')
         }
-        receipts.push('【讨论轮 · 0 AP】本轮为' + (isGroupDiscuss ? '多人议事交谈' : '场景/单人交谈') + '，不消耗行动点，不推进国丧时钟。')
+        receipts.push('【讨论轮 · 0 AP' + (demo ? ' · 本地演示模式（未调用AI）' : '') + '】本轮为' + (isGroupDiscuss ? '多人议事交谈' : '场景/单人交谈') + '，不消耗行动点，不推进国丧时钟。' + (demo ? '如需 AI 续写剧情，请在右上角「模型设置」切换为单模型或多代理。' : ''))
         const action = (moved ? '前往' + place + ' · ' : '') + '自由讨论 ' + who + (t ? ' ' + t : '')
         g.turn++
         council.brief(g, kind)

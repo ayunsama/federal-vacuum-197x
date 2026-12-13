@@ -1367,6 +1367,10 @@ function play(i=g.log.length-1){
  const b=Object.fromEntries('kind text who bloc other skill file node method region place stat voteChoice lobbyTarget'.split(' ').map(k=>[k,val(k)]))
  const prevDay=g.sd.世界状态.天数
  g=await api('turn',{...b,id:g.id,turn:g.turn,who:b.who||Object.keys(s.主席团成员)[0],bloc:b.bloc||data.blocs[0]})
+ if(g._mode&&data.config&&data.config.mode!==g._mode){
+  data.config.mode=g._mode;modeName()
+  if(g._mode==='demo')flashTransition('当前已处于「本地演示」无模型模式','请点右上角「模型设置」重新启用大模型（已升级为自动持久化保存）','red')
+ }
  const latest=g.log.at(-1)
  play()
  showDeltaToasts(latest.deltas)

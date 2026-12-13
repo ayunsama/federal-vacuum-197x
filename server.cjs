@@ -54,6 +54,23 @@ const check = rt.check
 const port = Number(process.env.PORT || 19773)
 const dir = process.env.FED_SAVES || 'saves'
 fs.mkdirSync(dir, { recursive: true })
+const cfgFile = path.join(dir, 'model-config.json')
+try {
+  if (fs.existsSync(cfgFile)) {
+    const saved = JSON.parse(fs.readFileSync(cfgFile, 'utf8'))
+    if (saved && typeof saved === 'object') {
+      for (const k of ['url', 'model', 'agent', 'key', 'mode', 'style', 'difficulty', 'pov', 'tone']) {
+        if (typeof saved[k] === 'string' && (saved[k] || k === 'key' || k === 'agent')) cfg[k] = saved[k]
+      }
+    }
+  }
+} catch {}
+const persistConfig = () => {
+  try {
+    fs.writeFileSync(cfgFile + '.tmp', JSON.stringify(cfg, null, 2), 'utf8')
+    fs.renameSync(cfgFile + '.tmp', cfgFile)
+  } catch {}
+}
 const tts = createTtsService(dir)
 const slot = i => path.join(dir, 'slot' + i + '.json')
 const read = i => {
@@ -109,12 +126,13 @@ async function api(b) {
     if (raw.clear || safeOrigin(patch.url) !== safeOrigin(cfg.url)) cfg = { ...cfg, key: '' }
     const nextKey = raw.clear ? '' : (typeof raw.key === 'string' && raw.key ? raw.key : cfg.key)
     cfg = { ...cfg, ...patch, key: nextKey }
+    persistConfig()
     return config()
   }
   if (b.op === 'load') {
     const g = read(i)
     check(g, '空白存档')
-    return rt.view(g)
+    return { ...rt.view(g), _mode: cfg.mode }
   }
   if (b.op === 'export') {
     const g = read(i)
@@ -156,7 +174,7 @@ async function api(b) {
     rt.ensureCommit(g)
     fs.writeFileSync(slot(i) + '.tmp', JSON.stringify(g))
     fs.renameSync(slot(i) + '.tmp', slot(i))
-    return rt.view(g)
+    return { ...rt.view(g), _mode: cfg.mode }
   } finally {
     busy = false
   }
@@ -194,7 +212,7 @@ http.createServer(async (req, res) => {
       req.setEncoding('utf8')
       for await (const part of req) {
         body += part
-        check(body.length < 1500000, '请求过长')
+        check(body.length < 15000000, '请求过长')
       }
       const data = await api(JSON.parse(body))
       res.setHeader('Content-Type', 'application/json')
