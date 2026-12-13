@@ -621,6 +621,14 @@
         }
         s.待处理事件 = ''
       }
+      if (kind === '主席团表决' && t && !demo) {
+        try {
+          const ri = await llm(c, '你是主席团议案解析器。识别玩家自拟决议属于哪类程序及涉及的在任主席团委员，仅返回 JSON：{isAuth:bool,isAmendment:bool,isRestraint:bool,isPurge:bool,targets:string[]}。isAuth=推举代理/治丧主席或主线授权；isAmendment=写入修正案或利益妥协条款；isRestraint=限制某人/某部门权限或要求报批审批；isPurge=立案审查/双规/停职/罢免/拘押。targets 从在任委员名单选取。', { 提案原文: t, 在任委员: active }, true)
+          if (ri && typeof ri === 'object') b = { ...b, _resIntent: ri }
+        } catch (err) {
+          if (!/JSON/.test(err?.message || '')) throw err
+        }
+      }
       council.prepare(g, names, run, kind, who, b, receipts, roll, check)
       switch (kind) {
         case '议场发言': {

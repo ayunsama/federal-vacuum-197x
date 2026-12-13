@@ -531,12 +531,7 @@
         g.auth = vote.passed
         if (vote.passed) effects.push('取得主席团主线授权')
       } else if (vote.passed) {
-        if (/代理主席|治丧主席|最高主席|主持主席团|接班授权|全会授权/.test(customText)) {
-          g.auth = true
-          money.合法性 = Math.min(100, money.合法性 + 6)
-          effects.push('确立代理主持/授权地位（合法性 +6）')
-          receipts.push('【决议生效】主席团通过《' + motionTitle + '》，我方获得正式授权且合法性 +6。')
-        }
+        const aiIntent = b._resIntent && typeof b._resIntent === 'object' ? b._resIntent : {}
         const targetMatchers = [
           [0, /格雷戈里|书记处|人事档案|会议排程/],
           [1, /凯恩|保卫部|内务|灰楼|监听|拘捕|抓人|官邸警卫/],
@@ -546,12 +541,46 @@
           [5, /克劳斯|元帅|军委/],
           [6, /斯通|地方|五大湖|矿区|钢厂/]
         ]
-        const isRestraint = /限制|约束|申请|审批|联署|禁止|冻结|停权|交出|不得|必须|监督|移交|报批|核准|审查/.test(customText)
-        if (isRestraint) {
-          for (const [idx, re] of targetMatchers) {
-            const tn = names[idx]
-            if (!tn || !Object.hasOwn(m, tn) || m[tn].状态 !== '在任') continue
-            if (!re.test(customText)) continue
+        const matchedTargets = new Set()
+        for (const [idx, re] of targetMatchers) {
+          const tn = names[idx]
+          if (tn && Object.hasOwn(m, tn) && m[tn].状态 === '在任' && re.test(customText)) matchedTargets.add(tn)
+        }
+        if (Array.isArray(aiIntent.targets)) {
+          for (const rawT of aiIntent.targets) {
+            const hit = Object.keys(m).find(n => m[n].状态 === '在任' && (n === rawT || n.includes(String(rawT || ''))))
+            if (hit) matchedTargets.add(hit)
+          }
+        }
+        const targets = [...matchedTargets]
+
+        if (aiIntent.isAuth || /代理主席|治丧主席|最高主席|主持主席团|接班授权|全会授权/.test(customText)) {
+          g.auth = true
+          money.合法性 = Math.min(100, money.合法性 + 6)
+          effects.push('确立代理主持/授权地位（合法性 +6）')
+          receipts.push('【决议生效】主席团通过《' + motionTitle + '》，我方获得正式授权且合法性 +6。')
+        }
+        if (aiIntent.isAmendment || /修正案|条款|预算|外贸|留成|列席|集体领导|特供|复核|让步|吸纳/.test(customText)) {
+          g.motion.version = (g.motion.version || 1) + 1
+          g.motion.clauses.push({ by: targets[0] || h.姓名, condition: customText.slice(0, 100), turn: g.turn + 1 })
+          g.motion.text = '《治丧与交接程序修正案 v' + g.motion.version + '》：' + g.motion.clauses.map(c => '【' + c.by.split('·').at(-1) + '条文】' + c.condition).join('；') + '。'
+          for (const tn of targets) {
+            g.profiles[tn].conditionMet = true
+            m[tn].对玩家态度 = limit(m[tn].对玩家态度 + 14)
+          }
+          effects.push('纳入正式修正条款' + (targets.length ? '（惠及 ' + targets.map(x => x.split('·').at(-1)).join('、') + '）' : ''))
+          receipts.push('【决议生效 · 修正案】条款「' + motionTitle + '」已正式写入主席团决议文件。')
+        }
+        if (aiIntent.isPurge || /立案|双规|隔离审查|停职|罢免|撤职|逮捕|清除|法办|查办/.test(customText)) {
+          for (const tn of targets) {
+            run('@purge(' + tn + ',方式=主席团决议双规)')
+            effects.push('合法立案审查：' + tn.split('·').at(-1))
+            receipts.push('【决议生效 · 合法立案】依据主席团多数表决结果，正式对 ' + tn + ' 启动双规审查程序！')
+          }
+        }
+        if (aiIntent.isRestraint || /限制|约束|申请|审批|联署|禁止|冻结|停权|交出|不得|必须|监督|移交|报批|核准/.test(customText)) {
+          for (const tn of targets) {
+            if (m[tn].状态 !== '在任') continue
             m[tn].阴谋进度 = Math.max(0, m[tn].阴谋进度 - 20)
             g.restraints[tn] = { title: motionTitle, text: motionText, turn: g.turn + 1, day: w.天数 }
             effects.push('程序约束：' + tn.split('·').at(-1))
