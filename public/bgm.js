@@ -11,7 +11,7 @@
   const TRACKS = {
     ambient: { id: 'ambient', name: '寻常 · 深夜政务', sub: '64 BPM · D小调弦乐与钟摆', bpm: 64 },
     dispute: { id: 'dispute', name: '争执 · 密室交锋', sub: '108 BPM · 紧绷小二度与心悸鼓', bpm: 108 },
-    council: { id: 'council', name: '主席团表决 · 激辩唱票', sub: '142 BPM · 宽声场电音摇滚激辩母带', bpm: 142, subdiv: 4, audioUrl: 'audio/bgm_council.mp3?v=20261214i' },
+    council: { id: 'council', name: '主席团表决 · 激辩唱票', sub: '142 BPM · 宽声场电音摇滚激辩母带 v2', bpm: 142, subdiv: 4, audioUrl: 'audio/bgm_council.mp3?v=20261214k' },
     wargame: { id: 'wargame', name: '首都军推 · 戒严沙盘', sub: '126 BPM · 冷战军鼓与电报短波', bpm: 126 }
   }
 
