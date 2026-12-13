@@ -386,7 +386,8 @@
       const beforeBlocs = Object.fromEntries(Object.entries(s.地方与部门票仓).map(([k, v]) => [k, v.倾向]))
       const beforeProvs = Object.fromEntries((g.provinces || []).map(p => [p.name, p.score]))
       let t = String(b.text || '').trim().slice(0, 1200), kind = b.kind, who = b.who, bloc = b.bloc, other = b.other, skill = b.skill
-      check(actions.includes(kind) && Object.hasOwn(m, who) && blocs.includes(bloc), '行动参数无效')
+      const isGroupDiscuss = kind === '自由讨论' && who === '全体在场'
+      check(actions.includes(kind) && (Object.hasOwn(m, who) || isGroupDiscuss) && blocs.includes(bloc), '行动参数无效')
       const demo = c.mode === 'demo', active = Object.keys(m).filter(n => m[n].状态 === '在任')
       const dc = c.difficulty === 'hard' ? 15 : c.difficulty === 'story' ? 10 : 13
       const makeRunner = (receipts, events) => raw => {
@@ -461,28 +462,46 @@
         g._history = [...prevHistory, preTurnSnapshot].slice(-MAX_HISTORY)
         return g
       }
+      const stripCombatLines = text => text
+        .split('\n')
+        .filter(line => !/^(?:战斗定位|六维|血条|政治四维|技能[:：]?|- [^：:]+（(?:攻击|控制|恢复|战术))/.test(line.trim()))
+        .join('\n')
       const isDiscuss = kind === '自由讨论'
       if (isDiscuss) {
         const place = typeof b.place === 'string' && Object.hasOwn(SCENE_PLACES, b.place) ? b.place : ''
         const moved = !!(place && place !== w.地点)
         check(t || moved, '请输入想讨论的内容，或选择要前往的地点')
-        check(active.includes(who), '请选在任讨论对象')
+        if (!isGroupDiscuss) check(active.includes(who), '请选在任讨论对象')
         const receipts = []
         if (moved) {
           w.地点 = place
           receipts.push('【场景移动 · 0 AP】已动身前往「' + place + '」，不消耗行动点，不推进时钟。')
         }
-        receipts.push('【讨论轮 · 0 AP】本轮为场景/议事交谈，不消耗行动点，不推进国丧时钟。')
+        receipts.push('【讨论轮 · 0 AP】本轮为' + (isGroupDiscuss ? '多人议事交谈' : '场景/单人交谈') + '，不消耗行动点，不推进国丧时钟。')
         const action = (moved ? '前往' + place + ' · ' : '') + '自由讨论 ' + who + (t ? ' ' + t : '')
         g.turn++
         council.brief(g, kind)
-        const seat = g.seats?.[who] || {}
-        const targetObj = people.find(p => p.姓名 === who)
+        const activeSeats = Object.fromEntries(active.map(n => [n, {
+          口风: g.seats?.[n]?.publicStance || m[n].状态,
+          关系: g.seats?.[n]?.relation || '',
+          政治压力: g.seats?.[n]?.pressure || '',
+          近期发言: g.seats?.[n]?.speech || ''
+        }]))
+        const focusName = isGroupDiscuss ? active[0] : who
+        const seat = g.seats?.[focusName] || {}
+        const targetObj = people.find(p => p.姓名 === focusName)
         const targetId = targetObj?.id || ''
         let next = {
-          title: (moved ? '抵达' + place + ' · ' : '议事交谈 · ') + who.split('·').at(-1),
-          body: `<content>${moved ? '你乘专车抵达' + place + '，穿过戒备森严的走廊。\n\n' : ''}{${who}}：<${targetId}|审视>“${seat.speech || '先把你的条件摆到桌面上，我们慢慢谈。'}”</${targetId}>\n\n对方神色沉静，目光在你与桌上的卷宗之间停留片刻。（当前地点：${w.地点}；对方公开口风：${seat.publicStance || m[who].状态}；政治压力：${seat.pressure || '暂无'}。你可以继续追问细节，或切换「行动轮」正式拍板。）</content>`,
-          options: [
+          title: (moved ? '抵达' + place + ' · ' : isGroupDiscuss ? '议场多人交谈' : '议事交谈 · ' + who.split('·').at(-1)),
+          body: isGroupDiscuss
+            ? `<content>${moved ? '你乘专车抵达' + place + '，室内众人齐齐望了过来。\n\n' : ''}{${focusName}}：<${targetId}|审视>“${seat.speech || '先把条件摆在桌上，大家一起把话说透。'}”</${targetId}>\n\n在座各位主席团委员神色各异，空气中弥漫着无声的试探。（当前地点：${w.地点}；在任委员共 ${active.length} 席均已加载人设，可继续多人讨论，或切换「行动轮」正式拍板。）</content>`
+            : `<content>${moved ? '你乘专车抵达' + place + '，穿过戒备森严的走廊。\n\n' : ''}{${who}}：<${targetId}|审视>“${seat.speech || '先把你的条件摆到桌面上，我们慢慢谈。'}”</${targetId}>\n\n对方神色沉静，目光在你与桌上的卷宗之间停留片刻。（当前地点：${w.地点}；对方公开口风：${seat.publicStance || m[who].状态}；政治压力：${seat.pressure || '暂无'}。你可以继续追问细节，或切换「行动轮」正式拍板。）</content>`,
+          options: isGroupDiscuss ? [
+            '继续追问在场各位委员对当前议案与遗嘱的真实态度',
+            '点名向其中一位关键委员私下试探筹码与底线',
+            '切换为「议场发言」，正式在主席团定调表态',
+            '暂缓争论，切回「行动轮」调查或游说关键摇摆票'
+          ] : [
             '继续追问' + who.split('·').at(-1) + '对当前议案与政治条件的底线',
             '试探' + who.split('·').at(-1) + '对其他主席团成员近期动向的看法',
             '切换为「游说委员」，正式向' + who.split('·').at(-1) + '提出政治交换',
@@ -492,11 +511,16 @@
         }
         if (!demo) {
           const scope = [action, w.地点, g.log.at(-1).body.slice(-600)].join(' ')
-          const targetShort = who.split('·').at(-1)
-          const lore = card.character_book.entries.filter(a => a.enabled && ![3, 4, 5, 6, 7, 8, 30, 32, 33].includes(a.id) && (!s.替位原名 || !a.comment.includes(s.替位原名)) && (a.id >= 901 ? (a.comment.includes(targetShort) || a.comment.includes(h.姓名.split('·').at(-1))) : (a.constant || a.keys.some(k => scope.includes(k))))).map(a => a.comment + '\n' + strip(a.content))
+          const lore = card.character_book.entries
+            .filter(a => a.enabled && ![3, 4, 5, 6, 7, 8, 30, 32, 33].includes(a.id) && (!s.替位原名 || !a.comment.includes(s.替位原名)) && (a.id >= 901 || a.constant || a.keys.some(k => scope.includes(k))))
+            .map(a => a.comment + '\n' + (a.id >= 901 ? stripCombatLines(strip(a.content)) : strip(a.content)))
           const styles = bridge.styles(c, rand)
-          const v = await llm(c, '你是联邦真空叙事导演。当前为【场景与讨论轮（0 AP）】，玩家正在' + (moved ? '动身前往「' + place + '」并' : '') + '与指定主席团委员进行深入交谈或议论，时间不会推进、也不产生数值与票数结算。请根据当前地点、角色人设、公开口风、私下关系与近期剧情，写出 350 至 700 字的细腻场景与对话交锋。严格不修改变量、不编造已发生的表决/抓捕/时间推进结果、不泄露未被发现的绝密。' + NO_CHOICE_ENDING + '输出 {title,body,options,cg,location,memory,mood,dispatch}。角色对白格式为{角色全名}：<头像代号|神态>台词</头像代号>；options 为 4 条可继续追问或转入正式行动的建议。' + styles.join('\n'), {
-            当前地点: w.地点, 本轮是否移动: moved, 讨论对象: who, 玩家发言: t || '抵达现场并观察周围动静', 对方公开状态: { 口风: seat.publicStance, 关系: seat.relation, 政治压力: seat.pressure, 近期发言: seat.speech },
+          const discussRule = isGroupDiscuss
+            ? '当前为【多人议事讨论轮（0 AP）】，多名在场主席团委员可根据各自人设与立场自然接话、插话、互相试探或反驳。'
+            : '当前为【场景与交谈轮（0 AP）】，玩家主要面向「' + who + '」交谈，但若现场已有其他同僚在场也可合乎情理地插话呼应。'
+          const v = await llm(c, '你是联邦真空叙事导演。' + discussRule + (moved ? '玩家本轮刚动身前往「' + place + '」。' : '') + '本轮时间不会推进、也不产生数值与票数结算。请根据当前地点、在场角色人设、公开口风、私下关系与近期剧情，写出 400 至 750 字的细腻场景与对话交锋。严格不修改变量、不编造已发生的表决/抓捕/时间推进结果、不泄露未被发现的绝密。' + NO_CHOICE_ENDING + '输出 {title,body,options,cg,location,memory,mood,dispatch}。角色对白格式为{角色全名}：<头像代号|神态>台词</头像代号>；options 为 4 条可继续追问或转入正式行动的建议。' + styles.join('\n'), {
+            当前地点: w.地点, 本轮是否移动: moved, 讨论范围: isGroupDiscuss ? '全体在场委员（多人议事）' : who, 玩家发言: t || '抵达现场并观察周围动静',
+            在场席位公开状态: activeSeats,
             主角与先主席最后一面: codex?.LAST_AUDIENCES?.[g.i] || null,
             人物代号: [...people, ...npc].map(a => [a.姓名 || a.name, a.id]), 背景: lore, 身份: h, 公开局势: forecast(g, action),
             近期: compactRecent(g.log.slice(-4)), 摘要: g.memory, 场景键: scenes
