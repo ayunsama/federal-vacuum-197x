@@ -1,0 +1,531 @@
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./atlas.js'), require('./factions.js'))
+  else root.FedCouncil = factory(root.FedAtlas, root.FedFactions)
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (atlas, factions) {
+  const { regions } = atlas
+  const local = '地方工业诸侯'
+
+  const goals = [
+    '保住书记处的人事提名权',
+    '扩大保卫部的独立调查权',
+    '确保近卫系统的预算优先',
+    '推动国企改革和外贸试点',
+    '让工人代表参与干部审查',
+    '恢复集体领导，限制特供',
+    '争取地方财政与工厂自治'
+  ]
+
+  const voices = [
+    '先把名单交给书记处核对，我要看到每位提名人的签字。',
+    '保卫部愿意尊重书记处的程序安排，前提是二楼封锁权不能交给军方。',
+    '近卫系统可以保持克制，但我需要主席团先确认国防与警备预算。',
+    '各位，面粉和燃料的拨款单今天必须有人签，外贸试点不能停。',
+    '明早的头版还空着。工人们应当知道这里发生了什么，不能只靠闭门通知。',
+    '老规矩还在。要让老同志签字，就必须把集体领导写进程序。',
+    '地方代表已经在来电了。若不保障地方财政和铁路运力，我们不好交差。'
+  ]
+
+  const PRESSURES = [
+    { clause: '保留书记处对中央全会名单的复核权', quote: '程序必须经过书记处核验，否则任何动议都缺少合法性。', opposes: [1] },
+    { clause: '二楼与一号官邸封锁权归属保卫部，不得移交军方', quote: '保卫部愿意尊重书记处的程序安排，前提是二楼封锁权不能交给军方。', opposes: [2, 5] },
+    { clause: '优先批准近卫系统战备与警备预算', quote: '只要军警预算和指挥链不受干预，近卫师会守住秩序。', opposes: [1, 3] },
+    { clause: '保留政务院外贸试点与紧急外汇调拨权', quote: '经济不稳，谁当主席都坐不稳。先把拨款与外贸试点写进修正案。', opposes: [4, 6] },
+    { clause: '在《真理灯塔报》公开治丧委员会成员与工人代表列席权', quote: '如果要宣传口配合定调，就必须允许工人代表列席审查。', opposes: [1, 3] },
+    { clause: '明文恢复主席团集体领导并限制特供配额', quote: '不能再出现一人独断。把集体领导写入决议，我才考虑附议。', opposes: [0, 1] },
+    { clause: '保障四大加盟共和国财政留成与铁路优先运力', quote: '地方代表坐夜车进京不是来当摆设的，财政和货运条文必须落纸。', opposes: [3] }
+  ]
+
+  const forces = ['钢铁工人工会与州际货运商', '河港粮商和沿岸码头工会', '谷物合作社与铁路工会', '太平洋船厂和西部果农联盟']
+  const issues = ['保障夜班工资', '保留本地粮食配额', '提高小麦收购价', '补贴长途运费']
+  const PROVINCE_DEFAULTS = [
+    { industry: 62, labor: 47, loyalty: 42, rail: 78, crisis: '十月钢厂夜班怠工', routeStatus: '专列在匹兹堡站待命' },
+    { industry: 68, labor: 58, loyalty: 48, rail: 66, crisis: '河港粮食调运吃紧', routeStatus: '新奥尔良代表团走水铁联运' },
+    { industry: 59, labor: 52, loyalty: 45, rail: 61, crisis: '中部干线货运积压', routeStatus: '堪萨斯城专列受调度延误' },
+    { industry: 66, labor: 60, loyalty: 40, rail: 72, crisis: '白鹰局西岸短波渗透', routeStatus: '西部代表乘民航班机待飞' }
+  ]
+  const CRISIS_POOL = ['工厂罢工', '粮食运输紧张', '铁路中断', '部队调动传闻', '地方干部倒戈倾向', '白鹰局活动升级', '代表进京受阻']
+
+  const EVIDENCE_CHAINS = {
+    '维尔纳死亡延误疑云': [
+      { title: '03:17 原始抢救记录', source: '一号官邸医疗组', summary: '值班表显示 03:17 发出首次急救呼叫，但医疗车被二楼门禁拦停了整整 19 分钟。' },
+      { title: '保健医生证词', source: '直属疗养院密录', summary: '主治医生私下证实：若能按常规流程立即抢救，维尔纳本有希望撑到清晨。' },
+      { title: '电话总局通话记录', source: '中央电话总局值班台', summary: '03:19 至 03:34 期间，一号官邸外线被人工转接至灰楼值班室，外拨通道全部静默。' },
+      { title: '凯恩封锁命令', source: '保卫部内线抄件', summary: '带有保卫部编号的口头封锁指令，要求“在负责人抵达前任何人不得离开二楼”。' }
+    ],
+    '权力越界与密谋链': [
+      { title: '近卫调防密令抄件', source: '首都警备区参谋部', summary: '未经主席团联署，已有两个加强营提前进入首都外环待命。' },
+      { title: '特供与外汇暗账', source: '政务院审计退件', summary: '一批以紧急粮食名义批出的外汇款项，实际流向拿骚自由港的匿名账户。' },
+      { title: '社论改稿批示', source: '《真理灯塔报》排字房', summary: '头版悼词原稿被连夜抽换，刻意删去了关于“集体接班程序”的关键段落。' },
+      { title: '地方代表拦截备忘', source: '铁路调度局密报', summary: '有人授意在三号桥与枢纽站对特定地方代表团专列实施“例行安全检修”。' }
+    ]
+  }
+
+  const DAILY_AGENDA = [
+    { id: 'dawn', time: '03:00–07:59', title: '清晨 · 中央简报', place: '一号官邸 / 机要室', desc: '阅读《真理灯塔报》与红机密电，核实昨夜异动与舆情风向', suggest: '调查政敌' },
+    { id: 'morning', time: '08:00–11:59', title: '上午 · 书记处办公', place: '中央书记处', desc: '批复人事与卷宗核验，约谈委员摸清政治条件与底牌', suggest: '游说委员' },
+    { id: 'afternoon', time: '12:00–15:59', title: '午后 · 主席团会议', place: '主席团会议厅', desc: '公开发言、起草修正案回应政治压力、发起正式表决', suggest: '议场发言' },
+    { id: 'evening', time: '16:00–19:59', title: '傍晚 · 地方与配角动向', place: '联席电报室 / 地方代表处', desc: '处置四共和国工潮与铁路危机，联络关键配角争取票仓', suggest: '争取地方' },
+    { id: 'night', time: '20:00–02:59', title: '深夜 · 密谋与突发事件', place: '灰楼 / 秘密联络点', desc: '政敌串联与暗线交锋高发时段，交易或公开关键证据链', suggest: '交易卷宗' },
+    { id: 'summary', time: '每日归档', title: '当日总结与报纸', place: '档案室 / 报社排字房', desc: '复盘当日权力消长、多源简报对照与国丧倒计时推进', suggest: '休整' }
+  ]
+
+  const limit = n => Math.max(-100, Math.min(100, n))
+  const clamp0100 = n => Math.max(0, Math.min(100, Math.round(n)))
+
+  function parseHour(timeText) {
+    const m = String(timeText || '').match(/(\d{1,2}):(\d{2})/)
+    if (!m) return 9
+    let h = Number(m[1])
+    if (/下午|傍晚/.test(timeText) && h < 12) h += 12
+    if (/深夜|晚/.test(timeText) && h >= 1 && h <= 11 && h > 5) h += 12
+    return h % 24
+  }
+
+  function getSchedule(g) {
+    const w = g.sd.世界状态
+    const h = parseHour(w.时刻)
+    let currentIndex = 0
+    if (h >= 3 && h < 8) currentIndex = 0
+    else if (h >= 8 && h < 12) currentIndex = 1
+    else if (h >= 12 && h < 16) currentIndex = 2
+    else if (h >= 16 && h < 20) currentIndex = 3
+    else currentIndex = 4
+    if (g.end || (w.天数 === 7 && g.ratified)) currentIndex = 5
+    return {
+      day: w.天数, phase: w.当前阶段, time: w.时刻, countdown: w.治丧倒计时小时,
+      currentIndex, current: DAILY_AGENDA[currentIndex],
+      items: DAILY_AGENDA.map((item, idx) => ({ ...item, status: idx < currentIndex ? 'done' : idx === currentIndex ? 'now' : 'upcoming' }))
+    }
+  }
+
+  function ensureDossiers(g) {
+    const vault = g.sd.主角.机密档案库
+    if (!vault || typeof vault !== 'object') return
+    const activeNames = Object.keys(g.sd.主席团成员)
+    let idx = 0
+    for (const [key, f] of Object.entries(vault)) {
+      if (!f || typeof f !== 'object') continue
+      const kane = activeNames.find(n => n.includes('凯恩')) || f.目标
+      const isDeathRelated = /维尔纳|抢救|死亡|封锁|医生|通话|03:17|大清洗/.test(key + f.摘要)
+      f.来源 ??= idx === 0 ? '一号官邸机要室移交' : '书记处秘密渠道'
+      f.时间 ??= '第' + (g.sd.世界状态.天数 || 1) + '天 · ' + (g.sd.世界状态.时刻 || '凌晨 03:17')
+      f.关联人物 ??= [f.目标].filter(Boolean)
+      f.证据链 ??= isDeathRelated ? '维尔纳死亡延误疑云' : '权力越界与密谋链'
+      f.链序 ??= (idx % 4) + 1
+      f.已核验 ??= Number(f.可信度 || 75) >= 80
+      f.可能伪造 ??= Number(f.可信度 || 75) < 60
+      f.已销毁 ??= false
+      f.状态 = f.已销毁 ? '已销毁' : f.转交 ? '已转交' : f.已使用 ? '已公开' : '在库'
+      f.阵营解读 ??= {
+        党务系: '可作为程序问责依据，强调制度失序',
+        军方系: '警惕借题发挥，更关注是否涉及指挥链安全',
+        舆论口: '一旦见报将迅速点燃民众对黑箱交接的不满'
+      }
+      if (f.证据链 === '维尔纳死亡延误疑云' && kane && !f.关联人物.includes(kane)) f.关联人物.push(kane)
+      idx++
+    }
+  }
+
+  function dossierChains(g) {
+    const vault = g.sd.主角.机密档案库 || {}
+    const map = {}
+    for (const [chainName, nodes] of Object.entries(EVIDENCE_CHAINS)) {
+      map[chainName] = { name: chainName, total: nodes.length, collected: [], unusedCount: 0, verifiedCount: 0, blueprint: nodes.map(x => x.title) }
+    }
+    for (const [key, f] of Object.entries(vault)) {
+      const cname = f.证据链 || '权力越界与密谋链'
+      if (!map[cname]) map[cname] = { name: cname, total: 4, collected: [], unusedCount: 0, verifiedCount: 0, blueprint: [] }
+      map[cname].collected.push({ key, target: f.目标, credibility: f.可信度, state: f.状态, verified: !!f.已核验, order: f.链序 || 1 })
+      if (!f.已使用 && !f.已销毁) map[cname].unusedCount++
+      if (f.已核验 && !f.已销毁) map[cname].verifiedCount++
+    }
+    for (const c of Object.values(map)) {
+      c.collected.sort((a, b) => a.order - b.order)
+      c.corroborated = c.unusedCount >= 2
+    }
+    return Object.values(map)
+  }
+
+  function ensure(g, names) {
+    const { 主席团成员: m, 地方与部门票仓: b } = g.sd
+    factions.init(g, names)
+    g.provinces ??= regions.slice(0, 4).map((r, i) => ({
+      name: r.name, seats: r.seats, force: forces[i], issue: issues[i], score: b[local].倾向, visits: 0, ...PROVINCE_DEFAULTS[i]
+    }))
+    g.provinces.forEach((p, i) => {
+      const def = PROVINCE_DEFAULTS[i] || PROVINCE_DEFAULTS[0]
+      p.industry ??= def.industry; p.labor ??= def.labor; p.loyalty ??= def.loyalty; p.rail ??= def.rail
+      p.crisis ??= def.crisis; p.routeStatus ??= def.routeStatus
+    })
+    g.profiles ??= {}
+    g.pacts ??= {}
+    g.sessions ??= []
+    g.debates ??= []
+    g.bulletins ??= []
+    g.contacts ??= []
+    g.motion ??= {
+      title: '推举治丧主席',
+      text: '鉴于最高主席猝逝，提请主席团依例推举治丧委员会主席，并授权其主持七日国丧及中央全会筹备工作。',
+      version: 1, clauses: []
+    }
+    g.floorEvents ??= []
+    for (const [n, v] of Object.entries(m)) {
+      const idx = names.indexOf(n)
+      const pressure = PRESSURES[idx] || PRESSURES[0]
+      g.profiles[n] ??= { goal: goals[idx] || goals[0], history: [], trust: 0, judgment: stance(v), last: g.minds?.[n] || '' }
+      g.profiles[n].pressure ??= pressure.clause
+      g.profiles[n].pressureQuote ??= pressure.quote
+      g.profiles[n].conditionMet ??= false
+      g.profiles[n].opposes ??= pressure.opposes.map(i => names[i]).filter(Boolean)
+    }
+    ensureDossiers(g)
+    if (!g.bulletins.length) brief(g, '')
+    else if (!g.bulletins.at(-1).channels) brief(g, '')
+    return g
+  }
+
+  function stance(v) {
+    return v.状态 !== '在任' ? v.状态 : v.对玩家态度 >= 18 ? '倾向支持' : v.对玩家态度 <= -5 ? '倾向反对' : '观望'
+  }
+
+  function publicStance(g, n) {
+    const a = g.sd.主席团成员[n]
+    if (!a || a.状态 !== '在任') return a?.状态 || '缺席'
+    const p = g.profiles[n]
+    if (g.pacts[n]) return '公开呼应'
+    if (p?.conditionMet) return '程序支持'
+    if (a.对玩家态度 >= 25) return '口头友善'
+    if (a.对玩家态度 >= 5) return '有条件观望'
+    if (a.对玩家态度 <= -25) return '公开质疑'
+    if (a.对玩家态度 <= -8) return '冷淡保留'
+    return '审慎观望'
+  }
+
+  function relation(g, n) {
+    const a = g.sd.主席团成员[n]
+    if (a.状态 !== '在任') return a.状态
+    if (g.pacts[n]) return '盟友'
+    return a.对玩家态度 <= -20 ? '敌对' : a.对玩家态度 >= 18 ? '友好' : '观望'
+  }
+
+  function contact(g, n, label, change) {
+    const p = g.profiles[n]
+    if (!p) return
+    p.trust = limit(p.trust + change)
+    const text = '第' + (g.turn + 1) + '轮 · ' + label
+    p.history.push(text)
+    g.contacts.push({ name: n, text })
+  }
+
+  function buildVoteReason(g, n, vote, pledged, metCondition) {
+    const p = g.profiles[n], a = g.sd.主席团成员[n]
+    if (!vote || vote === '缺席') return '本席未能出席表决。'
+    if (vote.startsWith('赞成')) {
+      if (pledged) return '「我们私下已有约定，我按既定条件投赞成。」'
+      if (metCondition) return '「修正案已吸纳“' + p.pressure + '”，我同意推进程序。」'
+      if (g.pacts[n]) return '「基于双方同盟默契，我附议此项动议。」'
+      return '「当前需要稳住局势，我暂且投赞成，但仍会盯紧' + p.goal + '。」'
+    }
+    if (vote.startsWith('反对')) {
+      if (a.对玩家态度 <= -20) return '「这项程序明显偏向书记处单方揽权，我明确反对。」'
+      return '「在“' + p.pressure + '”未获保障前，我不能签字放行。」'
+    }
+    return '「各方分歧尚未弥合，我保留意见，本轮弃权观望。」'
+  }
+
+  function prepare(g, names, run, kind, who, b, receipts, roll, check) {
+    const { 主角: h, 主席团成员: m, 世界状态: w, 地方与部门票仓: blocs } = g.sd
+    const money = h.政治资源
+
+    if (kind === '争取地方') {
+      const p = g.provinces.find(x => x.name === b.region)
+      check(p, '请指定一个共和国')
+      const ok = roll('威望')
+      p.score = limit(p.score + (ok ? 26 : -6))
+      p.loyalty = clamp0100(p.loyalty + (ok ? 10 : -4))
+      p.visits++
+      blocs[local].倾向 = weighted(g)
+      receipts.push(p.name + ' · ' + p.issue + '，代表团倾向 ' + p.score + '（忠诚度 ' + p.loyalty + '）')
+    }
+
+    if (kind === '地方稳控') {
+      const p = g.provinces.find(x => x.name === b.region)
+      check(p, '请指定要稳控的共和国')
+      check(money.政治资本 >= 5, '政治资本不足 5')
+      money.政治资本 -= 5
+      const ok = roll('手腕')
+      if (ok) {
+        p.industry = clamp0100(p.industry + 14); p.labor = clamp0100(p.labor + 12)
+        p.rail = clamp0100(p.rail + 15); p.loyalty = clamp0100(p.loyalty + 10)
+        p.score = limit(p.score + 14)
+        const oldCrisis = p.crisis
+        p.crisis = '局势暂稳'; p.routeStatus = '代表团专列通行顺畅'
+        w.局势紧张度 = clamp0100(w.局势紧张度 - 4)
+        blocs[local].倾向 = weighted(g)
+        receipts.push('地方稳控【成功】' + p.name + '解除「' + oldCrisis + '」，工业 ' + p.industry + ' / 铁路 ' + p.rail + '，代表团倾向 ' + p.score + '，紧张度 −4')
+      } else {
+        p.labor = clamp0100(p.labor - 6); p.score = limit(p.score - 4)
+        blocs[local].倾向 = weighted(g)
+        receipts.push('地方稳控【失败】' + p.name + '地方干部敷衍拖延，工人情绪降至 ' + p.labor)
+      }
+    }
+
+    if (kind === '缔结同盟') {
+      check(!g.pacts[who], '已结盟')
+      check(m[who].对玩家态度 >= 0, '态度至少为 0 才可提议结盟')
+      check(money.政治资本 >= 8, '政治资本不足 8')
+      money.政治资本 -= 8
+      const ok = roll('手腕')
+      m[who].对玩家态度 = limit(m[who].对玩家态度 + (ok ? 20 : -6))
+      if (ok) g.pacts[who] = { turn: g.turn + 1, expiresTurn: g.turn + 6, terms: '共同推动' + g.profiles[who].goal + '，表决时优先协商' }
+      contact(g, who, ok ? '达成政治同盟' : '拒绝结盟', ok ? 20 : -5)
+      receipts.push(who + (ok ? ' 同意结盟，态度 +20' : ' 拒绝结盟，态度 −6'))
+    }
+
+    if (kind === '起草修正案') {
+      check(m[who]?.状态 === '在任', '请选在任委员以回应其政治条件')
+      check(money.政治资本 >= 5, '政治资本不足 5')
+      money.政治资本 -= 5
+      const p = g.profiles[who]
+      const ok = roll('手腕')
+      if (ok) {
+        p.conditionMet = true
+        m[who].对玩家态度 = limit(m[who].对玩家态度 + 16)
+        g.motion.version = (g.motion.version || 1) + 1
+        g.motion.clauses = g.motion.clauses.filter(c => c.by !== who)
+        g.motion.clauses.push({ by: who, condition: p.pressure, turn: g.turn + 1 })
+        g.motion.text = '《治丧与交接程序修正案 v' + g.motion.version + '》：保留原推举框架，并正式附加条款——' + g.motion.clauses.map(c => '【' + c.by.split('·').at(-1) + '条文】' + c.condition).join('；') + '。'
+        contact(g, who, '议案修正案吸纳其政治条件', 15)
+        const protesters = []
+        for (const rival of p.opposes || []) {
+          if (m[rival]?.状态 === '在任') {
+            m[rival].对玩家态度 = limit(m[rival].对玩家态度 - 7)
+            protesters.push(rival.split('·').at(-1))
+          }
+        }
+        const eventText = who.split('·').at(-1) + '对修正案表示认可（态度 +16）' + (protesters.length ? '；但引起 ' + protesters.join('、') + ' 当场质疑（态度 −7）' : '')
+        g.floorEvents.push({ turn: g.turn + 1, type: '修正案', text: eventText })
+        receipts.push('起草修正案【成功】已写入「' + p.pressure + '」，' + eventText)
+      } else {
+        m[who].对玩家态度 = limit(m[who].对玩家态度 - 4)
+        contact(g, who, '修正案措辞被认为缺乏诚意', -4)
+        receipts.push('起草修正案【失败】' + who + '认为条款含糊不清，态度 −4')
+      }
+    }
+
+    if (kind === '交易卷宗') {
+      const f = h.机密档案库[b.file]
+      check(Object.hasOwn(h.机密档案库, b.file) && !f.已使用 && !f.已销毁, '请选择未用卷宗')
+      check(f.目标 !== who, '不可与卷宗当事人交易')
+      check(!g.profiles[who].pledge, '对方还有尚未兑现的承诺')
+      const gain = Math.max(6, Math.round(f.可信度 / 5))
+      m[who].对玩家态度 = limit(m[who].对玩家态度 + gain)
+      f.已使用 = true; f.转交 = who; f.状态 = '已转交'
+      const text = '以《' + b.file + '》换取下次主席团表决支持'
+      g.profiles[who].pledge = text
+      h.密谋承诺[who] = text
+      contact(g, who, text, 12)
+      receipts.push(who + ' 接收《' + b.file + '》，态度 +' + gain + '，下一次主席团表决履约')
+    }
+
+    if (kind === '核验卷宗') {
+      const f = h.机密档案库[b.file]
+      check(Object.hasOwn(h.机密档案库, b.file) && !f.已使用 && !f.已销毁, '请选择在库卷宗')
+      const ok = roll('机密')
+      if (ok) {
+        f.已核验 = true
+        if (f.可能伪造) {
+          f.可信度 = Math.min(45, Number(f.可信度 || 45)); f.伪造确认 = true
+          receipts.push('档案核验【成功】查明《' + b.file + '》存在伪造破绽（可信度 ' + f.可信度 + '%），请勿公开以免反噬，建议销毁。')
+        } else {
+          f.可信度 = Math.min(98, Number(f.可信度 || 75) + 14)
+          receipts.push('档案核验【成功】《' + b.file + '》已交叉核实，可信度升至 ' + f.可信度 + '%。')
+        }
+      } else {
+        receipts.push('档案核验【失败】未能调出原始底档，《' + b.file + '》可信度维持 ' + f.可信度 + '%。')
+      }
+    }
+
+    if (kind === '销毁卷宗') {
+      const f = h.机密档案库[b.file]
+      check(Object.hasOwn(h.机密档案库, b.file) && !f.已使用 && !f.已销毁, '请选择在库卷宗')
+      f.已使用 = true; f.已销毁 = true; f.状态 = '已销毁'
+      w.局势紧张度 = clamp0100(w.局势紧张度 - 4)
+      receipts.push('已秘密销毁《' + b.file + '》，消除外泄隐患，局势紧张度 −4。')
+    }
+
+    if (kind === '主席团表决') {
+      const previous = Object.fromEntries(Object.entries(m).map(([n, v]) => [n, v.对玩家态度]))
+      const pledgedMap = {}, metMap = {}
+      for (const [n, v] of Object.entries(m)) {
+        v.对玩家态度 = limit(previous[n] + factions.influence(g, n, previous))
+        if (g.profiles[n].pledge) { v.对玩家态度 = 100; pledgedMap[n] = true }
+        else {
+          if (g.pacts[n]) v.对玩家态度 = limit(v.对玩家态度 + 12)
+          if (g.profiles[n].conditionMet) { v.对玩家态度 = limit(v.对玩家态度 + 14); metMap[n] = true }
+        }
+      }
+      const vote = run('@vote(' + (g.motion?.title || '推举治丧主席') + ',范围=主席团)')
+      const votes = Object.fromEntries(vote.votes.map(s => s.split(':')))
+      const reasons = {}
+      for (const [n, v] of Object.entries(m)) {
+        v.对玩家态度 = previous[n]
+        reasons[n] = buildVoteReason(g, n, votes[n], !!pledgedMap[n], !!metMap[n])
+        if (g.profiles[n].pledge && votes[n]) {
+          contact(g, n, '卷宗交易承诺已兑现', 4)
+          delete g.profiles[n].pledge; delete h.密谋承诺[n]
+        }
+        if (votes[n]) g.profiles[n].history.push('第' + (g.turn + 1) + '轮 · 表决投出' + votes[n])
+      }
+      g.auth = vote.passed
+      g.sessions.push({ ...vote, votes, reasons, motionText: g.motion?.text, clauses: [...(g.motion?.clauses || [])], turn: g.turn + 1, day: w.天数, time: w.时刻 })
+    }
+
+    if (kind === '全会表决') {
+      const split = { ...blocs }; delete split[local]
+      for (const p of g.provinces) split[p.name] = { 席位: p.seats, 倾向: p.score }
+      g.sd.地方与部门票仓 = split
+      let vote
+      try { vote = run('@vote(追认接班人,范围=全会)') } finally { g.sd.地方与部门票仓 = blocs }
+      g.ratified = vote.passed
+      g.sessions.push({ ...vote, detail: receipts.at(-1), turn: g.turn + 1, day: w.天数, time: w.时刻 })
+    }
+  }
+
+  function createInvestigationDossier(g, who, rand) {
+    const vault = g.sd.主角.机密档案库
+    const preferChain = who.includes('凯恩') ? '维尔纳死亡延误疑云' : (rand(100) < 55 ? '维尔纳死亡延误疑云' : '权力越界与密谋链')
+    const nodes = EVIDENCE_CHAINS[preferChain]
+    const existingKeys = Object.keys(vault)
+    const nextNode = nodes.find(n => !existingKeys.includes(n.title))
+    const key = nextNode ? nextNode.title : ('密报' + g.turn + '·' + who.split('·').at(-1))
+    const possiblyFake = !nextNode && rand(100) < 25
+    const credibility = possiblyFake ? 48 : (nextNode ? 82 : 76)
+    const order = nextNode ? nodes.indexOf(nextNode) + 1 : 4
+    vault[key] = {
+      目标: who,
+      摘要: nextNode ? nextNode.summary + '（线索直指 ' + who + '：' + g.sd.主席团成员[who].当前动向 + '）' : g.sd.主席团成员[who].当前动向,
+      可信度: credibility, 已使用: false, 已销毁: false, 状态: '在库',
+      来源: nextNode ? nextNode.source : (possiblyFake ? '黑市匿名递件（来源存疑）' : '书记处秘密核查'),
+      时间: '第' + g.sd.世界状态.天数 + '天 · ' + g.sd.世界状态.时刻,
+      关联人物: [who], 证据链: preferChain, 链序: order, 已核验: false, 可能伪造: possiblyFake,
+      阵营解读: {
+        党务系: '可用于在主席团要求暂停表决并启动程序复核',
+        军方系: '若涉及二楼与首都警备，将倒逼军方表态',
+        舆论口: '若与其他证据互相印证，可形成压倒性舆论压力'
+      }
+    }
+    return { key, chain: preferChain, possiblyFake }
+  }
+
+  function tickProvinces(g, rand) {
+    const tension = g.sd.世界状态.局势紧张度
+    const alerts = []
+    for (const p of g.provinces) {
+      const drift = tension >= 60 ? -5 : tension >= 35 ? -2 : 1
+      p.industry = clamp0100(p.industry + drift + rand(5) - 2)
+      p.labor = clamp0100(p.labor + drift + rand(5) - 2)
+      p.rail = clamp0100(p.rail + (tension >= 65 ? -4 : 0) + rand(5) - 2)
+      p.loyalty = clamp0100(p.loyalty + (p.score >= 20 ? 2 : p.score <= -10 ? -3 : 0))
+      if (p.labor < 40 || p.industry < 45 || p.rail < 50) {
+        if (p.crisis === '局势暂稳' || rand(100) < 35) {
+          p.crisis = CRISIS_POOL[rand(CRISIS_POOL.length)]
+          p.routeStatus = p.rail < 50 ? '铁路干线受阻，代表进京推迟' : '专列正加急核验通行证'
+          p.score = limit(p.score - 4)
+          alerts.push(p.name + '爆发「' + p.crisis + '」（工业 ' + p.industry + ' / 工人 ' + p.labor + ' / 铁路 ' + p.rail + '）')
+        }
+      }
+    }
+    if (alerts.length) g.sd.地方与部门票仓[local].倾向 = weighted(g)
+    return alerts
+  }
+
+  function weighted(g) {
+    return Math.round(g.provinces.reduce((s, p) => s + p.score * p.seats, 0) / 26)
+  }
+
+  function sync(g) {
+    const b = g.sd.地方与部门票仓[local], delta = b.倾向 - weighted(g)
+    for (const p of g.provinces) p.score = limit(p.score + delta)
+    b.倾向 = weighted(g)
+  }
+
+  function privateView(g, n) {
+    const p = g.profiles[n]
+    return { ...p, history: p.history.slice(-8), 同盟: g.pacts[n] }
+  }
+
+  function finish(g, names, decisions, kind, who) {
+    const m = g.sd.主席团成员
+    for (const name of Object.keys(g.pacts)) if (m[name]?.状态 !== '在任') delete g.pacts[name]
+    const session = g.sessions.at(-1)
+    const voted = session?.turn === g.turn && session.scope === '主席团'
+    g.speeches = {}
+    const floorNotes = []
+    for (const v of decisions) {
+      const { n } = v, p = g.profiles[n], a = m[n]
+      if (g.pacts[n] && (a.状态 !== '在任' || a.对玩家态度 < 0 || (g.pacts[n].expiresTurn && g.turn > g.pacts[n].expiresTurn))) {
+        delete g.pacts[n]
+        g.contacts.push({ name: n, text: '第' + g.turn + '轮 · 同盟解除' })
+      }
+      p.last = g.minds[n]
+      if (v.executed) p.history.push('第' + g.turn + '轮 · ' + v.action + ' / ' + v.bloc + (v.success ? ' 成功' : ' 失败'))
+      p.history = p.history.slice(-16)
+      p.judgment = v.judgment || relation(g, n) + '，' + (p.trust >= 10 ? '可以谈条件' : p.trust < 0 ? '需要提防' : '继续观察')
+      const vote = voted ? session.votes[n] : null
+      const response = kind === '议场发言'
+        ? (p.pledge
+            ? '我们有过约定，我会照办。'
+            : (n === who ? '你刚才点了我的名。' : '') +
+              (p.conditionMet ? '既然条款已补入修正案，我附议推进程序。' : a.对玩家态度 >= 18 ? '这项提议可以继续谈，但请把“' + p.pressure + '”写明白。' : a.对玩家态度 < 0 ? '我打断一下，在“' + p.pressure + '”未落定前，我保留反对意见。' : p.pressureQuote))
+        : (p.conditionMet ? '修正案回应了我的关切，我静候唱票。' : p.pressureQuote || voices[names.indexOf(n)])
+      const line = vote ? '这一票，我投' + vote + '。' : v.speech || response
+      g.speeches[n] = line
+      if (kind === '议场发言' && a.状态 === '在任') {
+        const tag = p.conditionMet || a.对玩家态度 >= 18 ? '附议' : a.对玩家态度 <= -10 ? '打断质疑' : '提出条件'
+        floorNotes.push(n.split('·').at(-1) + '（' + tag + '）：' + line)
+      }
+    }
+    if (voted) session.speeches = { ...g.speeches }
+    if (floorNotes.length) {
+      g.floorEvents.push({ turn: g.turn, type: '议场交锋', text: floorNotes.slice(0, 3).join(' ｜ ') })
+      g.floorEvents = g.floorEvents.slice(-12)
+    }
+  }
+
+  function brief(g, kind) {
+    const { 世界状态: w, 主角: h, 境外态势: ext, 主席团成员: m } = g.sd
+    const d = w.天数, prev = g.bulletins.find(x => x.day === d - 1)
+    const key = g.provinces.slice().sort((a, b) => a.score - b.score || a.labor - b.labor || b.seats - a.seats)[0]
+    const hotRival = Object.entries(m).filter(([, v]) => v.状态 === '在任').sort((a, b) => b[1].阴谋进度 - a[1].阴谋进度)[0]
+    const issue = g.bulletins.find(x => x.day === d) || { day: d, events: [] }
+    if (!g.bulletins.includes(issue)) g.bulletins.push(issue)
+    const last = g.sessions.at(-1)
+    if (kind) issue.events.push('第' + g.turn + '轮　' + kind + (last?.turn === g.turn ? ' · ' + last.yes + '票赞成，' + (last.passed ? '通过' : '未通过') : ''))
+    issue.time = w.时刻
+    issue.tension = w.局势紧张度
+    issue.headline = g.end || [
+      '首都机关取消休假，一切政务照常运转', '配给站延长开放时间，首都秩序井然', '讣告正式刊发，四大共和国代表分批进京',
+      '治丧日程进入议程审议，主席团密集磋商', '地方代表集中会商，工业与粮运议题升温', '全会前夕，秘书处全面核对代表团名单', '中央全会今日举行，联邦迎来历史抉择'
+    ][d - 1]
+    issue.wire = key.name + '来电　' + key.force + '要求' + key.issue + '（当前状态：' + key.crisis + '｜工业 ' + key.industry + ' / 工人 ' + key.labor + ' / 铁路 ' + key.rail + '）。地方席位 ' + key.seats + '，倾向 ' + key.score + '。' + (ext.最新外情 || '')
+    issue.secretary = '局势紧张度 ' + issue.tension + (prev ? '，较昨日 ' + (issue.tension - prev.tension) : '') + '。合法性 ' + h.政治资源.合法性 + '。' + (g.end || (!g.auth ? '尚需主席团四票授权。' : d === 7 ? '请尽快提交全会表决。' : '主席团已授权，继续稳控并争取地方代表。'))
+    const rivalName = hotRival ? hotRival[0].split('·').at(-1) : '未知派系'
+    const rivalPlot = hotRival ? hotRival[1].阴谋进度 : 0
+    issue.channels = [
+      { id: 'paper', name: '《真理灯塔报》', style: 'newspaper', tag: '官方口径 · 宣传', reliability: '偏粉饰', text: '【头版社论】' + issue.headline + '。首都各工厂超额完成轮班指标，四大加盟共和国一致致电中央表达团结。' },
+      { id: 'radio', name: '首都中央广播', style: 'radio', tag: '即时播报', reliability: '半官方', text: '截至 ' + w.时刻 + '，治丧倒计时剩余 ' + w.治丧倒计时小时 + ' 小时。联邦大厦周边实行临时交通管制，请市民凭通行证通行。' },
+      { id: 'redphone', name: '红色电话简报', style: 'typewriter', tag: '书记处内参', reliability: '高可信', text: issue.secretary + (g.motion?.clauses?.length ? ' 当前议案已附加 ' + g.motion.clauses.length + ' 条修正条款。' : ' 主席团多名委员仍在等待实质性条件让步。') },
+      { id: 'telegram', name: '地方加密电报', style: 'teletype', tag: '一线实情', reliability: '高可信', text: issue.wire + ' 进京路线：' + key.routeStatus + '。' },
+      { id: 'military', name: '军方警备密报', style: 'military', tag: '机密 · 军情', reliability: '高可信', text: '首都警备区战备指数随紧张度（' + w.局势紧张度 + '）上调。三号桥与广播塔哨位已换岗，' + (w.局势紧张度 >= 60 ? '部分近卫营级单位进入一级待命，随时可触发军推。' : '暂未发现装甲部队越线调动。') },
+      { id: 'security', name: '保卫部内线简报', style: 'redacted', tag: '绝密 · 遮挡件', reliability: '含隐瞒', text: '监控显示【已遮挡】名委员于昨晚频密通话。' + (rivalPlot >= 45 ? rivalName + ' 近期串联密度异常升高，疑似在暗中筹划联合动作。' : '二楼档案封存尚无外泄报告，但电话总局值班记录存在缺页。') },
+      { id: 'diplomacy', name: '外交部密码电报', style: 'cipher', tag: '涉外动向', reliability: '待研判', text: Object.entries(ext).map(([k, v]) => k + '：' + v).join('；') + '。西欧财团与欧陆红星均在试探新领导班子的对外路线。' },
+      { id: 'rumor', name: '黑市传闻与境外短波', style: 'shortwave', tag: '存疑 · 烟雾弹', reliability: '真假参半', text: '【短波截听】境外电台宣称“华盛顿内部已发生软禁，' + rivalName + ' 掌握了未公开遗嘱原件”，黑市面粉暗价较昨日上涨 15%。注意：极可能为政敌借外媒放出的心理烟雾弹。' }
+    ]
+  }
+
+  return {
+    ensure, prepare, sync, privateView, finish, brief, relation, stance, publicStance,
+    contact, voices, getSchedule, dossierChains, createInvestigationDossier, tickProvinces, ensureDossiers
+  }
+})

@@ -1,0 +1,161 @@
+const fs = require('node:fs')
+const http = require('node:http')
+const vm = require('node:vm')
+const crypto = require('node:crypto')
+const path = require('node:path')
+process.chdir(__dirname)
+
+const { createRuntime } = require('./public/engine/runtime.js')
+
+const card = require('./data/card.json').data
+const preset = require('./data/preset.json')
+const starts = require('./data/start.json')
+const lakes = require('./data/lakes.json')
+const regions = require('./data/regions.json')
+const scenes = fs.readdirSync('public/img').map(f => f.slice(0, -4)).filter(n => n.includes('_'))
+
+let cfg = {
+  url: process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1',
+  model: process.env.OPENAI_MODEL || '',
+  agent: '',
+  key: process.env.OPENAI_API_KEY || '',
+  mode: 'demo',
+  style: 'chronicle',
+  difficulty: 'normal',
+  pov: 'second',
+  tone: 'realist'
+}
+const config = () => ({ ...cfg, key: undefined, hasKey: !!cfg.key })
+
+const rt = createRuntime({
+  card,
+  preset,
+  starts,
+  lakes,
+  regions,
+  scenes,
+  isBrowser: false,
+  rand: n => crypto.randomInt(n),
+  uuid: () => crypto.randomUUID(),
+  evalEngine: source => {
+    const ctx = { console }
+    ctx.window = ctx
+    vm.runInNewContext(source, ctx)
+    return {
+      E: ctx.HeavyRulesEngine.createEngine(),
+      guard: ctx.__FEDERAL_POLITICS_DAEMON__.guardPoliticsBoundaries
+    }
+  }
+})
+const check = rt.check
+
+const port = Number(process.env.PORT || 19773)
+const dir = process.env.FED_SAVES || 'saves'
+fs.mkdirSync(dir, { recursive: true })
+const slot = i => path.join(dir, 'slot' + i + '.json')
+const read = i => {
+  if (!fs.existsSync(slot(i))) return null
+  return rt.normalizeSave(JSON.parse(fs.readFileSync(slot(i), 'utf8')))
+}
+
+let busy = false
+async function api(b) {
+  const i = b.slot || 1
+  check([1, 2, 3].includes(i), '存档错误')
+  if (b.op === 'preview') return rt.preview(b, read(i))
+  if (b.op === 'init') {
+    const slots = [1, 2, 3].map(idx => rt.slotSummary(read(idx)))
+    return { ...rt.initPayload(slots, config()), hostMode: 'node-local' }
+  }
+  if (b.op === 'test') {
+    const c = { ...cfg, ...b.cfg }
+    if (!c.key && !c.clear && new URL(c.url).origin === new URL(cfg.url).origin) c.key = cfg.key
+    if (!b.cfg.testAgent) c.agent = ''
+    const reply = await rt.llm(c, '接口测试，返回 {"ok":true}', { test: true }, true)
+    check(reply.ok === true, '模型未按要求回复 JSON')
+    return { ok: true }
+  }
+  if (b.op === 'config') {
+    check(['demo', 'single', 'multi'].includes(b.cfg.mode), '未知模式')
+    if (b.cfg.mode !== 'demo') check(b.cfg.model?.trim(), '请填写叙事模型')
+    if (!b.cfg.url) b.cfg.url = cfg.url
+    if (b.cfg.clear || new URL(b.cfg.url).origin !== new URL(cfg.url).origin) cfg = { ...cfg, key: '' }
+    if (b.cfg.clear) b.cfg.key = ''
+    cfg = { ...cfg, ...b.cfg, key: b.cfg.key || cfg.key }
+    return config()
+  }
+  if (b.op === 'load') {
+    const g = read(i)
+    check(g, '空白存档')
+    return rt.view(g)
+  }
+  if (b.op === 'export') {
+    const g = read(i)
+    check(g, '当前槽位为空，无法导出')
+    return { save: g }
+  }
+  if (b.op === 'import') {
+    const parsed = rt.normalizeSave(b.save)
+    check(parsed && parsed.sd && parsed.sd.主角, '存档格式无效')
+    rt.ensureCommit(parsed)
+    fs.writeFileSync(slot(i) + '.tmp', JSON.stringify(parsed))
+    fs.renameSync(slot(i) + '.tmp', slot(i))
+    return rt.view(parsed)
+  }
+  check(['turn', 'start'].includes(b.op), '未知操作')
+  check(!busy, '本轮尚未结束')
+  busy = true
+  try {
+    const old = read(i)
+    let g
+    if (b.op === 'start') {
+      check(!old || b.overwrite, '已有存档')
+      g = rt.start(b)
+    } else {
+      check(old && old.turn === b.turn && old.id === b.id, '进度已变，请重新读档')
+      g = await rt.turn(old, b, cfg)
+    }
+    rt.ensureCommit(g)
+    fs.writeFileSync(slot(i) + '.tmp', JSON.stringify(g))
+    fs.renameSync(slot(i) + '.tmp', slot(i))
+    return rt.view(g)
+  } finally {
+    busy = false
+  }
+}
+
+http.createServer(async (req, res) => {
+  try {
+    check(req.headers.host === '127.0.0.1:' + port, '请从本机地址访问')
+    if (req.url === '/api') {
+      check(req.method === 'POST' && req.headers['content-type'] === 'application/json' && (!req.headers.origin || req.headers.origin === 'http://127.0.0.1:' + port), '请求错误')
+      let body = ''
+      req.setEncoding('utf8')
+      for await (const part of req) {
+        body += part
+        check(body.length < 300000, '请求过长')
+      }
+      const data = await api(JSON.parse(body))
+      res.setHeader('Content-Type', 'application/json')
+      res.end(JSON.stringify(data))
+      return
+    }
+    const f = req.url === '/' ? 'index.html' : req.url.slice(1)
+    check(/^(index\.html|app\.js|council\.js|council\.css|style\.css|web-host\.js|engine\/[a-z]+\.js|img\/[a-z_]+\.png)$/.test(f) && fs.existsSync('public/' + f), '未找到')
+    const ext = f.split('.').pop()
+    res.setHeader('Content-Type', ({ js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', html: 'text/html; charset=utf-8', png: 'image/png' })[ext])
+    res.end(fs.readFileSync('public/' + f))
+  } catch (e) {
+    res.writeHead(400, { 'Content-Type': 'application/json' })
+    res.end(JSON.stringify({ error: e.message }))
+  }
+}).listen(port, '127.0.0.1', () => {
+  const url = 'http://127.0.0.1:' + port + '/'
+  console.log('联邦真空 197X  ' + url + '  Ctrl+C 关闭')
+  if (process.argv.includes('--open') && process.platform === 'win32') {
+    require('node:child_process').spawn('explorer.exe', [url], { windowsHide: true, stdio: 'ignore', detached: true }).unref()
+  }
+}).on('error', err => {
+  console.error(err.code === 'EADDRINUSE' ? '端口已占用。如果已启动，请在浏览器打开 http://127.0.0.1:' + port : err.message)
+  process.exitCode = 1
+})
