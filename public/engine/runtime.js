@@ -199,7 +199,7 @@
       name: raw.match(/名称\|([^\]]+)/)[1],
       id: raw.match(/头像\|([^\]]+)/)[1]
     }))
-    const actions = '自由行动 议场发言 游说委员 起草修正案 拉拢票仓 争取地方 地方稳控 缔结同盟 交易卷宗 核验卷宗 销毁卷宗 调查政敌 接触配角 公开卷宗 主席团表决 全会表决 隔离审查 缓和局势 西欧贷款 安抚工潮 技能 先攻 恢复 军推 休整'.split(' ')
+    const actions = '自由讨论 自由行动 议场发言 游说委员 起草修正案 拉拢票仓 争取地方 地方稳控 缔结同盟 交易卷宗 核验卷宗 销毁卷宗 调查政敌 接触配角 公开卷宗 主席团表决 全会表决 隔离审查 缓和局势 西欧贷款 安抚工潮 技能 先攻 恢复 军推 休整'.split(' ')
     const plots = '拉票串联 窃听挖料 军警布防 舆论放风 秘密交易'.split(' ')
     const bridge = bridgeLib.create(card, preset)
     const parse = raw => bridge.parse(raw, scenes, [...people, ...npc])
@@ -377,6 +377,50 @@
       let t = String(b.text || '').trim().slice(0, 1200), kind = b.kind, who = b.who, bloc = b.bloc, other = b.other, skill = b.skill
       check(actions.includes(kind) && Object.hasOwn(m, who) && blocs.includes(bloc), '行动参数无效')
       const demo = c.mode === 'demo', active = Object.keys(m).filter(n => m[n].状态 === '在任')
+      const isDiscuss = kind === '自由讨论'
+      if (isDiscuss) {
+        check(t, '请输入想讨论或询问的内容')
+        check(active.includes(who), '请选在任讨论对象')
+        const receipts = ['【讨论轮 · 0 AP】本轮为议事交谈，不消耗行动点，不推进国丧时钟。']
+        const action = '自由讨论 ' + who + ' ' + t
+        g.turn++
+        council.brief(g, kind)
+        const seat = g.seats?.[who] || {}
+        const targetObj = people.find(p => p.姓名 === who)
+        const targetId = targetObj?.id || ''
+        let next = {
+          title: '议事交谈 · ' + who.split('·').at(-1),
+          body: `<content>{${who}}：<${targetId}|审视>“${seat.speech || '先把你的条件摆到桌面上，我们慢慢谈。'}”</${targetId}>\n\n对方神色沉静，目光在你与桌上的卷宗之间停留片刻。（当前对方公开口风：${seat.publicStance || m[who].状态}；政治压力：${seat.pressure || '暂无'}。你可以继续追问细节，或切换「行动轮」正式游说、起草修正案或调查。）</content>`,
+          options: [
+            '继续追问' + who.split('·').at(-1) + '对当前议案与政治条件的底线',
+            '试探' + who.split('·').at(-1) + '对其他主席团成员近期动向的看法',
+            '切换为「游说委员」，正式向' + who.split('·').at(-1) + '提出政治交换',
+            '结束交谈，转而核验或调查其他政敌的底牌'
+          ],
+          cg: ''
+        }
+        if (!demo) {
+          const scope = [action, w.地点, g.log.at(-1).body.slice(-800)].join(' ')
+          const lore = card.character_book.entries.filter(a => a.enabled && ![3, 4, 5, 6, 7, 8, 30, 32, 33].includes(a.id) && (!s.替位原名 || !a.comment.includes(s.替位原名)) && (a.constant || a.id >= 901 || a.keys.some(k => scope.includes(k)))).map(a => a.comment + '\n' + strip(a.content))
+          const styles = bridge.styles(c, rand)
+          const v = await llm(c, '你是联邦真空叙事导演。当前为【讨论轮（0 AP）】，玩家正在与指定主席团委员进行深入交谈或议论，时间不会推进、也不产生数值与票数结算。请根据角色人设、公开口风、私下关系与近期剧情，写出 350 至 700 字的细腻对话与神态交锋。严格不修改变量、不编造已发生的表决/抓捕/时间推进结果、不泄露未被发现的绝密。输出 {title,body,options,cg,location,memory,mood,dispatch}。角色对白格式为{角色全名}：<头像代号|神态>台词</头像代号>；options 为 4 条可继续追问或转入正式行动的建议。' + styles.join('\n'), {
+            讨论对象: who, 玩家发言: t, 对方公开状态: { 口风: seat.publicStance, 关系: seat.relation, 政治压力: seat.pressure, 近期发言: seat.speech },
+            人物代号: [...people, ...npc].map(a => [a.姓名 || a.name, a.id]), 背景: lore, 身份: h, 公开局势: forecast(g, action),
+            近期: g.log.slice(-4).map(({ title, body, action }) => ({ title, body, action })), 摘要: g.memory, 场景键: scenes
+          })
+          check(typeof v.body === 'string' && v.body.length, '叙事为空')
+          g.memory = String(v.memory || g.memory).slice(0, 800)
+          const parsed = parse(v.body)
+          check(parsed.body, '未返回可见剧情，讨论未保存')
+          next = { ...parsed, title: String(v.title || next.title), options: Array.isArray(v.options) && v.options.length ? v.options.slice(0, 4).map(String) : next.options, cg: scenes.includes(v.cg) ? v.cg : parsed.cg || '', mood: parsed.mood || String(v.mood || ''), dispatch: (parsed.dispatch.length ? parsed.dispatch : Array.isArray(v.dispatch) ? v.dispatch : []).slice(0, 2).map(String) }
+        } else {
+          const parsedDemo = parse(next.body)
+          next = { ...next, ...parsedDemo }
+        }
+        g.log.push({ ...next, kind, isDiscuss: true, action, location: w.地点, receipts, day: w.天数, time: w.时刻, changes: [], deltas: [] })
+        g._history = [...prevHistory, preTurnSnapshot].slice(-MAX_HISTORY)
+        return g
+      }
       if (kind === '自由行动') {
         check(t, '请输入行动')
         const fallbackKind = () => {

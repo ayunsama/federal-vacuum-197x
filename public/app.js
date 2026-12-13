@@ -80,15 +80,15 @@ const ARCHIVE_CATS=[
 ]
 
 const CORE_QUICK_ACTIONS=[
- ['自由行动','通用指令','直接输入你想做的事'],
- ['游说委员','私下拉票','私下谈话拉近态度'],
- ['调查政敌','挖料压谋','查黑料并压制阴谋'],
- ['议场发言','公开定调','当众表态试探各席'],
- ['休整','推进时段','回满 3 AP 推进 6h']
+ ['自由讨论','讨论轮 · 0 AP','与同僚深入交谈试探，不耗 AP 不跳时间'],
+ ['游说委员','行动 · 1 AP','私下谈话拉近态度'],
+ ['调查政敌','行动 · 1 AP','查黑料并压制阴谋'],
+ ['议场发言','行动 · 1 AP','当众表态试探各席'],
+ ['休整','推进 · +6h','回满 3 AP 推进 6h']
 ]
 
 const ACTION_GROUPS=[
- {label:'★ 核心常用（新手推荐）',items:['自由行动','游说委员','调查政敌','议场发言','休整']},
+ {label:'★ 核心常用（新手推荐）',items:['自由讨论','自由行动','游说委员','调查政敌','议场发言','休整']},
  {label:'🏛 议会、结盟与票仓',items:['起草修正案','缔结同盟','主席团表决','拉拢票仓','全会表决']},
  {label:'🗂 卷宗与秘密情报',items:['核验卷宗','公开卷宗','交易卷宗','销毁卷宗','接触配角']},
  {label:'🗺 地方与国际局势',items:['争取地方','地方稳控','缓和局势','安抚工潮','西欧贷款']},
@@ -165,6 +165,8 @@ function renderKindSelect(selected='自由行动'){
  const hasFile=Object.values(h.机密档案库||{}).some(f=>!f.已使用&&!f.已销毁)
  const used=new Set()
  const labelFor=k=>{
+  if(k==='自由讨论')return '自由讨论（0 AP · 纯交谈不跳时间）'
+  if(k==='自由行动')return '自由行动（1 AP · 自然语言执行）'
   if(k==='全会表决'&&(!g.auth||w.天数!==7))return k+'（需主席团授权且第7天）'
   if(k==='军推'&&w.局势紧张度<60)return k+'（紧张度≥60解锁）'
   if(['公开卷宗','交易卷宗','核验卷宗','销毁卷宗'].includes(k)&&!hasFile)return k+'（暂无在库卷宗）'
@@ -503,6 +505,12 @@ function buildActionSpec(k){
  const dossier=file?h.机密档案库[file]:null
  const chain=dossier?(g.chains||[]).find(c=>c.name===dossier.证据链):null
  const specs={
+  '自由讨论':{
+   cost:'0 AP（纯讨论轮，不消耗行动点，不推进 6 小时时钟）',
+   ok:'与目标委员深入议论、追问细节或试探口风，可无限次来回交谈',
+   fail:'无检定失败惩罚，也不会触发政敌暗动',
+   risk:'不直接改写票数或数值；谈妥条件后请切回「行动轮」正式游说或起草修正案'
+  },
   '交易卷宗':{
    cost:apCost+'、1 份在库卷宗',
    ok:'提升目标态度，并锁定其下一次主席团表决赞成票',
@@ -633,21 +641,30 @@ function play(i=g.log.length-1){
  document.body.classList.toggle('crisis-alert',w.局势紧张度>=65||!!s.待处理事件)
  const undoBtn=`<button type="button" onclick="undoTurn()" ${g.canUndo?'':'disabled'} title="${g.canUndo?'撤销最近一轮并恢复行动前存档（可连续回退 '+g.undoCount+' 轮）':'当前已在最早可回退节点'}">↶ 回退上一轮${g.canUndo?' ('+g.undoCount+')':''}</button>`
  $('main').innerHTML=`<div class="between rail"><div class="meta">档案 0${slot}　/　${w.当前阶段}　/　${past?'回看第 '+i+' 轮 · 侧栏为当前局势':'第 '+g.turn+' 轮'}</div><div><button onclick="play()">最新进度 · 第 ${g.turn} 轮</button> ${undoBtn} ${past||g.end?'':'<button class="red" onclick="document.getElementById(\'choice\').scrollIntoView({behavior:\'smooth\'})">拟定指令 ↓</button>'}</div></div>${past?'':guideBanner()}${workbenchBar()}${politicalTools()}<div class="two"><div>${report(v)}
- ${past?'<button onclick="play()">返回最新进度</button>':g.end?`<section class="box"><div class="between"><h2>${esc(g.end)}</h2>${g.canUndo?'<button type="button" class="red" onclick="undoTurn()">↶ 回退上一轮重选</button>':''}</div></section>`:`<section id="choice" class="box"><div class="between"><h2>拟定书记处指令</h2><button type="button" class="link-btn" onclick="openTutorial(2)">看不懂选项？点此看分类说明</button></div><div class="choice-hint">${esc(nextStepHint())}</div>${v.options.map((o,k)=>`<button class="opt" data-k="${k}">0${k+1}　${esc(o)}</button>`).join('')}<textarea id="text" rows="3" placeholder="输入行动，或点选上方建议后修改。"></textarea><div class="quick-bar"><span class="qb-label">常用快捷</span>${CORE_QUICK_ACTIONS.map(([k,sub,tip])=>`<button type="button" class="qa-pill" data-kind="${esc(k)}" title="${esc(tip)}"><b>${esc(k)}</b><small>${esc(sub)}</small></button>`).join('')}</div><div class="row">${field('全部指令（已分组）',renderKindSelect('自由行动'))}<div class="row" id="args"></div></div><div id="actionPreview"></div><div class="between"><small>${data.config.mode==='demo'?'本地演示仅提供结算，建议手选明确指令（如游说/调查/发言）':'已选择模型叙事'} · 自动存档</small><button class="red" id="send">执行行动 →</button></div></section>`}</div>${status()}</div>
+ ${past?'<button onclick="play()">返回最新进度</button>':g.end?`<section class="box"><div class="between"><h2>${esc(g.end)}</h2>${g.canUndo?'<button type="button" class="red" onclick="undoTurn()">↶ 回退上一轮重选</button>':''}</div></section>`:`<section id="choice" class="box"><div class="between"><h2>拟定书记处指令</h2><button type="button" class="link-btn" onclick="openTutorial(2)">看不懂选项？点此看分类说明</button></div><div class="turn-mode-bar"><button type="button" class="tm-btn" id="modeDiscuss"><b>💬 讨论轮</b><small>0 AP · 议论交谈不跳时间</small></button><button type="button" class="tm-btn" id="modeAction"><b>⚡ 行动轮</b><small>耗 1 AP · 结算局势（剩余 ${h.政治资源.AP.当前}/3 AP）</small></button></div><div class="choice-hint">${esc(nextStepHint())}</div>${v.options.map((o,k)=>`<button class="opt" data-k="${k}">0${k+1}　${esc(o)}</button>`).join('')}<textarea id="text" rows="3" placeholder="输入行动，或点选上方建议后修改。"></textarea><div class="quick-bar"><span class="qb-label">常用快捷</span>${CORE_QUICK_ACTIONS.map(([k,sub,tip])=>`<button type="button" class="qa-pill" data-kind="${esc(k)}" title="${esc(tip)}"><b>${esc(k)}</b><small>${esc(sub)}</small></button>`).join('')}</div><div class="row">${field('全部指令（已分组）',renderKindSelect('自由讨论'))}<div class="row" id="args"></div></div><div id="actionPreview"></div><div class="between"><small>${data.config.mode==='demo'?'本地演示仅提供结算，建议手选明确指令（如讨论/游说/调查）':'已选择模型叙事'} · 自动存档</small><button class="red" id="send">发起讨论（0 AP）→</button></div></section>`}</div>${status()}</div>
  ${past||g.end?'':`<div class="mobile-dock"><button onclick="meeting()">会议厅</button><button onclick="$('#map').click()">地图</button><button onclick="vault()">档案室</button><button onclick="bulletin()">简报</button><button class="red" onclick="document.getElementById('choice').scrollIntoView({behavior:'smooth'})">下达指令</button></div>`}`
  if($('#hideGuide'))$('#hideGuide').onclick=()=>{try{localStorage.setItem('fed197x_guide_hide','1')}catch{}$('#guideBanner')?.remove()}
  window.scrollTo(0,0);if(!$('#kind'))return
  function syncQuickPills(){
-  const cur=val('kind')
+  const cur=val('kind'),isDis=cur==='自由讨论'
   document.querySelectorAll('.qa-pill').forEach(b=>b.classList.toggle('active',b.dataset.kind===cur))
+  $('#modeDiscuss')?.classList.toggle('active',isDis)
+  $('#modeAction')?.classList.toggle('active',!isDis)
+  const ap=h.政治资源.AP.当前
+  const sendBtn=$('#send')
+  if(sendBtn){
+   if(isDis)sendBtn.textContent='发起讨论（0 AP）→'
+   else if(cur==='休整'||ap===1)sendBtn.textContent='⚠️ 执行行动（将推进 +6h）→'
+   else sendBtn.textContent='执行行动（消耗 1 AP）→'
+  }
  }
  function args(){
  const k=val('kind'),arg=(a,b,c)=>field(a,sel(b,c))
  syncQuickPills()
- $('#text').placeholder=k==='议场发言'?'向选定的委员公开发言，所有在场委员都会听到并回应。':k==='自由行动'?'直接用自然语言输入你的指令或对话，或点击上方 01–04 推荐选项。':'补充本轮行动的具体话术或要求（可选）。'
+ $('#text').placeholder=k==='自由讨论'?'输入想与该委员讨论、质询或试探的话（0 AP，不跳时间）。':k==='议场发言'?'向选定的委员公开发言，所有在场委员都会听到并回应（耗 1 AP）。':k==='自由行动'?'直接用自然语言下达实质行动（耗 1 AP）。如只想聊天议论，请切回「讨论轮」。':'补充本轮行动的具体话术或要求（可选）。'
  const unusedFiles=Object.keys(h.机密档案库).filter(x=>!h.机密档案库[x].已使用&&!h.机密档案库[x].已销毁)
  $('#args').innerHTML=
-  (['议场发言','起草修正案','缔结同盟','交易卷宗','技能','先攻','调查政敌','隔离审查','游说委员','自由行动'].includes(k)?arg('对象','who',Object.keys(s.主席团成员)):'')+
+  (['自由讨论','议场发言','起草修正案','缔结同盟','交易卷宗','技能','先攻','调查政敌','隔离审查','游说委员','自由行动'].includes(k)?arg('对象','who',Object.keys(s.主席团成员)):'')+
   (['拉拢票仓','自由行动'].includes(k)?arg('票仓','bloc',data.blocs):'')+
   (k==='接触配角'?arg('配角','other',data.npc.map(a=>a.name)):
    k==='技能'?arg('技能','skill',Object.keys(h.技能)):
@@ -663,9 +680,16 @@ function play(i=g.log.length-1){
  }
  $('#kind').onchange=()=>{args();previewAction()}
  $('#args').onchange=previewAction
+ if($('#modeDiscuss'))$('#modeDiscuss').onclick=()=>{$('#kind').value='自由讨论';args();previewAction()}
+ if($('#modeAction'))$('#modeAction').onclick=()=>{if(val('kind')==='自由讨论')$('#kind').value='游说委员';args();previewAction()}
  document.querySelectorAll('.qa-pill').forEach(b=>b.onclick=()=>{$('#kind').value=b.dataset.kind;args();previewAction()})
  args();previewAction()
- document.querySelectorAll('.opt').forEach(el=>el.onclick=()=>{$('#text').value=v.options[+el.dataset.k];$('#text').focus();$('#kind').value='自由行动';args();previewAction()})
+ document.querySelectorAll('.opt').forEach(el=>el.onclick=()=>{
+  const txt=v.options[+el.dataset.k]||''
+  $('#text').value=txt;$('#text').focus()
+  $('#kind').value=/^(继续追问|试探|询问|和.+谈|与.+讨论)/.test(txt)?'自由讨论':'自由行动'
+  args();previewAction()
+ })
  $('#send').onclick=()=>task(async()=>{
  $('#notice').textContent='正在推演第 '+(g.turn+1)+' 轮…'
  const b=Object.fromEntries('kind text who bloc other skill file node method region'.split(' ').map(k=>[k,val(k)]))
