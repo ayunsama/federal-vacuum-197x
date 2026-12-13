@@ -558,7 +558,7 @@
             '提出我方反制性的自拟决议回击对手（行动 · 1 AP）',
             '稳住局势，联络摇摆席位巩固多数票（行动 · 1 AP）'
           ],
-          cg: pickFallbackCg(g, '表决政敌议案', receipts, action)
+          cg: pickFallbackCg(g, '表决政敌议案', res.receipts, action)
         }
         if (!demo) {
           const scope = [action, res.motion.title, res.motion.sponsor, w.地点].join(' ')
@@ -578,7 +578,7 @@
           g.memory = String(v.memory || g.memory).slice(0, 1800)
           const parsed = parse(v.body)
           check(parsed.body, '未返回可见剧情，表决未保存')
-          next = { ...parsed, title: String(v.title || next.title), options: Array.isArray(v.options) && v.options.length ? v.options.slice(0, 4).map(String) : next.options, cg: scenes.includes(v.cg) ? v.cg : parsed.cg || 'federal_hall', mood: parsed.mood || String(v.mood || ''), dispatch: (parsed.dispatch.length ? parsed.dispatch : Array.isArray(v.dispatch) ? v.dispatch : []).slice(0, 2).map(String) }
+          next = { ...parsed, title: String(v.title || next.title), options: Array.isArray(v.options) && v.options.length ? v.options.slice(0, 4).map(String) : next.options, cg: scenes.includes(v.cg) ? v.cg : parsed.cg || next.cg, mood: parsed.mood || String(v.mood || ''), dispatch: (parsed.dispatch.length ? parsed.dispatch : Array.isArray(v.dispatch) ? v.dispatch : []).slice(0, 2).map(String) }
         }
         const snapshot = resources(pr, w)
         const changes = Object.entries(snapshot).filter(([k, v]) => v !== before[k]).map(([k, v]) => [k, v - before[k]])
