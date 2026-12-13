@@ -2,7 +2,7 @@ const $=q=>document.querySelector(q),esc=s=>String(s??'').replaceAll('&','&amp;'
 const img=(id,cl='portrait')=>`<img class="${cl}" src="img/${esc(id)}.png" alt="" onerror="this.style.display='none'">`
 const sel=(id,a,v)=>`<select id="${id}">${a.map(x=>{let [k,n]=Array.isArray(x)?x:[x,x];return `<option value="${esc(k)}" ${k===v?'selected':''}>${esc(n)}</option>`}).join('')}</select>`
 const field=(name,t)=>`<label>${name}${t}</label>`,info=(title,t)=>`<details><summary>${esc(title)}</summary>${t}</details>`
-let data,g,slot=1,index=0,busy=false,currentLogIndex=0,directorOpen=false
+let data,g,slot=1,index=0,busy=false,currentLogIndex=0,directorOpen=false,privateChatOpen=false,privateChatTarget=''
 let useStaticHost=location.protocol==='file:'||location.hostname.endsWith('.github.io')||location.hostname.endsWith('.pages.dev')||location.hostname.endsWith('.vercel.app')
 const modes=[['demo','本地演示 · 无模型'],['single','单模型 · 规则政敌'],['multi','多代理 · 独立政敌']]
 
@@ -591,7 +591,7 @@ $('#models').onclick=()=>{
 function modeName(){$('#models').textContent=modes.find(a=>a[0]===data.config.mode)[1]+' ⚙'}
 
 async function home(){
- directorOpen=false;$('#directorDrawer')?.remove()
+ directorOpen=false;$('#directorDrawer')?.remove();privateChatOpen=false;$('#privateChatDrawer')?.remove()
  data=await api('init');modeName()
  document.body.classList.remove('reading','crisis-alert')
  document.body.removeAttribute('data-day')
@@ -692,7 +692,7 @@ function status(){
  const apCur=Math.max(0,Math.min(6,Number(p.AP?.当前)||0))
  return `<aside class="status"><div class="box clock"><div class="days">${Array.from({length:7},(_,j)=>'<span class="'+(j+1===w.天数?'now':j<w.天数?'done':'')+'">0'+(j+1)+'</span>').join('')}</div><div class="between"><div class="meta">DAY 0${esc(w.天数)} · ${esc(w.时刻)} · ${esc(w.治丧倒计时小时)}H</div>${alertTag}</div><div class="chair">${img(data.people[g.i]?.id||'gregory')}<div><h3>${esc(h.姓名)}</h3><em>行动点　${'◆ '.repeat(apCur)}${'◇ '.repeat(Math.max(0,3-apCur))}</em></div></div><div class="funds">${Object.entries(p).filter(([k])=>k!=='AP').map(([k,v])=>'<span>'+esc(k)+'<b>'+esc(v)+'</b></span>').join('')}</div>${bar('局势紧张度',w.局势紧张度)}<small>主席团${g.auth?'已授权':'需4票'} · 全会${g.ratified?'已追认':'第7天需61票'}</small><details><summary>如何接班</summary>按每日日程推进：清晨读简报、上午批文核验、午后议场谈判并起草修正案、傍晚稳控地方票仓、深夜处理密谋与证据链。每次行动用 1 AP，用尽或休整推进 6 小时并回满。</details><div class="warn">${esc(s.待处理事件)}</div><button class="mobile" onclick="this.closest('aside').classList.toggle('show')">展开 / 收起政务侧栏</button></div>
  ${info('我方资源 · 个人能力',Object.entries(p).slice(1).map(([k,v])=>bar(k,v)).join('')+Object.entries(h.基础状态).map(([k,v])=>bar(k,v.当前,v.最大)).join('')+Object.entries({...h.属性,...h.六维}).map(([k,v])=>`<span class="chip">${esc(k)} ${esc(v)}</span>`).join('')+'<p>技能 · '+esc(Object.keys(h.技能).join('、'))+'</p>')}
- <div class="rivals"><div class="meta">主席团席位　/　地点 · 政敌AP · 口风 · 态度 · 阴谋</div>${Object.entries(s.主席团成员).map(([k,m])=>{const seat=g.seats?.[k];const loc=seat?.location||'联邦大厦';const same=m.状态==='在任'&&loc===(w.地点||'一号官邸');const res=g.restraints?.[k];const rap=seat?.ap??2,rapMax=seat?.apMax??2;const pid=data.people.find(a=>a.姓名===k)?.id||'gregory';return `<div class="line" title="所在地点：${esc(loc)}｜政敌剩余行动点：${esc(rap)}/${esc(rapMax)}${res?'｜受决议约束：'+esc(res.title):''}｜政治压力：${esc(seat?.pressure||'')}">${img(pid)}<div>${esc(k.split('·').at(-1))} <span class="loc-tag ${same?'here':/匹兹堡|途中|未抵京/.test(loc)?'far':''}">${same?'同场·':''}${esc(loc)}</span><span class="loc-tag ${rap>0?'rap':'rap-zero'}" title="本 6 小时时段政敌剩余行动点">AP ${esc(rap)}/${esc(rapMax)}</span>${res?'<span class="loc-tag bound">受约束</span>':''}<small>${esc(seat?.publicStance||m.状态)}${seat?.conditionMet?' · 已允条件':''}</small></div><em>${esc(m.对玩家态度)}</em><span class="bar" title="阴谋 ${esc(m.阴谋进度)}%"><i style="width:${pct(m.阴谋进度)}%"></i></span></div>`}).join('')}</div>
+ <div class="rivals"><div class="meta">主席团席位　/　地点 · 政敌AP · 口风 · 态度 · 阴谋 · 私聊</div>${Object.entries(s.主席团成员).map(([k,m])=>{const seat=g.seats?.[k];const loc=seat?.location||'联邦大厦';const same=m.状态==='在任'&&loc===(w.地点||'一号官邸');const res=g.restraints?.[k];const rap=seat?.ap??2,rapMax=seat?.apMax??2;const pid=data.people.find(a=>a.姓名===k)?.id||'gregory';const pCnt=(g.privateChats?.[k]||[]).length;const canChat=m.状态==='在任'&&!g.end;return `<div class="line" title="所在地点：${esc(loc)}｜政敌剩余行动点：${esc(rap)}/${esc(rapMax)}${res?'｜受决议约束：'+esc(res.title):''}｜政治压力：${esc(seat?.pressure||'')}">${img(pid)}<div>${esc(k.split('·').at(-1))} <span class="loc-tag ${same?'here':/匹兹堡|途中|未抵京/.test(loc)?'far':''}">${same?'同场·':''}${esc(loc)}</span><span class="loc-tag ${rap>0?'rap':'rap-zero'}" title="本 6 小时时段政敌剩余行动点">AP ${esc(rap)}/${esc(rapMax)}</span>${res?'<span class="loc-tag bound">受约束</span>':''}${canChat?`<button type="button" class="pc-mini-btn ${pCnt?'has-msg':''}" onclick="openPrivateChat('${esc(k)}')" title="打开与 ${esc(k)} 的一对一独立私聊小窗（0 AP，独立记忆）">${same?'密谈':'红机'}${pCnt?'·'+Math.ceil(pCnt/2):''}</button>`:''}<small>${esc(seat?.publicStance||m.状态)}${seat?.conditionMet?' · 已允条件':''}</small></div><em>${esc(m.对玩家态度)}</em><span class="bar" title="阴谋 ${esc(m.阴谋进度)}%"><i style="width:${pct(m.阴谋进度)}%"></i></span></div>`}).join('')}</div>
  ${renderBlocsPanel(s.地方与部门票仓)}
  ${renderDossiersPanel(h.机密档案库,h.密谋承诺,g.lastAudience)}
  ${renderForeignPanel(s.境外态势,s.战区)}
@@ -1230,7 +1230,130 @@ function undoTurn(){
 
 function toggleDirector(force){
  directorOpen=typeof force==='boolean'?force:!directorOpen
+ if(directorOpen){privateChatOpen=false;renderPrivateChatDrawer()}
  renderDirectorDrawer()
+}
+
+function openPrivateChat(targetName){
+ if(!g)return
+ const rivals=Object.keys(g.sd.主席团成员)
+ const activeFirst=rivals.find(n=>g.sd.主席团成员[n]?.状态==='在任')||rivals[0]
+ if(targetName&&rivals.includes(targetName))privateChatTarget=targetName
+ else if(!privateChatTarget||!rivals.includes(privateChatTarget))privateChatTarget=activeFirst
+ directorOpen=false;renderDirectorDrawer()
+ privateChatOpen=true
+ renderPrivateChatDrawer()
+}
+
+function togglePrivateChat(force){
+ privateChatOpen=typeof force==='boolean'?force:!privateChatOpen
+ if(privateChatOpen)openPrivateChat(privateChatTarget)
+ else renderPrivateChatDrawer()
+}
+
+function renderPrivateChatDrawer(){
+ let el=$('#privateChatDrawer')
+ if(!privateChatOpen||!g){el?.remove();return}
+ if(!el){el=document.createElement('aside');el.id='privateChatDrawer';document.body.appendChild(el)}
+ const s=g.sd,w=s.世界状态,rivals=Object.keys(s.主席团成员)
+ if(!privateChatTarget||!rivals.includes(privateChatTarget)){
+  privateChatTarget=rivals.find(n=>s.主席团成员[n]?.状态==='在任')||rivals[0]
+ }
+ const who=privateChatTarget
+ const m=s.主席团成员[who]
+ const seat=g.seats?.[who]||{}
+ const pObj=data.people.find(a=>a.姓名===who)||{id:'gregory',职务:'主席团委员'}
+ const loc=seat.location||'联邦大厦'
+ const active=m?.状态==='在任'
+ const samePlace=active&&loc===(w.地点||'一号官邸')
+ const viaLabel=samePlace?('密室单独面谈 · '+loc):('红机加密专线 · 对方在'+loc)
+ const msgs=g.privateChats?.[who]||[]
+ const privMem=g.privateMemories?.[who]||''
+ const isDemo=data?.config?.mode==='demo'
+
+ const tabs=rivals.map(n=>{
+  const st=s.主席团成员[n],sp=data.people.find(a=>a.姓名===n)||{id:'gregory'}
+  const cnt=(g.privateChats?.[n]||[]).length
+  const locN=g.seats?.[n]?.location||'联邦大厦'
+  const here=st?.状态==='在任'&&locN===(w.地点||'一号官邸')
+  const off=st?.状态!=='在任'
+  return `<button type="button" class="pc-tab ${n===who?'active':''} ${off?'off':''}" data-who="${esc(n)}" title="${esc(n)}（${esc(st?.状态||'在任')} · ${esc(locN)}）">${img(sp.id)}<span>${esc(n.split('·').at(-1))}</span>${here?'<i class="dot here" title="同场"></i>':''}${cnt?`<em>${Math.ceil(cnt/2)}</em>`:''}</button>`
+ }).join('')
+
+ const msgHtml=msgs.length?msgs.map((item,idx)=>{
+  const isUser=item.role==='user'
+  const deltaTag=!isUser&&item.delta?`<span class="pc-delta ${item.delta>0?'pos':'neg'}">态度 ${item.delta>0?'+':''}${item.delta}</span>`:''
+  const ttsBtn=!isUser?`<button type="button" class="pc-speak-btn" data-msg-idx="${idx}">朗读</button>`:''
+  return `<div class="pc-msg ${isUser?'user':'rival'}">
+   <div class="pc-meta"><b>${isUser?esc(s.主角.姓名.split('·').at(-1))+'（我方私密）':esc(who)+(item.mood?' · '+esc(item.mood):'')}</b><span>${item.day?'第'+item.day+'天 ':''}${esc(item.time||'')}</span>${deltaTag}${ttsBtn}</div>
+   <div class="pc-txt">${esc(item.text)}</div>
+   ${!isUser&&item.stanceHint?`<div class="pc-hint">私下口风：${esc(item.stanceHint)}</div>`:''}
+  </div>`
+ }).join(''):`<div class="dir-empty">这是你与 <b>${esc(who)}</b> 专属的一对一加密密谈频道（<b>0 AP · 不推时钟 · 不污染主线</b>）：<br>• 独立载入其世界书完整档案、当前政治压力与你我专属密谈记忆<br>• 其余未在场委员绝对不知晓此处对话内容<br>• 谈妥的条件与默契将自动反哺主线导演与该委员的后台决策</div>`
+
+ el.innerHTML=`<div class="dir-head pc-head">
+  <div><div class="meta">一对一加密频道 · 0 AP · 独立档案与记忆</div><h3>红机密谈 · ${esc(who)}</h3></div>
+  <button type="button" id="pcClose">关闭 ×</button>
+ </div>
+ <div class="pc-tabs">${tabs}</div>
+ <div class="pc-profile">
+  ${img(pObj.id)}
+  <div class="pc-prof-body">
+   <div class="pc-prof-top"><b>${esc(who)}</b><span class="pc-via ${samePlace?'here':'wire'}">${esc(viaLabel)}</span></div>
+   <div class="pc-prof-stats"><span>态度 <b>${esc(m?.对玩家态度??0)}</b></span><span>阴谋 <b>${esc(m?.阴谋进度??0)}%</b></span><span>口风 <b>${esc(seat.publicStance||m?.状态||'')}</b></span></div>
+   <div class="pc-prof-press">底线条件：${esc(seat.pressure||'暂无公开条件')}${seat.conditionMet?' <em>[已写入修正案]</em>':''}</div>
+  </div>
+ </div>
+ <details class="pc-mem-box"><summary>查看该委员专属私人记忆档案（${privMem?'已记录 '+privMem.length+' 字':'尚无密谈记忆'}）</summary><div class="pc-mem-txt">${privMem?esc(privMem):'尚未与该委员进行过一对一私聊；开始密谈后，模型将持续在此维护只属于你们两人的专属记忆上下文。'}</div></details>
+ ${isDemo?'<div class="dir-warn">当前为本地演示模式，私聊仅提供预设回复；接入大模型即可启用完整独立记忆与深度心理博弈。<button type="button" id="pcOpenCfg">去配置模型</button></div>':''}
+ ${!active?'<div class="dir-warn">该委员当前处于「'+esc(m?.状态||'缺席')+'」状态，无法建立私密通信。</div>':''}
+ <div class="dir-log pc-log" id="pcLog">${msgHtml}</div>
+ <div class="dir-quick pc-quick">
+  <button type="button" data-q="私下里我们把话说透：要你在主席团表决时站到我这边，你真正想要的底线条件是什么？">试探真实底线</button>
+  <button type="button" data-q="这几天主席团暗流很急，你那边听到了哪些关于其他委员私下串联的风声？">打听同僚暗流</button>
+  <button type="button" data-q="我可以保证在修正案和后续人事安排里兑现你的核心诉求，但你必须在关键表决上给我明确承诺。">提出私下交换</button>
+  <button type="button" data-q="有些档案要是公之于众，对谁都不体面。不如我们各自退一步，把程序稳下来。">暗示筹码施压</button>
+ </div>
+ <div class="pc-convert">
+  <span>私下谈妥后一键落定（主线）：</span>
+  <button type="button" data-act="游说委员" ${!active||g.end?'disabled':''}>转正式游说(1AP)</button>
+  <button type="button" data-act="缔结同盟" ${!active||g.end?'disabled':''}>转缔结同盟(1AP)</button>
+  <button type="button" data-act="交易卷宗" ${!active||g.end?'disabled':''}>转交易卷宗(1AP)</button>
+ </div>
+ <div class="dir-input">
+  <textarea id="pcText" rows="3" placeholder="向 ${esc(who)} 发送一对一私密消息（0 AP，不推时间；Ctrl+Enter 发送）" ${!active||g.end?'disabled':''}></textarea>
+  <button type="button" class="red" id="pcSend" ${!active||g.end?'disabled':''}>加密发送（0 AP）→</button>
+ </div>`
+
+ $('#pcClose').onclick=()=>togglePrivateChat(false)
+ if($('#pcOpenCfg'))$('#pcOpenCfg').onclick=()=>$('#models').click()
+ el.querySelectorAll('.pc-tab').forEach(b=>b.onclick=()=>{privateChatTarget=b.dataset.who;renderPrivateChatDrawer()})
+ el.querySelectorAll('.pc-quick button').forEach(b=>b.onclick=()=>{if($('#pcText')&&!$('#pcText').disabled){$('#pcText').value=b.dataset.q;$('#pcText').focus()}})
+ el.querySelectorAll('.pc-convert button').forEach(b=>b.onclick=()=>{
+  const act=b.dataset.act
+  togglePrivateChat(false)
+  delegate(act,{who})
+ })
+ el.querySelectorAll('.pc-speak-btn').forEach(b=>b.onclick=()=>{
+  const item=msgs[+b.dataset.msgIdx]
+  if(item&&window.FedTTS)FedTTS.speak({actorId:pObj.id,actorName:who,mood:item.mood||'低沉克制',text:item.text,el:b.closest('.pc-msg'),force:true})
+ })
+ const logBox=$('#pcLog');if(logBox)logBox.scrollTop=logBox.scrollHeight
+
+ const sendPriv=()=>task(async()=>{
+  const message=val('pcText').trim()
+  if(!message)throw Error('请输入私聊内容')
+  $('#notice').textContent='正在与 '+who.split('·').at(-1)+' 加密连线…'
+  g=await api('privateChat',{id:g.id,turn:g.turn,who,message})
+  const latestMsg=(g.privateChats?.[who]||[]).at(-1)
+  const sideEl=$('aside.status');if(sideEl){const tmp=document.createElement('div');tmp.innerHTML=status();if(tmp.firstElementChild)sideEl.replaceWith(tmp.firstElementChild)}
+  renderPrivateChatDrawer()
+  if(latestMsg?.delta){
+   showDeltaToasts([{label:who.split('·').at(-1)+'态度',from:(g.sd.主席团成员[who]?.对玩家态度||0)-latestMsg.delta,to:g.sd.主席团成员[who]?.对玩家态度||0,delta:latestMsg.delta,reason:'加密私聊密谈',category:'attitude'}])
+  }
+ })
+ $('#pcSend').onclick=sendPriv
+ $('#pcText').onkeydown=e=>{if((e.ctrlKey||e.metaKey)&&e.key==='Enter'){e.preventDefault();if(active&&!g.end)sendPriv()}}
 }
 
 function renderDirectorDrawer(){
@@ -1288,6 +1411,7 @@ function play(i=g.log.length-1){
  document.body.classList.toggle('crisis-alert',w.局势紧张度>=65||!!s.待处理事件)
  const undoBtn=`<button type="button" onclick="undoTurn()" ${g.canUndo?'':'disabled'} title="${g.canUndo?'撤销最近一轮或导演修订（可连续回退 '+g.undoCount+' 轮）':'当前已在最早可回退节点'}">↶ 回退上一轮${g.canUndo?' ('+g.undoCount+')':''}</button>`
  const dirBtn=`<button type="button" onclick="toggleDirector()" title="在右侧开启元叙事导演室，直接要求 AI 修正逻辑并改写原文">🎬 导演室</button>`
+ const privBtn=`<button type="button" onclick="togglePrivateChat()" title="开启与中央委员的一对一红机密谈小窗（0 AP，独立人物档案与私人记忆）">红机私聊</button>`
  const hasCrisis=!!s.待处理事件
  const pm=g.pendingMotion||null
  const canPlenum=!!(g.auth&&w.天数>=5)
@@ -1296,11 +1420,12 @@ function play(i=g.log.length-1){
  const pmBox=pm?`<div class="rival-motion-box">${pmSponsorObj?img(pmSponsorObj.id):''}<div><b>🏛 政敌突发提案（0 AP 即时表决）· ${esc(pm.sponsor)} 动议《${esc(pm.title)}》</b><p>${esc(pm.text)}</p><small>${esc(pm.passHint||'请在下方选择反对/赞成/弃权，可耗 5 政资紧急拉拢 1 席。')}</small></div></div>`:''
  const crisisBox=hasCrisis?`<div class="crisis-alert-box"><b>🚨 突发危机 · 需先进行反应检定（0 AP）</b><p>${esc(s.待处理事件)}</p><small>已自动切至「应对危机」：成功则化解危机并保住剩余 AP，失败才会承受合法性或时间代价。</small></div>`:''
  const specialBtns=(pm?`<button type="button" class="qa-pill special-crisis" data-kind="表决政敌议案"><b>🏛 表决政敌议案</b><small>0 AP · 即时唱票</small></button>`:'')+(hasCrisis?`<button type="button" class="qa-pill special-crisis" data-kind="应对危机"><b>🚨 应对危机</b><small>0 AP · 反应检定</small></button>`:'')+(canPlenum?`<button type="button" class="qa-pill special-plenum" data-kind="全会表决"><b>🏆 召开全会表决</b><small>${w.天数<7?'提前紧急全会':'最终接班决战'}</small></button>`:'')
- $('main').innerHTML=`<div class="between rail"><div class="meta">档案 0${slot}　/　${esc(w.当前阶段)}　/　${past?'回看第 '+i+' 轮 · 侧栏为当前局势':'第 '+esc(g.turn)+' 轮'}</div><div><button onclick="play()">最新进度 · 第 ${esc(g.turn)} 轮</button> ${undoBtn} ${dirBtn} ${past||g.end?'':'<button class="red" onclick="document.getElementById(\'choice\').scrollIntoView({behavior:\'smooth\'})">拟定指令 ↓</button>'}</div></div>${past?'':guideBanner()}${politicalTools()}<div class="two"><div>${report(v)}
+ $('main').innerHTML=`<div class="between rail"><div class="meta">档案 0${slot}　/　${esc(w.当前阶段)}　/　${past?'回看第 '+i+' 轮 · 侧栏为当前局势':'第 '+esc(g.turn)+' 轮'}</div><div><button onclick="play()">最新进度 · 第 ${esc(g.turn)} 轮</button> ${undoBtn} ${privBtn} ${dirBtn} ${past||g.end?'':'<button class="red" onclick="document.getElementById(\'choice\').scrollIntoView({behavior:\'smooth\'})">拟定指令 ↓</button>'}</div></div>${past?'':guideBanner()}${politicalTools()}<div class="two"><div>${report(v)}
  ${past?'<button onclick="play()">返回最新进度</button>':g.end?`<section class="box"><div class="between"><h2>${esc(g.end)}</h2>${g.canUndo?'<button type="button" class="red" onclick="undoTurn()">↶ 回退上一轮重选</button>':''}</div></section>`:`<section id="choice" class="box"><div class="between"><h2>拟定${esc(deptLabel(h))}指令</h2><span class="ap-pill-badge">剩余 ${h.政治资源.AP.当前}/3 AP</span></div>${pmBox}${crisisBox}<div class="choice-hint">${esc(nextStepHint())}</div>${v.options.map((o,k)=>`<button class="opt" data-k="${k}">0${k+1}　${esc(o)}</button>`).join('')}<div class="core-grid">${specialBtns}${CORE_QUICK_ACTIONS.map(([k,label,sub,tip])=>`<button type="button" class="qa-pill" data-kind="${esc(k)}" title="${esc(tip)}"><b>${esc(label)}</b><small>${esc(sub)}</small></button>`).join('')}</div><textarea id="text" rows="3" placeholder="输入行动，或点选上方建议后修改。"></textarea><div class="row" id="args"></div><details id="advActions" class="adv-drawer"><summary>展开专业 / 掀桌指令（卷宗 · 地方 · 外交 · 军推 · 1v1 技能）</summary><div class="adv-inner">${field('全部 28 项指令（已分组）',renderKindSelect(defaultKind))}</div></details><div id="actionPreview"></div><div class="between"><small>${data.config.mode==='demo'?'本地演示模式 · 建议点选明确按钮':'已接入模型叙事'} · 自动存档</small><button class="red" id="send">发起讨论（0 AP）→</button></div></section>`}</div>${status()}</div>
  ${past||g.end?'':`<div class="mobile-dock"><button onclick="meeting()">会议厅</button><button onclick="$('#map').click()">地图</button><button onclick="vault()">档案室</button><button onclick="bulletin()">简报</button><button class="red" onclick="document.getElementById('choice').scrollIntoView({behavior:'smooth'})">下达指令</button></div>`}`
  if($('#hideGuide'))$('#hideGuide').onclick=()=>{try{localStorage.setItem('fed197x_guide_hide','1')}catch{}$('#guideBanner')?.remove()}
  if(directorOpen)renderDirectorDrawer()
+ if(privateChatOpen)renderPrivateChatDrawer()
  if(window.FedTTS){FedTTS.stop();FedTTS.bindPageDialogues(!past)}
  syncSceneBgm()
  window.scrollTo(0,0);if(!$('#kind'))return

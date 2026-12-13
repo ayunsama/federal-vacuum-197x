@@ -151,7 +151,7 @@
     if (!m) return ''
     const rest = src.slice(m.index + m[0].length)
     // 优先按下一个已知 JSON 字段键或对象结尾锚点截取，免疫正文内部未转义的英文双引号
-    const boundaryRe = /"\s*(?:,\s*"(?:title|summary|body|options|cg|location|seatLocations|memory|mood|dispatch|speeches|reply|patch|action|bloc|intent|judgment|speech|partner|move|kind|who|other|skill|isAuth|isAmendment|isRestraint|isPurge|targets)"\s*:|\s*\}|\s*$)/
+    const boundaryRe = /"\s*(?:,\s*"(?:title|summary|body|options|cg|location|seatLocations|memory|privateMemory|mood|dispatch|speeches|reply|patch|action|bloc|intent|judgment|speech|partner|move|kind|who|other|skill|isAuth|isAmendment|isRestraint|isPurge|targets|attitudeDelta|stanceHint)"\s*:|\s*\}|\s*$)/
     const bm = boundaryRe.exec(rest)
     const rawVal = bm ? rest.slice(0, bm.index) : rest.replace(/"\s*\}?\s*$/, '')
     const anchored = unescapeLooseString(rawVal)
@@ -453,6 +453,8 @@
         combat: g.combat || { target: '', playerInit: null, rivalInit: null, winner: '', log: [] },
         floorEvents: (g.floorEvents || []).slice(-10),
         directorChat: (g.directorChat || []).slice(-20),
+        privateChats: g.privateChats || {},
+        privateMemories: g.privateMemories || {},
         lastAudience: codex?.LAST_AUDIENCES?.[g.i] || null,
         canUndo: Array.isArray(g._history) && g._history.length > 0,
         undoCount: Array.isArray(g._history) ? g._history.length : 0,
@@ -964,7 +966,7 @@
           let v = fallback
           if (c.mode === 'multi') {
             try {
-              const out = await llm(c, '扮演单一政敌，依据自己立场和有限情报作独立决定。结合个人记忆与已生效主席团决议修正判断。返回 {action,bloc,intent,judgment,speech,partner,move,location}，partner选同僚关系中的一人，move从结盟、交易、密谋、背叛中选择，背叛需盟约，结盟需信任至少20，judgment是私下对玩家的评价，speech是30字内的本轮公开发言，不得泄露私下情报，location为本轮你在华盛顿的去向（若你尚在匹兹堡未抵京则保持原地），行动和票仓必须从候选选取，意图限50字。', { 姓名: n, 当前地点: g.locations?.[n] || '联邦大厦', 合法地点: council.CAPITAL_LOCATIONS, 已生效的主席团决议: g.resolutions || [], 我方所受程序约束: g.restraints?.[n] || null, 同僚关系: factions.own(g, n), 独立记忆: profile, 本人: strip(W[901 + names.indexOf(n)]), 状态: a, 公开局势: forecast(g, kind === '议场发言' ? action : '未披露'), 上轮意图: g.minds[n], 候选: plots, 票仓: blocs }, true)
+              const out = await llm(c, '扮演单一政敌，依据自己立场和有限情报作独立决定。结合个人记忆、与主角的单独密谈记忆与已生效主席团决议修正判断。返回 {action,bloc,intent,judgment,speech,partner,move,location}，partner选同僚关系中的一人，move从结盟、交易、密谋、背叛中选择，背叛需盟约，结盟需信任至少20，judgment是私下对玩家的评价，speech是30字内的本轮公开发言，不得泄露私下情报，location为本轮你在华盛顿的去向（若你尚在匹兹堡未抵京则保持原地），行动和票仓必须从候选选取，意图限50字。', { 姓名: n, 当前地点: g.locations?.[n] || '联邦大厦', 合法地点: council.CAPITAL_LOCATIONS, 已生效的主席团决议: g.resolutions || [], 我方所受程序约束: g.restraints?.[n] || null, 同僚关系: factions.own(g, n), 独立记忆: profile, 与主角的单独密谈记忆_仅你我二人知情: g.privateMemories?.[n] || '', 本人: strip(W[901 + names.indexOf(n)]), 状态: a, 公开局势: forecast(g, kind === '议场发言' ? action : '未披露'), 上轮意图: g.minds[n], 候选: plots, 票仓: blocs }, true)
               if (out && plots.includes(out.action) && blocs.includes(out.bloc)) v = out
             } catch {
               // 单个政敌接口触发限流/超时/JSON 异常时静默降级为本地规则决策，避免整轮雪崩
@@ -1020,7 +1022,7 @@
         const v = await llm(c, '你是联邦真空叙事导演，仅负责小说叙事。以已结算回执为准，不修改变量，不打印数值、幕后推演或宏，不泄漏未被发现的密谋。不要代玩家决定。' + LOCATION_IRON_RULE + RESOLUTION_IRON_RULE + NPC_SPEECH_RULE + NO_CHOICE_ENDING + MEMORY_RULE + '输出 {title,body,options,cg,location,seatLocations,memory,mood,dispatch}。mood为场景氛围。dispatch是可选数组，最多两条“地点|同步发生的公开事件”，不可泄露秘密。body 600至1200字，分段，角色对白格式为{角色全名}：<头像代号|神态>台词</头像代号>，未执行的意图不能写成事实。只在证据充分后揭露死亡真相；options 为4条可点击的具体行动字符串；cg 只能从场景键选或留空，location为本轮落点。' + styles.join('\n'), {
           当前地点: w.地点, 当前在场委员: presence.here, 不在场委员与真实所在地点: presence.away,
           已生效的主席团决议: g.resolutions || [], 受程序约束的委员与禁令: g.restraints || {},
-          政敌间往来仅导演可见_只有known为真才可公开: contacts, 每日日程: council.getSchedule(g), 当前议案: g.motion, 证据链进度: council.dossierChains(g), 地方局势: g.provinces, 议场发言: g.speeches, 同盟: g.pacts, 本日简报: g.bulletins.at(-1), 主角与先主席最后一面: codex?.LAST_AUDIENCES?.[g.i] || null, 人物与副手代号: actorDirectory, 背景: lore, 身份: h, 实际局势: forecast(g, action), 境外: s.境外态势, 战区: s.战区, 配角: kind === '接触配角' ? (npc.find(v => v.name === other)?.raw || null) : null, 已替位: s.替位原名, 幕后情报仅供导演: decisions.map(v => ({ 角色: v.n, 所在地点: g.locations?.[v.n] || '联邦大厦', 受约束: !!g.restraints?.[v.n], 意图: g.minds[v.n], 行动: v.action, 票仓: v.bloc, 执行: !!v.executed, 成功: v.success, 暴露: v.leaked })), 客观事件编年_不可篡改: g.chronicle || [], 近期: compactRecent(g.log.slice(-3)), 摘要: g.memory, 行动: action, 回执: receipts, 时段事件候选: tick ? crisis : null, 待处理: s.待处理事件, 结局: g.end, 场景键: scenes
+          政敌间往来仅导演可见_只有known为真才可公开: contacts, 各委员与主角的独立私聊记忆_仅对应当事委员知情_其余人不可得知: g.privateMemories || {}, 每日日程: council.getSchedule(g), 当前议案: g.motion, 证据链进度: council.dossierChains(g), 地方局势: g.provinces, 议场发言: g.speeches, 同盟: g.pacts, 本日简报: g.bulletins.at(-1), 主角与先主席最后一面: codex?.LAST_AUDIENCES?.[g.i] || null, 人物与副手代号: actorDirectory, 背景: lore, 身份: h, 实际局势: forecast(g, action), 境外: s.境外态势, 战区: s.战区, 配角: kind === '接触配角' ? (npc.find(v => v.name === other)?.raw || null) : null, 已替位: s.替位原名, 幕后情报仅供导演: decisions.map(v => ({ 角色: v.n, 所在地点: g.locations?.[v.n] || '联邦大厦', 受约束: !!g.restraints?.[v.n], 意图: g.minds[v.n], 行动: v.action, 票仓: v.bloc, 执行: !!v.executed, 成功: v.success, 暴露: v.leaked })), 客观事件编年_不可篡改: g.chronicle || [], 近期: compactRecent(g.log.slice(-3)), 摘要: g.memory, 行动: action, 回执: receipts, 时段事件候选: tick ? crisis : null, 待处理: s.待处理事件, 结局: g.end, 场景键: scenes
         })
         check(typeof v.body === 'string' && v.body.length, '叙事为空')
         const locations = { werner_death: '一号官邸', federal_hall: '联邦大厦', gray_house: '灰楼', red_star_square: '红星广场', guards_base: '近卫军基地', october_works: '十月工厂', broadcast_tower: '中央广播塔', werner_memorial: '治丧大厅', cold_sea_strait: '白令海峡' }
@@ -1141,6 +1143,138 @@
       return g
     }
 
+    /**
+     * 独立委员私聊密谈接口（0 AP、不推进国丧时钟、不写入主线剧情流）
+     * 为每位中央委员单独载入人物世界书档案、私人关系与专属密谈记忆上下文，并反哺主线与政敌思考。
+     */
+    async function privateChat(g, b, c) {
+      check(!g.end, '本局已结束')
+      council.ensure(g, names)
+      const s = g.sd, h = s.主角, w = s.世界状态, m = s.主席团成员
+      const who = String(b.who || '').trim()
+      check(Object.hasOwn(m, who), '请先选择一位中央委员')
+      check(m[who].状态 === '在任', who + ' 当前处于「' + m[who].状态 + '」状态，无法直接私聊')
+      const msg = String(b.message || '').trim().slice(0, 800)
+      check(msg, '请输入想私下交谈的内容')
+
+      g.privateChats ??= {}
+      g.privateMemories ??= {}
+      g.privateQuota ??= {}
+      const prevMsgs = Array.isArray(g.privateChats[who]) ? g.privateChats[who] : []
+      const prevMem = String(g.privateMemories[who] || '')
+      const presence = council.presenceMap(g, names)
+      const samePlace = presence.here.includes(who)
+      const targetLoc = g.locations?.[who] || '联邦大厦'
+      const via = samePlace ? ('密室面谈 · ' + (w.地点 || '一号官邸')) : ('红机加密专线 · 对方在' + targetLoc)
+      const seat = g.seats?.[who] || {}
+      const profile = council.privateView(g, who)
+      const rivalIdx = names.indexOf(who)
+      const stripCombatLines = text => text
+        .split('\n')
+        .filter(line => !/^(?:战斗定位|六维|血条|政治四维|技能[:：]?|- [^：:]+（(?:攻击|控制|恢复|战术))/.test(line.trim()))
+        .join('\n')
+      const personaText = W[901 + rivalIdx] ? stripCombatLines(strip(W[901 + rivalIdx])) : ''
+
+      let replyText = ''
+      let mood = '审视'
+      let nextMem = prevMem
+      let delta = 0
+      let stanceHint = ''
+
+      if (c && c.mode !== 'demo') {
+        const recentChat = prevMsgs.slice(-10).map(x => ({
+          发言方: x.role === 'user' ? h.姓名 : who,
+          内容: x.text,
+          神态: x.mood || '',
+          时刻: x.day ? ('第' + x.day + '天 ' + x.time) : ''
+        }))
+        const v = await llm(c,
+          '你现在完全沉浸扮演《联邦真空：197X》中的主席团委员【' + who + '】，正在与【' + h.姓名 + '】（' + h.职务 + '）进行一对一秘密私聊（' + via + '）。\n' +
+          '【绝对保密与视角隔离铁律】\n' +
+          '1. 你只拥有属于【' + who + '】本人的世界书档案、公开局势、你自己的关系网，以及只属于你与玩家两人的历史私聊记录与私人记忆；绝对不可知晓你未参与的其他人私密对话。\n' +
+          '2. 本次私聊为 0 AP 密室/红机商议，不结算正式表决、抓捕或时间推进；若玩家提出筹码交换、拉票或试探，你可以冷峻讨价还价、开出真实政治条件、试探虚实或给出私下默契，但必须保持 1974 年冷战政治老手的克制与锋芒，严禁 OOC 或变成客服口吻。\n' +
+          '3. 若双方异地（红机专线），对话中应自然体现电话连线语境，绝不写成面对面递文件或拍桌子。\n' +
+          '4. 严格输出 JSON：{ "reply": "120至320字第一人称回应（可穿插简短括号神态/动作描写，不要加角色名前缀或XML标签）", "mood": "2至4字神态词", "privateMemory": "更新后的仅属于你我两人的200至450字私人密谈记忆摘要（保留既往关键承诺、交换条件、威胁与试探结果，供后续私聊和主线决策延续）", "attitudeDelta": -5到+5的整数（普通试探填0；说到痛点/给出实质诚意可+2至+5；冒犯威胁则-2至-5）, "stanceHint": "可选15字内私下口风备注" }。',
+          {
+            你扮演的委员: who,
+            你的专属人物档案: personaText,
+            通信方式: via,
+            你的当前地点: targetLoc,
+            玩家当前地点: w.地点,
+            你的当前状态: {
+              对玩家态度: m[who].对玩家态度,
+              阴谋进度: m[who].阴谋进度,
+              公开口风: seat.publicStance || m[who].状态,
+              你的核心政治压力条件: seat.pressure || '',
+              条件是否已被写入修正案: !!seat.conditionMet,
+              与玩家是否存在正式盟约: g.pacts?.[who] || null,
+              你受到的主席团程序约束: g.restraints?.[who] || null
+            },
+            你所知的同僚关系: factions.own(g, who),
+            你自己的独立履历记忆: profile,
+            对方主角身份: { 姓名: h.姓名, 职务: h.职务, 派系: h.派系, 合法性: h.政治资源?.合法性 },
+            当前已生效的主席团决议: g.resolutions || [],
+            客观大事编年: (g.chronicle || []).slice(-10),
+            主线局势概要: g.memory || '',
+            仅属于你我两人的私人密谈记忆: prevMem || '（此前尚未进行过一对一私聊）',
+            本次频道历史私聊记录: recentChat,
+            玩家刚刚私下对你说的话: msg
+          },
+          true
+        )
+        replyText = String(v.reply || v.body || '').replace(/^\{[^}]+\}[：:]\s*/, '').replace(/<[^>]+>/g, '').trim()
+        check(replyText.length > 0, who + ' 暂未回应（模型返回为空）')
+        mood = String(v.mood || '审视').trim().slice(0, 8) || '审视'
+        if (typeof v.privateMemory === 'string' && v.privateMemory.trim()) {
+          nextMem = v.privateMemory.trim().slice(0, 600)
+        }
+        if (typeof v.stanceHint === 'string' && v.stanceHint.trim()) {
+          stanceHint = v.stanceHint.trim().slice(0, 24)
+        }
+        const rawDelta = Number(v.attitudeDelta)
+        if (Number.isFinite(rawDelta) && rawDelta !== 0) {
+          delta = Math.max(-5, Math.min(5, Math.round(rawDelta)))
+        }
+      } else {
+        // 本地演示模式兜底回应（保持可交互，同时引导配置模型体验完整记忆）
+        mood = m[who].对玩家态度 >= 15 ? '审慎权衡' : '冷淡试探'
+        replyText = (samePlace ? '（关紧密室门，目光扫过窗帘缝隙）' : '（红机听筒里传来低沉电流声）') +
+          '「' + h.姓名.split('·').at(-1) + '同志，私下说话就不必绕弯子了。你提到的意思我听明白了，但我的底线很清楚——' +
+          (seat.pressure || '先拿出看得见的政治诚意') + '。把条件落到修正案或实际筹码上，主席团表决时我自然知道该怎么举手。」'
+        nextMem = (prevMem ? prevMem + '；' : '') + '第' + w.天数 + '天' + w.时刻 + '私聊：玩家提及「' + msg.slice(0, 40) + '」，我方重申底线「' + (seat.pressure || '要求实质筹码') + '」'
+        nextMem = nextMem.slice(-560)
+      }
+
+      // 防刷分节流：同一 6 小时时段内，单个委员通过 0 AP 私聊最多累计浮动 ±8 点态度
+      const periodKey = w.天数 + '_' + w.时刻 + '_' + who
+      const usedDelta = Number(g.privateQuota[periodKey] || 0)
+      if (delta !== 0) {
+        const nextTotal = Math.max(-8, Math.min(8, usedDelta + delta))
+        const actualDelta = nextTotal - usedDelta
+        if (actualDelta !== 0) {
+          m[who].对玩家态度 = clamp(m[who].对玩家态度 + actualDelta)
+          g.privateQuota[periodKey] = nextTotal
+        }
+        delta = actualDelta
+      }
+
+      g.privateMemories[who] = nextMem
+      g.privateChats[who] = [
+        ...prevMsgs,
+        { role: 'user', text: msg, via, day: w.天数, time: w.时刻, ts: Date.now() },
+        { role: 'rival', text: replyText, mood, via, day: w.天数, time: w.时刻, delta, stanceHint, ts: Date.now() }
+      ].slice(-30)
+      // 仅记入该当事委员的独立履历（绝不广播给其他政敌），确保后续主线与政敌思考连贯
+      if (g.profiles?.[who]) {
+        g.profiles[who].history = [
+          ...(g.profiles[who].history || []),
+          '第' + w.天数 + '天 ' + w.时刻 + ' · 私聊密谈：' + msg.slice(0, 28) + (delta ? '（态度' + (delta > 0 ? '+' : '') + delta + '）' : '')
+        ].slice(-16)
+      }
+      council.sync(g)
+      return g
+    }
+
     function validateSave(g) {
       check(g && typeof g === 'object' && !Array.isArray(g), '存档必须是合法对象')
       check(Number.isInteger(g.i) && g.i >= 0 && g.i < names.length, '存档席位索引无效')
@@ -1198,7 +1332,7 @@
     }
 
     return {
-      start, view, preview, turn, undo, directorChat, llm, listModels, check, normalizeSave, initPayload,
+      start, view, preview, turn, undo, directorChat, privateChat, llm, listModels, check, normalizeSave, initPayload,
       ensureCommit: g => { council.ensure(g, names); g.worldVersion = 4; g.id = uuid(); return g },
       slotSummary: g => g ? g.sd.主角.姓名 + ' · 第' + g.sd.世界状态.天数 + '天 · ' + g.turn + '轮' : '空白'
     }

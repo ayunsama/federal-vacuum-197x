@@ -152,13 +152,15 @@ function meeting(replay = false) {
       ${voteReason}${pressureBox}
     </div>
     ${i && !g.end && activeSeat ? `<div class="speaker-btns">
+      <button id="privTalk">密室私聊(0 AP)</button>
       <button id="address">公开发言</button>
-      <button id="persuade">暂停私谈</button>
+      <button id="persuade">正式游说(1 AP)</button>
       <button id="draft" ${a.conditionMet || g.sd.主角.政治资源.政治资本 < 5 ? 'disabled' : ''}>写修正案(5政资)</button>
     </div>` : ''}`
     if ($('#seatSpeakBtn')) $('#seatSpeakBtn').onclick = () => {
       if (window.FedTTS) FedTTS.speak({ actorId: id, actorName: n, mood: i ? (a?.publicStance || '冷静') : '沉稳主持', text: seatSpokenLine(i, current), el: $('#speaker'), force: true })
     }
+    if ($('#privTalk')) $('#privTalk').onclick = () => { stopDemo(); $('dialog').close(); if (typeof openPrivateChat === 'function') openPrivateChat(n) }
     if ($('#address')) $('#address').onclick = () => { delegate('议场发言', { who: n }); $('#text').focus() }
     if ($('#persuade')) $('#persuade').onclick = () => delegate('游说委员', { who: n })
     if ($('#draft')) $('#draft').onclick = () => delegate('起草修正案', { who: n })
