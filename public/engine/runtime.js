@@ -209,7 +209,7 @@
       ['工人代表/记者/基层群众', 'worker', '通用基层立绘']
     ]
     const NPC_SPEECH_RULE = '【全员对话气泡铁律】不仅主席团七席，凡是 12 位中枢配角（霍普金斯/芬奇/曼宁/道尔/温斯顿/克鲁格/哈特曼/斯特林/瓦尔德斯/米勒/范德堡/科瓦尔斯基）以及任何副手、秘书、警卫军官、保健医生、工人代表开口说话，均必须使用 {角色名}：<头像代号|神态>台词</头像代号> 独立气泡格式（优先使用对应配角代号，临时角色按身份使用 aide/guard/doctor/worker），禁止把重要配角台词混写在普通旁白段里。'
-    const actions = '自由讨论 应对危机 自由行动 议场发言 游说委员 起草修正案 拉拢票仓 争取地方 地方稳控 缔结同盟 交易卷宗 核验卷宗 销毁卷宗 调查政敌 接触配角 公开卷宗 主席团表决 全会表决 隔离审查 缓和局势 西欧贷款 安抚工潮 技能 先攻 恢复 军推 休整'.split(' ')
+    const actions = '自由讨论 应对危机 自由行动 议场发言 游说委员 起草修正案 拉拢票仓 争取地方 地方稳控 缔结同盟 交易卷宗 核验卷宗 销毁卷宗 调查政敌 接触配角 公开卷宗 主席团表决 全会表决 隔离审查 缓和局势 西欧贷款 安抚工潮 白令海威慑 技能 先攻 恢复 军推 休整'.split(' ')
     const SCENE_PLACES = {
       '一号官邸': 'werner_death',
       '联邦大厦': 'federal_hall',
@@ -577,33 +577,34 @@
       }
       if (kind === '自由行动') {
         check(t, '请输入行动')
+        const actionOnlyList = actions.filter(a => !['自由讨论', '应对危机'].includes(a))
         const fallbackKind = () => {
           who = active.find(n => t.includes(n.split('·').pop())) || who
           kind = /全会表决/.test(t) ? '全会表决' : /调查|查阅|追问|核验|侦查/.test(t) ? '调查政敌' : /谈|游说|联络|联系|说服/.test(t) ? '游说委员' : /休整|休息/.test(t) ? '休整' : '自由行动'
         }
-        if (!demo) {
+        if (!demo && !b.stat) {
           let plan = null
           try {
-            plan = await llm(c, '你是意图分类器。把玩家的话归为最贴切的一项。只返回 {kind,who,bloc,other,skill}，值严格取自列表。普通对话用自由行动，不推测未下达的命令。', { 输入: t, 类别: actions, 对象: active, 票仓: blocs, 配角: npc.map(v => v.name), 技能: Object.keys(h.技能) }, true)
+            plan = await llm(c, '你是意图分类器。把玩家的话归为最贴切的一项。只返回 {kind,who,bloc,other,skill}，值严格取自列表。普通策略或复合行动用自由行动，不推测未下达的命令。', { 输入: t, 类别: actionOnlyList, 对象: active, 票仓: blocs, 配角: npc.map(v => v.name), 技能: Object.keys(h.技能) }, true)
           } catch (err) {
             if (!/JSON/.test(err?.message || '')) throw err
             fallbackKind()
           }
           if (plan) {
-            if (actions.includes(plan.kind)) kind = plan.kind
-            if (['军推', '公开卷宗', '交易卷宗', '核验卷宗', '销毁卷宗', '缔结同盟', '起草修正案', '争取地方', '地方稳控'].includes(kind)) throw Error('请手动选择' + kind + '并指定参数')
+            if (actionOnlyList.includes(plan.kind)) kind = plan.kind
+            if (['军推', '公开卷宗', '交易卷宗', '核验卷宗', '销毁卷宗', '缔结同盟', '起草修正案', '争取地方', '地方稳控'].includes(kind)) kind = '自由行动'
             if (active.includes(plan.who)) who = plan.who
             if (blocs.includes(plan.bloc)) bloc = plan.bloc
             if (npc.some(n => n.name === plan.other)) other = plan.other
             if (Object.hasOwn(h.技能, plan.skill)) skill = plan.skill
           }
-        } else {
+        } else if (demo && !b.stat) {
           fallbackKind()
         }
       }
       const focuses = ['议场发言', '起草修正案', '缔结同盟', '交易卷宗', '游说委员', '调查政敌', '隔离审查', '技能', '先攻']
       if (focuses.includes(kind)) check(active.includes(who), '请选在任对象')
-      check(kind !== '全会表决' || (g.auth && w.天数 === 7), '须先取得主席团授权，并等到第七天')
+      check(kind !== '全会表决' || (g.auth && w.天数 >= 5), '须先取得主席团授权，且至少等到第 5 天（第 5–6 天为提前紧急全会，第 7 天为正式全会）')
       const receipts = [], events = [], run = makeRunner(receipts, events)
       const action = kind + ' ' + (['争取地方', '地方稳控'].includes(kind) ? b.region : ['公开卷宗', '交易卷宗', '核验卷宗', '销毁卷宗'].includes(kind) ? '《' + b.file + '》' : '') + (focuses.includes(kind) ? who : kind === '拉拢票仓' ? bloc : kind === '接触配角' ? other : '') + ' ' + t
       const roll = (k, n = dc) => ['成功', '大成功'].includes(run('@roll(主角,' + k + ',DC=' + n + ')').outcome)
@@ -671,7 +672,7 @@
             f.已使用 = true; f.状态 = '已公开'
             attitude(m[f.目标], -18)
             council.contact(g, f.目标, '公开存疑卷宗《' + b.file + '》，反遭质疑', -20)
-            receipts.push('公开《' + b.file + '》【反噬】该证据存在伪造破绽，各方公开质疑书记处公信力，我方合法性 −12，当事人态度 −18')
+            receipts.push('公开《' + b.file + '》【反噬】该证据存在伪造破绽，各方公开质疑' + council.deptName(h) + '公信力，我方合法性 −12，当事人态度 −18')
           } else {
             const corroborated = !!chain?.corroborated
             run('@leak(' + f.目标 + ',力度=' + (corroborated ? '3d6+6' : '2d6+4') + ')')
@@ -684,19 +685,55 @@
           }
           break
         }
-        case '隔离审查': run('@purge(' + who + ',方式=双规审查)'); break
+        case '隔离审查': {
+          const hasBasis = g.auth || !!g.restraints?.[who] || Object.values(h.机密档案库 || {}).some(f => f.目标 === who && f.已核验 && !f.伪造确认 && !f.已销毁)
+          if (hasBasis) {
+            run('@purge(' + who + ',方式=双规审查)')
+            receipts.push('【合法双规立案】依据主席团授权或已核验实证对 ' + who + ' 启动正式审查程序。')
+          } else {
+            run('@purge(' + who + ',方式=越权抓捕)')
+            pr.合法性 = Math.max(0, pr.合法性 - 14)
+            w.局势紧张度 = Math.min(100, w.局势紧张度 + 14)
+            for (const otherName of active) {
+              if (otherName !== who && !g.pacts?.[otherName]) attitude(m[otherName], -12)
+            }
+            receipts.push('【无令越权抓捕反噬】未获主席团授权或核验实证强行抓人，引发中枢哗然：合法性 −14，紧张度 +14，未结盟委员态度 −12！')
+          }
+          break
+        }
         case '西欧贷款': run('@foreign(势力=西欧联盟,行动=暗中交易,变化=+10)'); break
         case '安抚工潮': run('@foreign(势力=欧陆红星,行动=秘密安抚,变化=-15)'); break
+        case '白令海威慑': {
+          run('@foreign(势力=罗斯拉维亚,行动=边疆威慑,变化=+12)')
+          const mil = s.地方与部门票仓['军方代表团']
+          if (mil) mil.倾向 = clamp(mil.倾向 + 8)
+          w.局势紧张度 = Math.min(100, w.局势紧张度 + 4)
+          receipts.push('【边疆危机威慑】向白令海峡方向提升战备姿态，转移国内焦点：军方代表团倾向 +8，紧张度 +4。')
+          break
+        }
         case '缓和局势': run('@tension(变化=-8)'); break
         case '先攻': run('@init(主角) @init(' + who + ')'); break
         case '技能': check(Object.hasOwn(h.技能, skill), '请选择技能'); run('@skill(主角,' + skill + ',' + who + ')'); break
         case '恢复': run('@heal(主角,1d6)'); h.基础状态.体力.当前 = h.基础状态.体力.最大; break
-        case '军推':
-          check(w.局势紧张度 >= 60, '紧张度达到60后解锁')
+        case '军推': {
           check(['强攻', '断补', '策反'].includes(b.method) && ['联邦大厦', '广播塔', '电话总局', '灰楼', '三号桥'].includes(b.node), '请选择节点和方式')
+          const preemptive = w.局势紧张度 < 60
+          if (preemptive) {
+            w.局势紧张度 = Math.min(100, w.局势紧张度 + 18)
+            pr.合法性 = Math.max(0, pr.合法性 - 15)
+            for (const otherName of active) {
+              if (!g.pacts?.[otherName]) attitude(m[otherName], -10)
+            }
+            receipts.push('【先发制人越权军推】在局势未达 60 警戒线时强行调兵夺点，构成公然政变冲击：紧张度 +18，合法性 −15，未结盟委员态度 −10！')
+          }
           run('@wargame(节点=' + b.node + ',方式=' + b.method + ',攻力=' + Math.round(9 + pr.军警控制 / 12) + ',守力=12,地形=2)')
           break
-        case '自由行动': roll('意志'); break
+        }
+        case '自由行动': {
+          const stat = ['意志', '手腕', '威望', '机密'].includes(b.stat) ? b.stat : '意志'
+          roll(stat)
+          break
+        }
       }
       if (!tick || kind !== '休整') run('@cost(主角,AP=1)')
       if (tick) {
@@ -739,7 +776,7 @@
       for (const x of contacts.filter(x => x.known)) receipts.push('主席团动态 · ' + x.n + ' → ' + x.b + ' · ' + x.action + ' · ' + x.detail)
       const locAlerts = council.updateLocations(g, names, decisions, kind, tick)
       for (const aText of locAlerts) receipts.push(aText)
-      guard(s); g.turn++; council.sync(g); council.finish(g, names, decisions, kind, who, t)
+      guard(s); g.turn++; g.actionTurn = (g.actionTurn ?? 0) + 1; council.sync(g); council.finish(g, names, decisions, kind, who, t)
       const tier = [30, 60, 85].filter(k => w.局势紧张度 >= k).length, stage = w.当前阶段 === '丧期第一夜' ? 0 : w.当前阶段 === '主席团拉锯' ? 1 : 2
       const crisis = (W[30] || '').split('\n').filter(l => /^- \d/.test(l))[stage * 4 + tier]?.split('：').pop()?.split('；')[0] || ''
       if (pr.合法性 <= 0 || h.身份状态 !== '在任') g.end = '失去执政资格'

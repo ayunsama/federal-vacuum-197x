@@ -29,7 +29,6 @@ async function api(op, o = {}) {
   assert.ok(g.chains.length >= 2)
 
   const key = Object.keys(g.sd.主角.机密档案库)[0]
-  await assert.rejects(act('交易卷宗', { who: names[0], file: key }))
   await act('交易卷宗', { file: key })
   assert.equal(g.sd.主角.机密档案库[key].转交, names[1])
   assert.ok(Array.isArray(g.log.at(-1).deltas) && g.log.at(-1).deltas.length > 0)

@@ -76,8 +76,10 @@
 
   function settle(g, decisions, rand) {
     const m = g.sd.主席团成员, used = new Set(), done = []
+    const curTurn = g.actionTurn ?? g.turn
+    const playerDept = g.sd?.主角?.派系 || '我方'
     for (const e of g.links) {
-      if (e.allied && e.alliedUntil && g.turn >= e.alliedUntil) {
+      if (e.allied && e.alliedUntil && curTurn >= e.alliedUntil) {
         e.allied = false
         e.alliedUntil = null
         e.publicNote = '原有盟约期满，双方暂缓联合行动'
@@ -93,8 +95,8 @@
       const plot = (x, delta) => { x.阴谋进度 = Math.min(Math.max(99, x.阴谋进度), Math.max(0, x.阴谋进度 + delta)) }
       let detail = '', visibility = 'top_secret'
       if (action === '结盟') {
-        e.allied = true; e.alliedUntil = g.turn + 5; e.trust += 18
-        e.publicNote = n.split('·').at(-1) + '与' + b.split('·').at(-1) + '达成临时同盟（有效期至第' + e.alliedUntil + '轮）'
+        e.allied = true; e.alliedUntil = curTurn + 5; e.trust += 18
+        e.publicNote = n.split('·').at(-1) + '与' + b.split('·').at(-1) + '达成临时同盟（有效期至第' + e.alliedUntil + '行动轮）'
         detail = '缔结限时盟约，下次表决相互影响'; visibility = 'public'
       } else if (action === '背叛') {
         e.allied = false; e.alliedUntil = null; e.debt = null; e.debtReason = ''; e.trust = -45
@@ -125,7 +127,7 @@
         const target = candidates[rand(candidates.length || 1)]
         const hitPlayer = !target || (a.对玩家态度 < -10 && v.对玩家态度 < -10 && rand(100) < 40)
         if (hitPlayer) {
-          detail = '合谋在议程与舆论上共同排挤书记处（玩家）'
+          detail = '合谋在议程与舆论上共同排挤' + playerDept + '（玩家）'
           e.rumorNote = '走廊风声称' + n.split('·').at(-1) + '与' + b.split('·').at(-1) + '正准备联手夹击我方'
         } else {
           plot(m[target], -9)

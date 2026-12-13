@@ -4,6 +4,7 @@
  */
 (function (root) {
   const STORAGE_PREFIX = 'fed197x_web_slot_'
+  const CFG_STORAGE_KEY = 'fed197x_web_cfg'
   let runtimePromise = null
   let busy = false
   let cfg = {
@@ -17,6 +18,14 @@
     pov: 'second',
     tone: 'realist'
   }
+  try {
+    const savedCfg = JSON.parse(localStorage.getItem(CFG_STORAGE_KEY) || 'null')
+    if (savedCfg && typeof savedCfg === 'object') {
+      for (const k of ['url', 'model', 'agent', 'mode', 'style', 'difficulty', 'pov', 'tone']) {
+        if (typeof savedCfg[k] === 'string' && savedCfg[k].trim()) cfg[k] = savedCfg[k]
+      }
+    }
+  } catch {}
 
   const check = (ok, msg) => { if (!ok) throw Error(msg) }
   const publicCfg = () => ({ ...cfg, key: undefined, hasKey: !!cfg.key })
@@ -118,6 +127,10 @@
       if (b.clear || new URL(b.url).origin !== new URL(cfg.url).origin) cfg = { ...cfg, key: '' }
       if (b.clear) b.key = ''
       cfg = { ...cfg, ...b, key: b.key || cfg.key }
+      try {
+        const persist = Object.fromEntries(['url', 'model', 'agent', 'mode', 'style', 'difficulty', 'pov', 'tone'].map(k => [k, cfg[k]]))
+        localStorage.setItem(CFG_STORAGE_KEY, JSON.stringify(persist))
+      } catch {}
       return publicCfg()
     }
     if (op === 'load') {

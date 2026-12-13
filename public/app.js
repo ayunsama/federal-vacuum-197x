@@ -100,9 +100,28 @@ const ACTION_GROUPS=[
  {label:'★ 核心常用（新手推荐）',items:['自由讨论','应对危机','自由行动','游说委员','调查政敌','议场发言','休整']},
  {label:'🏛 议会、结盟与票仓',items:['起草修正案','缔结同盟','主席团表决','拉拢票仓','全会表决']},
  {label:'🗂 卷宗与秘密情报',items:['核验卷宗','公开卷宗','交易卷宗','销毁卷宗','接触配角']},
- {label:'🗺 地方与国际局势',items:['争取地方','地方稳控','缓和局势','安抚工潮','西欧贷款']},
+ {label:'🗺 地方与国际局势',items:['争取地方','地方稳控','缓和局势','安抚工潮','西欧贷款','白令海威慑']},
  {label:'⚔ 强力审查与 1v1 对决',items:['隔离审查','军推','技能','先攻','恢复']}
 ]
+
+const FREE_ACTION_STATS=[
+ ['手腕','手腕 · 权谋周旋/私下做局'],
+ ['威望','威望 · 公开施压/煽动动员'],
+ ['机密','机密 · 暗线情报/隐蔽渗透'],
+ ['意志','意志 · 强硬顶压/死守底线']
+]
+
+function deptLabel(h){
+ const src=String((h?.职务||'')+' '+(h?.派系||''))
+ if(/书记处|党务/.test(src))return '书记处'
+ if(/保卫部|内务/.test(src))return '保卫部'
+ if(/近卫/.test(src))return '近卫军'
+ if(/部长会议|政务院|经济/.test(src))return '政务院'
+ if(/宣传|舆论/.test(src))return '宣传部'
+ if(/军事委员会|元老/.test(src))return '军委'
+ if(/五大湖|地方/.test(src))return '五大湖代表团'
+ return h?.派系||'中枢'
+}
 
 const TUTORIAL_STEPS=[
  {
@@ -177,8 +196,9 @@ function renderKindSelect(selected='自由行动'){
   if(k==='自由讨论')return '自由讨论（0 AP · 移动与交谈不跳时间）'
   if(k==='应对危机')return g.sd.待处理事件?'🚨 应对危机（0 AP · 突发反应检定）':'应对危机（当前无突发危机）'
   if(k==='自由行动')return '自由行动（1 AP · 自然语言执行）'
-  if(k==='全会表决'&&(!g.auth||w.天数!==7))return k+'（需主席团授权且第7天）'
-  if(k==='军推'&&w.局势紧张度<60)return k+'（紧张度≥60解锁）'
+  if(k==='全会表决'&&(!g.auth||w.天数<5))return k+'（需主席团授权且第5天起）'
+  if(k==='全会表决'&&g.auth&&w.天数>=5&&w.天数<7)return '全会表决（提前紧急召开 · 倾−10）'
+  if(k==='军推'&&w.局势紧张度<60)return '军推（紧张度<60 · 越权政变高反噬）'
   if(['公开卷宗','交易卷宗','核验卷宗','销毁卷宗'].includes(k)&&!hasFile)return k+'（暂无在库卷宗）'
   return k
  }
@@ -492,7 +512,7 @@ function report(v){
   : ''
  return `<article><div class="still">${v.cg?img(v.cg,''):''}<div class="subtitle"><div class="meta">${esc(v.location||'中央书记处')}　 /　${esc(v.time)}　${esc(v.mood)}${v.editedByDirector?'　·　🎬 导演已修订':''}</div><h2>${esc(v.title)}</h2></div></div><div class="paper">${v.action?'<small>上轮指令　/　'+esc(v.action)+'</small>':''}${blocks.map(block).join('')}</div></article>
  ${v.dispatch?.length?info('平行密电　/　仅玩家可见 · '+v.dispatch.length,v.dispatch.map(a=>'<div class="wire">'+esc(a).replace('|','<br>')+'</div>').join('')):''}
- ${v.receipts?.length?`<section class="box receipt"><div class="between"><h3>书记处回执</h3><span>${(v.changes||[]).map(([k,n])=>'<span class="chip">'+esc(k)+(n>0?' +':' ')+esc(n)+'</span>').join('')}</span></div>${deltaHtml}${v.receipts.map(t=>'<div class="result">'+esc(t).replace(/【(大?成功|通过|命中|联证生效|大?失败|否决|反噬)】/g,(_,x)=>'<strong class="'+(/失败|否决|反噬/.test(x)?'bad':'good')+'">'+x+'</strong>')+'</div>').join('')}</section>`:''}`
+ ${v.receipts?.length?`<section class="box receipt"><div class="between"><h3>${esc(deptLabel(g?.sd?.主角))}回执</h3><span>${(v.changes||[]).map(([k,n])=>'<span class="chip">'+esc(k)+(n>0?' +':' ')+esc(n)+'</span>').join('')}</span></div>${deltaHtml}${v.receipts.map(t=>'<div class="result">'+esc(t).replace(/【(大?成功|通过|命中|联证生效|大?失败|否决|反噬)】/g,(_,x)=>'<strong class="'+(/失败|否决|反噬/.test(x)?'bad':'good')+'">'+x+'</strong>')+'</div>').join('')}</section>`:''}`
 }
 
 $('#lab').onclick=()=>{
@@ -536,9 +556,9 @@ function buildActionSpec(k){
   },
   '交易卷宗':{
    cost:apCost+'、1 份在库卷宗',
-   ok:'提升目标态度，并锁定其下一次主席团表决赞成票',
-   fail:'卷宗原件消耗，对方若已有未兑现承诺则无法交易',
-   risk:'原件转移后不可再公开，其他政敌可能通过情报网察觉交易'
+   ok:'交给第三方：提升态度并锁赞成票；交给当事人本人：私下摊牌要挟（过手腕，成则压阴谋 −15 并逼其表决投赞成）',
+   fail:'对当事人摊牌失败会当场翻脸（态度 −14，紧张度 +4）；持伪造件要挟将反噬合法性 −8',
+   risk:'原件交出后不可再公开，对方若已有未兑现承诺则无法重复交易'
   },
   '公开卷宗':{
    cost:apCost+'、1 份在库卷宗',
@@ -560,15 +580,15 @@ function buildActionSpec(k){
   },
   '起草修正案':{
    cost:apCost+'、5 政治资本',
-   ok:'吸纳目标政治条件入议案，目标态度 +16 且下次表决获得强力加成',
+   ok:'写入预设条件或你在输入框自拟的交换条款，目标态度 +16 且下次表决获得强力加成',
    fail:'条款被批缺乏诚意，目标态度 −4',
    risk:'满足一方条件可能引发其对立阵营委员当场抗议（态度 −7）'
   },
   '缔结同盟':{
-   cost:apCost+'、8 政治资本',
-   ok:'缔结限时政治同盟，态度 +20，主席团表决额外 +12 倾向',
+   cost:apCost+'、8 政资（态度 < 0 脆弱同盟需 10 政资）',
+   ok:'缔结限时同盟（支持输入框自写盟约条件），态度 +16~20，表决额外 +12 倾向',
    fail:'政治资本仍会扣除，且目标态度 −6',
-   risk:'若后续态度跌破 0 或盟约期满，同盟会自动瓦解'
+   risk:'同盟按实际行动轮计时（0 AP 讨论不消耗盟约轮数），态度跌破底线或期满解体'
   },
   '议场发言':{
    cost:apCost,
@@ -614,15 +634,27 @@ function buildActionSpec(k){
   },
   '全会表决':{
    cost:apCost,
-   ok:'在 120 席中央全会获得 ≥ 61 票即正式接任最高主席',
+   ok:'在 120 席中央全会获得 ≥ 61 票即正式接任最高主席（第 5 天起即可提前召开）',
    fail:'未过半线，痛失接班窗口',
-   risk:'仅限第 7 天且已获主席团授权后启用'
+   risk:'第 5–6 天提前召开紧急全会将导致紧张度 +8 且全会倾向 −10；第 7 天为无惩罚正式全会'
+  },
+  '隔离审查':{
+   cost:apCost,
+   ok:'依主席团授权或已核验实证可合法双规对手；无授权也可强行越权抓捕',
+   fail:'行动受阻未能拿下目标',
+   risk:'无授权且无实证越权抓人将引发中枢哗然：合法性 −14、紧张度 +14、未结盟委员态度 −12'
+  },
+  '白令海威慑':{
+   cost:apCost,
+   ok:'对白令海峡/罗斯拉维亚提升战备姿态，转移国内焦点并拉升军方代表团倾向 +8',
+   fail:'无检定失败风险（必定生效）',
+   risk:'局势紧张度 +4、罗斯拉维亚战备 +12，过度升级可能引发边境危机'
   },
   '军推':{
    cost:apCost,
-   ok:'夺取或策反首都关键封锁节点（紧张度 ≥ 60 解锁）',
+   ok:'夺取或策反首都关键封锁节点（随时可强行掀桌）',
    fail:'行动受阻，局势进一步恶化',
-   risk:'高烈度危机动作，直接影响首都控制权与结局走向'
+   risk:w.局势紧张度<60?'⚠️ 当前紧张度 < 60，强行军推属公然政变：立刻紧张度 +18、合法性 −15、未结盟委员态度 −10！':'高烈度危机动作，直接影响首都控制权与结局走向'
   }
  }
  const s=specs[k]||{cost:apCost,ok:'按规则检定推进局势并更新对应资源或关系',fail:'检定失利，可能损失态度或推进倒计时',risk:'请结合当前日程与右侧政局状态综合判断'}
@@ -639,7 +671,7 @@ function workbenchBar(){
  const crisisCount=(g.provinces||[]).filter(p=>p.crisis&&p.crisis!=='局势暂稳').length
  return `<section class="workbench-bar">
   <div class="wb-head">
-   <div><span class="meta">中央书记处工作台 · 第 ${sch.day} 天 · ${esc(sch.time)}</span><div class="wb-stage"><b>${esc(cur.title)}</b><small>${esc(cur.place)} — ${esc(cur.desc)}</small></div></div>
+   <div><span class="meta">中央${esc(deptLabel(g.sd.主角))}工作台 · 第 ${sch.day} 天 · ${esc(sch.time)}</span><div class="wb-stage"><b>${esc(cur.title)}</b><small>${esc(cur.place)} — ${esc(cur.desc)}</small></div></div>
    <div class="wb-quick"><span class="chip">待处地方危机 ${crisisCount}</span><button onclick="bulletin()">多源简报 & 日程</button>${!g.end&&cur.suggest?`<button class="red" onclick="delegate('${esc(cur.suggest)}')">按日程处理：${esc(cur.suggest)}</button>`:''}</div>
   </div>
   <div class="wb-timeline">${sch.items.map((it,idx)=>`<button class="wb-step ${it.status}" onclick="bulletin()" title="${esc(it.desc)}"><span>0${idx+1}</span><b>${esc(it.title.split(' · ')[0])}</b><small>${esc(it.title.split(' · ')[1]||it.time)}</small></button>`).join('')}</div>
@@ -721,7 +753,7 @@ function play(i=g.log.length-1){
  const defaultKind=hasCrisis?'应对危机':'自由讨论'
  const crisisBox=hasCrisis?`<div class="crisis-alert-box"><b>🚨 突发危机 · 需先进行反应检定（0 AP）</b><p>${esc(s.待处理事件)}</p><small>已自动切至「应对危机」：成功则化解危机并保住剩余 AP，失败才会承受合法性或时间代价。</small></div>`:''
  $('main').innerHTML=`<div class="between rail"><div class="meta">档案 0${slot}　/　${w.当前阶段}　/　${past?'回看第 '+i+' 轮 · 侧栏为当前局势':'第 '+g.turn+' 轮'}</div><div><button onclick="play()">最新进度 · 第 ${g.turn} 轮</button> ${undoBtn} ${dirBtn} ${past||g.end?'':'<button class="red" onclick="document.getElementById(\'choice\').scrollIntoView({behavior:\'smooth\'})">拟定指令 ↓</button>'}</div></div>${past?'':guideBanner()}${workbenchBar()}${politicalTools()}<div class="two"><div>${report(v)}
- ${past?'<button onclick="play()">返回最新进度</button>':g.end?`<section class="box"><div class="between"><h2>${esc(g.end)}</h2>${g.canUndo?'<button type="button" class="red" onclick="undoTurn()">↶ 回退上一轮重选</button>':''}</div></section>`:`<section id="choice" class="box"><div class="between"><h2>拟定书记处指令</h2><button type="button" class="link-btn" onclick="openTutorial(2)">看不懂选项？点此看分类说明</button></div>${crisisBox}<div class="turn-mode-bar"><button type="button" class="tm-btn" id="modeDiscuss"><b>💬 场景 / 讨论轮</b><small>0 AP · 赶路移动或议论不跳时间</small></button><button type="button" class="tm-btn" id="modeAction"><b>⚡ 实质行动轮</b><small>耗 1 AP · 结算局势（剩余 ${h.政治资源.AP.当前}/3 AP）</small></button></div><div class="choice-hint">${esc(nextStepHint())}</div>${v.options.map((o,k)=>`<button class="opt" data-k="${k}">0${k+1}　${esc(o)}</button>`).join('')}<textarea id="text" rows="3" placeholder="输入行动，或点选上方建议后修改。"></textarea><div class="quick-bar"><span class="qb-label">常用快捷</span>${CORE_QUICK_ACTIONS.map(([k,sub,tip])=>`<button type="button" class="qa-pill" data-kind="${esc(k)}" title="${esc(tip)}"><b>${esc(k)}</b><small>${esc(sub)}</small></button>`).join('')}</div><div class="row">${field('全部指令（已分组）',renderKindSelect(defaultKind))}<div class="row" id="args"></div></div><div id="actionPreview"></div><div class="between"><small>${data.config.mode==='demo'?'本地演示仅提供结算，建议手选明确指令（如讨论/游说/调查）':'已选择模型叙事'} · 自动存档</small><button class="red" id="send">发起讨论（0 AP）→</button></div></section>`}</div>${status()}</div>
+ ${past?'<button onclick="play()">返回最新进度</button>':g.end?`<section class="box"><div class="between"><h2>${esc(g.end)}</h2>${g.canUndo?'<button type="button" class="red" onclick="undoTurn()">↶ 回退上一轮重选</button>':''}</div></section>`:`<section id="choice" class="box"><div class="between"><h2>拟定${esc(deptLabel(h))}指令</h2><button type="button" class="link-btn" onclick="openTutorial(2)">看不懂选项？点此看分类说明</button></div>${crisisBox}<div class="turn-mode-bar"><button type="button" class="tm-btn" id="modeDiscuss"><b>💬 场景 / 讨论轮</b><small>0 AP · 赶路移动或议论不跳时间</small></button><button type="button" class="tm-btn" id="modeAction"><b>⚡ 实质行动轮</b><small>耗 1 AP · 结算局势（剩余 ${h.政治资源.AP.当前}/3 AP）</small></button></div><div class="choice-hint">${esc(nextStepHint())}</div>${v.options.map((o,k)=>`<button class="opt" data-k="${k}">0${k+1}　${esc(o)}</button>`).join('')}<textarea id="text" rows="3" placeholder="输入行动，或点选上方建议后修改。"></textarea><div class="quick-bar"><span class="qb-label">常用快捷</span>${CORE_QUICK_ACTIONS.map(([k,sub,tip])=>`<button type="button" class="qa-pill" data-kind="${esc(k)}" title="${esc(tip)}"><b>${esc(k)}</b><small>${esc(sub)}</small></button>`).join('')}</div><div class="row">${field('全部指令（已分组）',renderKindSelect(defaultKind))}<div class="row" id="args"></div></div><div id="actionPreview"></div><div class="between"><small>${data.config.mode==='demo'?'本地演示仅提供结算，建议手选明确指令（如讨论/游说/调查）':'已选择模型叙事'} · 自动存档</small><button class="red" id="send">发起讨论（0 AP）→</button></div></section>`}</div>${status()}</div>
  ${past||g.end?'':`<div class="mobile-dock"><button onclick="meeting()">会议厅</button><button onclick="$('#map').click()">地图</button><button onclick="vault()">档案室</button><button onclick="bulletin()">简报</button><button class="red" onclick="document.getElementById('choice').scrollIntoView({behavior:'smooth'})">下达指令</button></div>`}`
  if($('#hideGuide'))$('#hideGuide').onclick=()=>{try{localStorage.setItem('fed197x_guide_hide','1')}catch{}$('#guideBanner')?.remove()}
  if(directorOpen)renderDirectorDrawer()
@@ -750,7 +782,7 @@ function play(i=g.log.length-1){
  const placeOpts=[['','保持原地（当前：'+(w.地点||'中央书记处')+'）'],...SCENE_PLACE_LIST.map(p=>[p,p+(p===w.地点?'（当前）':'')])]
  const discussWhoOpts=[['全体在场','全体在场委员（仅与同处「'+(w.地点||'当前地点')+'」者面对面议事）'],...Object.keys(s.主席团成员).map(n=>{const loc=g.seats?.[n]?.location||'联邦大厦';const same=loc===(w.地点||'一号官邸');return [n,n+'（'+(same?'同场 · '+loc:loc+' · 红机专线')+'）']})]
  $('#args').innerHTML=
-  (k==='应对危机'?arg('应对属性（反应检定）','stat',CRISIS_STATS):'')+
+  (k==='应对危机'?arg('应对属性（反应检定）','stat',CRISIS_STATS):k==='自由行动'?arg('主检定属性','stat',FREE_ACTION_STATS):'')+
   (k==='自由讨论'?arg('讨论对象','who',discussWhoOpts):['议场发言','起草修正案','缔结同盟','交易卷宗','技能','先攻','调查政敌','隔离审查','游说委员','自由行动'].includes(k)?arg('对象','who',Object.keys(s.主席团成员)):'')+
   (k==='自由讨论'?arg('前往地点（0 AP 移动）','place',placeOpts):'')+
   (['拉拢票仓','自由行动'].includes(k)?arg('票仓','bloc',data.blocs):'')+

@@ -165,6 +165,18 @@
   const limit = n => Math.max(-100, Math.min(100, n))
   const clamp0100 = n => Math.max(0, Math.min(100, Math.round(n)))
 
+  function deptName(h) {
+    const src = String((h?.职务 || '') + ' ' + (h?.派系 || ''))
+    if (/书记处|党务/.test(src)) return '书记处'
+    if (/保卫部|内务/.test(src)) return '保卫部'
+    if (/近卫/.test(src)) return '近卫军'
+    if (/部长会议|政务院|经济/.test(src)) return '政务院'
+    if (/宣传|舆论/.test(src)) return '宣传部'
+    if (/军事委员会|元老/.test(src)) return '军委'
+    if (/五大湖|地方/.test(src)) return '五大湖代表团'
+    return h?.派系 || '我方'
+  }
+
   function parseHour(timeText) {
     const m = String(timeText || '').match(/(\d{1,2}):(\d{2})/)
     if (!m) return 9
@@ -200,7 +212,7 @@
       if (!f || typeof f !== 'object') continue
       const kane = activeNames.find(n => n.includes('凯恩')) || f.目标
       const isDeathRelated = /维尔纳|抢救|死亡|封锁|医生|通话|03:17|大清洗/.test(key + f.摘要)
-      f.来源 ??= idx === 0 ? '一号官邸机要室移交' : '书记处秘密渠道'
+      f.来源 ??= idx === 0 ? '一号官邸机要室移交' : deptName(g.sd.主角) + '秘密渠道'
       f.时间 ??= '第' + (g.sd.世界状态.天数 || 1) + '天 · ' + (g.sd.世界状态.时刻 || '凌晨 03:17')
       f.关联人物 ??= [f.目标].filter(Boolean)
       f.证据链 ??= isDeathRelated ? '维尔纳死亡延误疑云' : '权力越界与密谋链'
@@ -208,7 +220,7 @@
       f.已核验 ??= Number(f.可信度 || 75) >= 80
       f.可能伪造 ??= Number(f.可信度 || 75) < 60
       f.已销毁 ??= false
-      f.状态 = f.已销毁 ? '已销毁' : f.转交 ? '已转交' : f.已使用 ? '已公开' : '在库'
+      f.状态 = f.已销毁 ? '已销毁' : f.转交 ? (f.转交 === f.目标 ? '已私了' : '已转交') : f.已使用 ? '已公开' : '在库'
       f.阵营解读 ??= {
         党务系: '可作为程序问责依据，强调制度失序',
         军方系: '警惕借题发挥，更关注是否涉及指挥链安全',
@@ -265,6 +277,7 @@
     g.chronicle ??= []
     g.resolutions ??= []
     g.restraints ??= {}
+    g.actionTurn ??= g.turn || 0
     for (const [n, v] of Object.entries(m)) {
       const idx = names.indexOf(n)
       const pressure = PRESSURES[idx] || PRESSURES[0]
@@ -324,7 +337,7 @@
       return '「当前需要稳住局势，我暂且投赞成，但仍会盯紧' + p.goal + '。」'
     }
     if (vote.startsWith('反对')) {
-      if (a.对玩家态度 <= -20) return '「这项程序明显偏向书记处单方揽权，我明确反对。」'
+      if (a.对玩家态度 <= -20) return '「这项程序明显偏向' + deptName(g.sd.主角) + '单方揽权，我明确反对。」'
       return '「在“' + p.pressure + '”未获保障前，我不能签字放行。」'
     }
     return '「各方分歧尚未弥合，我保留意见，本轮弃权观望。」'
@@ -369,14 +382,23 @@
 
     if (kind === '缔结同盟') {
       check(!g.pacts[who], '已结盟')
-      check(m[who].对玩家态度 >= 0, '态度至少为 0 才可提议结盟')
-      check(money.政治资本 >= 8, '政治资本不足 8')
-      money.政治资本 -= 8
+      check(m[who].对玩家态度 >= -15, '双方敌意过深（态度须 ≥ −15 才可尝试利益妥协结盟）')
+      const fragile = m[who].对玩家态度 < 0
+      const cost = fragile ? 10 : 8
+      check(money.政治资本 >= cost, '政治资本不足 ' + cost + (fragile ? '（脆弱利益同盟需 10 政资）' : ''))
+      money.政治资本 -= cost
       const ok = roll('手腕')
-      m[who].对玩家态度 = limit(m[who].对玩家态度 + (ok ? 20 : -6))
-      if (ok) g.pacts[who] = { turn: g.turn + 1, expiresTurn: g.turn + 6, terms: '共同推动' + g.profiles[who].goal + '，表决时优先协商' }
-      contact(g, who, ok ? '达成政治同盟' : '拒绝结盟', ok ? 20 : -5)
-      receipts.push(who + (ok ? ' 同意结盟，态度 +20' : ' 拒绝结盟，态度 −6'))
+      m[who].对玩家态度 = limit(m[who].对玩家态度 + (ok ? (fragile ? 16 : 20) : -6))
+      const customTerms = String(b.text || '').trim().slice(0, 120)
+      const curAction = g.actionTurn ?? g.turn
+      if (ok) g.pacts[who] = {
+        turn: g.turn + 1,
+        expiresTurn: curAction + (fragile ? 4 : 6),
+        fragile,
+        terms: customTerms || ('共同推动' + g.profiles[who].goal + '，表决时优先协商')
+      }
+      contact(g, who, ok ? (fragile ? '达成脆弱利益同盟' : '达成政治同盟') : '拒绝结盟', ok ? 20 : -5)
+      receipts.push(who + (ok ? (fragile ? ' 勉强同意脆弱利益同盟（限 4 行动轮），态度 +16' : ' 同意结盟，态度 +20') + (customTerms ? '｜约定：「' + customTerms + '」' : '') : ' 拒绝结盟，态度 −6'))
     }
 
     if (kind === '起草修正案') {
@@ -385,14 +407,16 @@
       money.政治资本 -= 5
       const p = g.profiles[who]
       const ok = roll('手腕')
+      const customClause = String(b.text || '').trim().slice(0, 120)
+      const clauseText = customClause || p.pressure
       if (ok) {
         p.conditionMet = true
         m[who].对玩家态度 = limit(m[who].对玩家态度 + 16)
         g.motion.version = (g.motion.version || 1) + 1
         g.motion.clauses = g.motion.clauses.filter(c => c.by !== who)
-        g.motion.clauses.push({ by: who, condition: p.pressure, turn: g.turn + 1 })
+        g.motion.clauses.push({ by: who, condition: clauseText, turn: g.turn + 1 })
         g.motion.text = '《治丧与交接程序修正案 v' + g.motion.version + '》：保留原推举框架，并正式附加条款——' + g.motion.clauses.map(c => '【' + c.by.split('·').at(-1) + '条文】' + c.condition).join('；') + '。'
-        contact(g, who, '议案修正案吸纳其政治条件', 15)
+        contact(g, who, '议案修正案吸纳条件「' + clauseText.slice(0, 32) + '」', 15)
         const protesters = []
         for (const rival of p.opposes || []) {
           if (m[rival]?.状态 === '在任') {
@@ -402,7 +426,7 @@
         }
         const eventText = who.split('·').at(-1) + '对修正案表示认可（态度 +16）' + (protesters.length ? '；但引起 ' + protesters.join('、') + ' 当场质疑（态度 −7）' : '')
         g.floorEvents.push({ turn: g.turn + 1, type: '修正案', text: eventText })
-        receipts.push('起草修正案【成功】已写入「' + p.pressure + '」，' + eventText)
+        receipts.push('起草修正案【成功】已写入「' + clauseText + '」，' + eventText)
       } else {
         m[who].对玩家态度 = limit(m[who].对玩家态度 - 4)
         contact(g, who, '修正案措辞被认为缺乏诚意', -4)
@@ -413,16 +437,39 @@
     if (kind === '交易卷宗') {
       const f = h.机密档案库[b.file]
       check(Object.hasOwn(h.机密档案库, b.file) && !f.已使用 && !f.已销毁, '请选择未用卷宗')
-      check(f.目标 !== who, '不可与卷宗当事人交易')
       check(!g.profiles[who].pledge, '对方还有尚未兑现的承诺')
-      const gain = Math.max(6, Math.round((Number(f.可信度) || 60) / 5))
-      m[who].对玩家态度 = limit(m[who].对玩家态度 + gain)
-      f.已使用 = true; f.转交 = who; f.状态 = '已转交'
-      const text = '以《' + b.file + '》换取下次主席团表决支持'
-      g.profiles[who].pledge = text
-      h.密谋承诺[who] = text
-      contact(g, who, text, 12)
-      receipts.push(who + ' 接收《' + b.file + '》，态度 +' + gain + '，下一次主席团表决履约')
+      if (f.目标 === who) {
+        // 拿当事人黑料私下摊牌/要挟收编
+        if (f.伪造确认) {
+          m[who].对玩家态度 = limit(m[who].对玩家态度 - 15)
+          money.合法性 = Math.max(0, money.合法性 - 8)
+          contact(g, who, '持伪造卷宗要挟反遭识破', -18)
+          receipts.push('私下摊牌《' + b.file + '》【反噬】对方一眼识破这是伪造卷宗，态度 −15，合法性 −8！')
+        } else if (roll('手腕')) {
+          m[who].阴谋进度 = Math.max(0, m[who].阴谋进度 - 15)
+          m[who].对玩家态度 = limit(m[who].对玩家态度 + 4)
+          f.已使用 = true; f.转交 = who; f.状态 = '已私了'
+          const text = '以交还销毁《' + b.file + '》原件逼迫对方下轮表决投赞成'
+          g.profiles[who].pledge = text
+          h.密谋承诺[who] = text
+          contact(g, who, text, 6)
+          receipts.push('【黑料私下摊牌成功】' + who + '被迫接下《' + b.file + '》原件私了，阴谋进度 −15，下一次主席团表决必须履约投赞成！')
+        } else {
+          m[who].对玩家态度 = limit(m[who].对玩家态度 - 14)
+          w.局势紧张度 = clamp0100(w.局势紧张度 + 4)
+          contact(g, who, '黑料要挟失败，双方翻脸', -14)
+          receipts.push('【黑料摊牌失败】' + who + '拒不屈服并警告反击，态度 −14，紧张度 +4（卷宗仍留在库）。')
+        }
+      } else {
+        const gain = Math.max(6, Math.round((Number(f.可信度) || 60) / 5))
+        m[who].对玩家态度 = limit(m[who].对玩家态度 + gain)
+        f.已使用 = true; f.转交 = who; f.状态 = '已转交'
+        const text = '以《' + b.file + '》换取下次主席团表决支持'
+        g.profiles[who].pledge = text
+        h.密谋承诺[who] = text
+        contact(g, who, text, 12)
+        receipts.push(who + ' 接收《' + b.file + '》，态度 +' + gain + '，下一次主席团表决履约')
+      }
     }
 
     if (kind === '核验卷宗') {
@@ -526,11 +573,20 @@
     }
 
     if (kind === '全会表决') {
-      const split = { ...blocs }; delete split[local]
-      for (const p of g.provinces) split[p.name] = { 席位: p.seats, 倾向: p.score }
+      const earlyPlenum = w.天数 < 7
+      if (earlyPlenum) {
+        w.局势紧张度 = clamp0100(w.局势紧张度 + 8)
+        receipts.push('【提前召开紧急全会】第 ' + w.天数 + ' 天仓促召集全会，紧张度 +8，部分代表仓促表态（全会倾向上下浮动 −10）。')
+      }
+      const split = {}
+      for (const [k, v] of Object.entries(blocs)) {
+        if (k === local) continue
+        split[k] = { 席位: v.席位, 倾向: earlyPlenum ? limit(v.倾向 - 10) : v.倾向 }
+      }
+      for (const p of g.provinces) split[p.name] = { 席位: p.seats, 倾向: earlyPlenum ? limit(p.score - 10) : p.score }
       g.sd.地方与部门票仓 = split
       let vote
-      try { vote = run('@vote(追认接班人,范围=全会)') } finally { g.sd.地方与部门票仓 = blocs }
+      try { vote = run('@vote(' + (earlyPlenum ? '提前紧急追认接班人' : '追认接班人') + ',范围=全会)') } finally { g.sd.地方与部门票仓 = blocs }
       g.ratified = vote.passed
       g.sessions.push({ ...vote, detail: receipts.at(-1), turn: g.turn + 1, day: w.天数, time: w.时刻 })
     }
@@ -550,7 +606,7 @@
       目标: who,
       摘要: nextNode ? nextNode.summary + '（线索直指 ' + who + '：' + g.sd.主席团成员[who].当前动向 + '）' : g.sd.主席团成员[who].当前动向,
       可信度: credibility, 已使用: false, 已销毁: false, 状态: '在库',
-      来源: nextNode ? nextNode.source : (possiblyFake ? '黑市匿名递件（来源存疑）' : '书记处秘密核查'),
+      来源: nextNode ? nextNode.source : (possiblyFake ? '黑市匿名递件（来源存疑）' : deptName(g.sd.主角) + '秘密核查'),
       时间: '第' + g.sd.世界状态.天数 + '天 · ' + g.sd.世界状态.时刻,
       关联人物: [who], 证据链: preferChain, 链序: order, 已核验: false, 可能伪造: possiblyFake,
       阵营解读: {
@@ -606,9 +662,10 @@
     const voted = session?.turn === g.turn && session.scope === '主席团'
     g.speeches = {}
     const floorNotes = []
+    const curAction = g.actionTurn ?? g.turn
     for (const v of decisions) {
       const { n } = v, p = g.profiles[n], a = m[n]
-      if (g.pacts[n] && (a.状态 !== '在任' || a.对玩家态度 < 0 || (g.pacts[n].expiresTurn && g.turn > g.pacts[n].expiresTurn))) {
+      if (g.pacts[n] && (a.状态 !== '在任' || a.对玩家态度 < (g.pacts[n].fragile ? -10 : 0) || (g.pacts[n].expiresTurn && curAction > g.pacts[n].expiresTurn))) {
         delete g.pacts[n]
         g.contacts.push({ name: n, text: '第' + g.turn + '轮 · 同盟解除' })
       }
@@ -671,6 +728,6 @@
   return {
     ensure, prepare, sync, privateView, finish, brief, relation, stance, publicStance,
     contact, voices, getSchedule, dossierChains, createInvestigationDossier, tickProvinces, ensureDossiers,
-    ensureLocations, updateLocations, applyDirectorLocations, presenceMap, CAPITAL_LOCATIONS
+    ensureLocations, updateLocations, applyDirectorLocations, presenceMap, CAPITAL_LOCATIONS, deptName
   }
 })

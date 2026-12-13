@@ -57,7 +57,7 @@ function meeting(replay = false) {
   const roomActions = g.end ? '' : `<div class="roomactions">
     <button id="callvote" class="red">主席团表决 · 1 AP</button>
     <button id="customMotion">自拟决议表决 · 1 AP</button>
-    <button id="congress" ${!g.auth || g.sd.世界状态.天数 !== 7 ? 'disabled' : ''}>全会表决 · 1 AP</button>
+    <button id="congress" ${!g.auth || g.sd.世界状态.天数 < 5 ? 'disabled' : ''}>${g.sd.世界状态.天数 < 7 ? '提前紧急全会 · 1 AP' : '全会表决 · 1 AP'}</button>
     <button id="replaySpeech">轮流发言演示</button>
     <small>通过须 4 票。可表决主线授权，或点「自拟决议表决」提出代理主席、限制内务部须报批等约束性议案（规则与 AI 双重生效）。</small>
   </div>`
@@ -217,7 +217,7 @@ function myNetwork() {
     ${g.pacts[n] ? '<p>盟约：' + esc(g.pacts[n].terms) + (g.pacts[n].expiresTurn ? '（有效期至第 ' + g.pacts[n].expiresTurn + ' 轮）' : '') + '</p>' : ''}
     ${promises.map(([k, v]) => '<p>密约：' + esc(k) + ' · ' + esc(v) + '</p>').join('')}
     ${history.map(x => '<div class="result">' + esc(x.name) + '　' + esc(x.text) + '</div>').join('') || '<small>尚无交往记录</small>'}
-    ${i && !g.end && m.状态 === '在任' ? `<div class="roomactions"><button id="lobby">游说</button><button id="draftClause" ${s.conditionMet || g.sd.主角.政治资源.政治资本 < 5 ? 'disabled' : ''}>写修正案</button><button id="ally" ${m.对玩家态度 < 0 || g.pacts[n] || g.sd.主角.政治资源.政治资本 < 8 ? 'disabled' : ''}>提议结盟</button><small>结盟需态度 ≥ 0、消耗 8 政治资本；修正案消耗 5 政治资本。</small></div>` : ''}`
+    ${i && !g.end && m.状态 === '在任' ? `<div class="roomactions"><button id="lobby">游说</button><button id="draftClause" ${s.conditionMet || g.sd.主角.政治资源.政治资本 < 5 ? 'disabled' : ''}>写修正案</button><button id="ally" ${m.对玩家态度 < -15 || g.pacts[n] || g.sd.主角.政治资源.政治资本 < (m.对玩家态度 < 0 ? 10 : 8) ? 'disabled' : ''}>${m.对玩家态度 < 0 ? '脆弱结盟(10政资)' : '提议结盟(8政资)'}</button><small>正常结盟需态度 ≥ 0（8 政资）；−15 ~ −1 可耗 10 政资尝试脆弱利益同盟。均可在输入框自写条款。</small></div>` : ''}`
     if ($('#ally')) {
       $('#ally').onclick = () => delegate('缔结同盟', { who: n })
       $('#lobby').onclick = () => delegate('游说委员', { who: n })
@@ -331,7 +331,8 @@ function vault() {
       ${f.转交 ? '<div class="result">接收人：' + esc(f.转交) + '</div>' : !f.已使用 && !f.已销毁 && !g.end ? `<div class="roomactions">
         <button data-verify="${i}" ${f.已核验 ? 'disabled' : ''}>核验真伪</button>
         <button data-leak="${i}" class="red">公开证据</button>
-        <button data-swap="${i}">交换支持</button>
+        <select data-swap-who="${i}" aria-label="选择交易对象">${Object.keys(g.seats).filter(n => g.sd.主席团成员[n].状态 === '在任' && !g.sd.主角.密谋承诺[n]).map(n => `<option value="${esc(n)}">${esc(n.split('·').at(-1))}${n === f.目标 ? '（当事人·私下摊牌）' : ''}</option>`).join('')}</select>
+        <button data-swap="${i}">交易/摊牌</button>
         <button data-burn="${i}">销毁</button>
       </div>` : ''}
     </section>`
@@ -343,8 +344,10 @@ function vault() {
   document.querySelectorAll('[data-leak]').forEach(el => el.onclick = () => delegate('公开卷宗', { file: files[+el.dataset.leak][0] }))
   document.querySelectorAll('[data-burn]').forEach(el => el.onclick = () => delegate('销毁卷宗', { file: files[+el.dataset.burn][0] }))
   document.querySelectorAll('[data-swap]').forEach(el => el.onclick = () => {
-    const [file, f] = files[+el.dataset.swap]
-    const who = Object.keys(g.seats).find(n => n !== f.目标 && g.sd.主席团成员[n].状态 === '在任' && !g.sd.主角.密谋承诺[n])
+    const idx = +el.dataset.swap
+    const [file] = files[idx]
+    const selEl = document.querySelector('[data-swap-who="' + idx + '"]')
+    const who = selEl?.value
     if (!who) return alert('当前没有合适的接收人')
     delegate('交易卷宗', { file, who })
   })
