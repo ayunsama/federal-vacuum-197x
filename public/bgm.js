@@ -11,7 +11,7 @@
   const TRACKS = {
     ambient: { id: 'ambient', name: '寻常 · 深夜政务', sub: '64 BPM · D小调弦乐与钟摆', bpm: 64 },
     dispute: { id: 'dispute', name: '争执 · 密室交锋', sub: '108 BPM · 紧绷小二度与心悸鼓', bpm: 108 },
-    council: { id: 'council', name: '主席团表决 · 激辩唱票', sub: '144 BPM · 弹丸式急促鼓点与交锋贝斯', bpm: 144, subdiv: 4 },
+    council: { id: 'council', name: '主席团表决 · 激辩唱票', sub: '142 BPM · 宽声场电音摇滚激辩母带', bpm: 142, subdiv: 4, audioUrl: 'audio/bgm_council.mp3?v=20261214i' },
     wargame: { id: 'wargame', name: '首都军推 · 戒严沙盘', sub: '126 BPM · 冷战军鼓与电报短波', bpm: 126 }
   }
 
@@ -38,6 +38,9 @@
   let stepIndex = 0
   let isDucking = false
   let activeTrackBus = null
+  let activeBufferSource = null
+  let playSeq = 0
+  const decodedCache = new Map()
 
   function loadCfg() {
     try {
@@ -112,16 +115,47 @@
     return true
   }
 
-  function makeTrackBus() {
+  function makeTrackBus({ sendReverb = true } = {}) {
     const g = ctx.createGain()
     g.gain.setValueAtTime(0.0001, ctx.currentTime)
-    g.gain.exponentialRampToValueAtTime(1.0, ctx.currentTime + 0.9)
+    g.gain.exponentialRampToValueAtTime(1.0, ctx.currentTime + 0.65)
     g.connect(dryBus)
-    const send = ctx.createGain()
-    send.gain.value = 0.65
-    g.connect(send)
-    send.connect(wetBus)
+    if (sendReverb) {
+      const send = ctx.createGain()
+      send.gain.value = 0.65
+      g.connect(send)
+      send.connect(wetBus)
+    }
     return g
+  }
+
+  function fadeOutCurrent() {
+    if (schedulerTimer) { clearInterval(schedulerTimer); schedulerTimer = null }
+    if (activeBufferSource) {
+      const oldSrc = activeBufferSource
+      activeBufferSource = null
+      setTimeout(() => { try { oldSrc.stop(); oldSrc.disconnect() } catch {} }, 850)
+    }
+    if (activeTrackBus && ctx) {
+      const oldBus = activeTrackBus
+      activeTrackBus = null
+      try {
+        oldBus.gain.cancelScheduledValues(ctx.currentTime)
+        oldBus.gain.setValueAtTime(Math.max(0.0001, oldBus.gain.value), ctx.currentTime)
+        oldBus.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.65)
+        setTimeout(() => { try { oldBus.disconnect() } catch {} }, 900)
+      } catch {}
+    }
+  }
+
+  async function loadAudioBuffer(url) {
+    if (decodedCache.has(url)) return decodedCache.get(url)
+    const res = await fetch(url)
+    if (!res.ok) throw new Error('BGM HTTP ' + res.status)
+    const ab = await res.arrayBuffer()
+    const audioBuf = await ctx.decodeAudioData(ab)
+    decodedCache.set(url, audioBuf)
+    return audioBuf
   }
 
   // ===== 乐器合成原语 =====
@@ -475,20 +509,11 @@
     }
   }
 
-  function startScheduler(trackId) {
-    if (schedulerTimer) { clearInterval(schedulerTimer); schedulerTimer = null }
-    if (activeTrackBus && ctx) {
-      const oldBus = activeTrackBus
-      try {
-        oldBus.gain.cancelScheduledValues(ctx.currentTime)
-        oldBus.gain.setValueAtTime(Math.max(0.0001, oldBus.gain.value), ctx.currentTime)
-        oldBus.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.9)
-        setTimeout(() => { try { oldBus.disconnect() } catch {} }, 1100)
-      } catch {}
-    }
-
+  function startSynthScheduler(trackId, seq) {
+    if (seq !== playSeq) return
+    fadeOutCurrent()
     currentTrack = trackId
-    activeTrackBus = makeTrackBus()
+    activeTrackBus = makeTrackBus({ sendReverb: true })
     stepIndex = 0
     nextStepTime = ctx.currentTime + 0.06
     const bpm = TRACKS[trackId]?.bpm || 72
@@ -506,6 +531,35 @@
     syncUi()
   }
 
+  function startScheduler(trackId) {
+    const seq = ++playSeq
+    const meta = TRACKS[trackId]
+    if (meta && meta.audioUrl) {
+      currentTrack = trackId
+      syncUi()
+      loadAudioBuffer(meta.audioUrl).then(audioBuf => {
+        if (seq !== playSeq || !ctx || !cfg.enabled) return
+        fadeOutCurrent()
+        // 高精度离线渲染母带自带专业混响与立体声场，直通 dryBus 保持通透清晰，同时享有音量与 TTS 闪避
+        const bus = makeTrackBus({ sendReverb: false })
+        const src = ctx.createBufferSource()
+        src.buffer = audioBuf
+        src.loop = true
+        src.connect(bus)
+        src.start(0)
+        activeTrackBus = bus
+        activeBufferSource = src
+        currentTrack = trackId
+        syncUi()
+      }).catch(() => {
+        // 极端离线/加载异常时自动兜底回退到程序合成
+        if (seq === playSeq && ctx && cfg.enabled) startSynthScheduler(trackId, seq)
+      })
+      return
+    }
+    startSynthScheduler(trackId, seq)
+  }
+
   function play(trackId = targetTrack, { manual = false } = {}) {
     if (!TRACKS[trackId]) trackId = 'ambient'
     targetTrack = trackId
@@ -515,7 +569,7 @@
       saveCfg({ enabled: true })
     }
     if (!ensureAudio()) return
-    if (currentTrack === trackId && schedulerTimer) {
+    if (currentTrack === trackId && (schedulerTimer || activeBufferSource)) {
       syncUi()
       return
     }
@@ -531,15 +585,8 @@
   }
 
   function stop() {
-    if (schedulerTimer) { clearInterval(schedulerTimer); schedulerTimer = null }
-    if (activeTrackBus && ctx) {
-      try {
-        activeTrackBus.gain.cancelScheduledValues(ctx.currentTime)
-        activeTrackBus.gain.setValueAtTime(Math.max(0.0001, activeTrackBus.gain.value), ctx.currentTime)
-        activeTrackBus.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.35)
-      } catch {}
-      activeTrackBus = null
-    }
+    playSeq++
+    fadeOutCurrent()
     currentTrack = null
     manualLock = false
     syncUi()

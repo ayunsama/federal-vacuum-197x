@@ -26,7 +26,7 @@ function collectAssets() {
     }
   }
   addFile('tts-service.cjs')
-  for (const dir of ['data', 'public', 'public/engine', 'public/img']) {
+  for (const dir of ['data', 'public', 'public/engine', 'public/img', 'public/audio']) {
     const absDir = path.join(ROOT, dir)
     if (!fs.existsSync(absDir)) continue
     for (const f of fs.readdirSync(absDir)) {
@@ -239,6 +239,9 @@ const MIME = {
   css: 'text/css; charset=utf-8',
   html: 'text/html; charset=utf-8',
   png: 'image/png',
+  mp3: 'audio/mpeg',
+  ogg: 'audio/ogg',
+  wav: 'audio/wav',
   json: 'application/json; charset=utf-8'
 };
 
@@ -289,7 +292,7 @@ http.createServer(async (req, res) => {
     }
     const f = pathname === '/' ? 'index.html' : pathname.slice(1);
     const assetKey = 'public/' + f;
-    check(/^(index\\.html|app\\.js|council\\.js|tts\\.js|bgm\\.js|council\\.css|style\\.css|web-host\\.js|engine\\/[a-z0-9-]+\\.js|img\\/[a-z_]+\\.png)$/.test(f) && ASSET_KEYS.has(assetKey), '未找到');
+    check(/^(index\\.html|app\\.js|council\\.js|tts\\.js|bgm\\.js|council\\.css|style\\.css|web-host\\.js|engine\\/[a-z0-9-]+\\.js|img\\/[a-z_]+\\.png|audio\\/[a-z0-9_-]+\\.(mp3|ogg|wav))$/.test(f) && ASSET_KEYS.has(assetKey), '未找到');
     const ext = f.split('.').pop();
     res.setHeader('Content-Type', MIME[ext] || 'application/octet-stream');
     res.end(readBin(assetKey));

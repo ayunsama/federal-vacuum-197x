@@ -202,9 +202,9 @@ http.createServer(async (req, res) => {
       return
     }
     const f = pathname === '/' ? 'index.html' : pathname.slice(1)
-    check(/^(index\.html|app\.js|council\.js|tts\.js|bgm\.js|council\.css|style\.css|web-host\.js|engine\/[a-z0-9-]+\.js|img\/[a-z_]+\.png)$/.test(f) && fs.existsSync('public/' + f), '未找到')
+    check(/^(index\.html|app\.js|council\.js|tts\.js|bgm\.js|council\.css|style\.css|web-host\.js|engine\/[a-z0-9-]+\.js|img\/[a-z_]+\.png|audio\/[a-z0-9_-]+\.(mp3|ogg|wav))$/.test(f) && fs.existsSync('public/' + f), '未找到')
     const ext = f.split('.').pop()
-    res.setHeader('Content-Type', ({ js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', html: 'text/html; charset=utf-8', png: 'image/png' })[ext])
+    res.setHeader('Content-Type', ({ js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', html: 'text/html; charset=utf-8', png: 'image/png', mp3: 'audio/mpeg', ogg: 'audio/ogg', wav: 'audio/wav' })[ext])
     res.end(fs.readFileSync('public/' + f))
   } catch (e) {
     res.writeHead(400, { 'Content-Type': 'application/json' })
