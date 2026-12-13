@@ -300,6 +300,7 @@
         stance: council.stance(a),
         publicStance: council.publicStance(g, n),
         relation: council.relation(g, n),
+        location: g.locations?.[n] || '联邦大厦',
         goal: g.profiles[n].goal,
         pressure: g.profiles[n].pressure,
         pressureQuote: g.profiles[n].pressureQuote,
@@ -395,10 +396,15 @@
         check(!a.error, a.error); receipts.push(strip(a.text)); events.push(...a.events); return a.events.at(-1)
       }
       const NO_CHOICE_ENDING = '严禁在正文或 NPC 台词结尾让角色转向玩家发问“你打算先做A还是先做B / 接下来怎么办 / 怎么选”；行动建议只放在 options 数组里，正文必须以冷峻的场景留白、物理细节、沉默对峙或人物单方表态收尾。'
+      const LOCATION_IRON_RULE = '【空间与在场铁律】严格遵守「当前在场委员」与「不在场委员与真实所在地点」：绝对严禁让身处异地或未抵京（如匹兹堡/进京专列）的委员闪现进入当前房间！若玩家点名与不在场委员交谈，必须描写为红色加密专线电话、电报或转述；若已在华盛顿的同僚在剧情中驱车抵达或离开，可在可选字段 seatLocations（如{"玛格丽特·霍恩":"一号官邸"}）中同步其新位置。'
+      const MEMORY_RULE = 'memory 为 800 至 1200 字结构化长摘要，严禁随意删去前文关键事件、私下承诺、人物行踪与未回收伏笔；请按【重大节点】【各人态度与密约】【已露线索与伏笔】【当下焦点】四段增量更新。'
+      const pushChronicle = (label, detail) => {
+        g.chronicle = [...(g.chronicle || []), '第' + w.天数 + '天 ' + w.时刻 + '｜' + (w.地点 || '华盛顿') + '｜' + label + '｜' + String(detail || '').replace(/\s+/g, ' ').slice(0, 90)].slice(-28)
+      }
       const compactRecent = slice => slice.map((item, idx, arr) => ({
         title: item.title,
         action: item.action,
-        body: idx === arr.length - 1 ? String(item.body || '').slice(0, 800) : String(item.body || '').slice(0, 260),
+        body: idx === arr.length - 1 ? String(item.body || '').slice(0, 900) : String(item.body || '').slice(0, 320),
         ...(item.receipts ? { receipts: item.receipts } : {})
       }))
       if (kind === '应对危机') {
@@ -444,13 +450,16 @@
           const scope = [action, crisisText, w.地点, g.log.at(-1).body.slice(-800)].join(' ')
           const lore = card.character_book.entries.filter(a => a.enabled && ![3, 4, 5, 6, 7, 8, 30, 32, 33].includes(a.id) && (!s.替位原名 || !a.comment.includes(s.替位原名)) && (a.constant || a.id >= 901 || a.keys.some(k => scope.includes(k)))).map(a => a.comment + '\n' + strip(a.content))
           const styles = bridge.styles(c, rand)
-          const v = await llm(c, '你是联邦真空叙事导演。当前为【突发危机反应轮（0 AP）】，玩家正在紧急应对突发审查或政敌突袭，时间不会推进。严格按检定回执的成功/失败结果写出 400 至 800 字紧张交锋，不修改变量、不额外推进时钟。' + NO_CHOICE_ENDING + '输出 {title,body,options,cg,location,memory,mood,dispatch}。角色对白格式为{角色全名}：<头像代号|神态>台词</头像代号>。' + styles.join('\n'), {
+          const presence = council.presenceMap(g, names)
+          const v = await llm(c, '你是联邦真空叙事导演。当前为【突发危机反应轮（0 AP）】，玩家正在紧急应对突发审查或政敌突袭，时间不会推进。严格按检定回执的成功/失败结果写出 400 至 800 字紧张交锋，不修改变量、不额外推进时钟。' + LOCATION_IRON_RULE + NO_CHOICE_ENDING + MEMORY_RULE + '输出 {title,body,options,cg,location,seatLocations,memory,mood,dispatch}。角色对白格式为{角色全名}：<头像代号|神态>台词</头像代号>。' + styles.join('\n'), {
+            当前地点: w.地点, 当前在场委员: presence.here, 不在场委员与真实所在地点: presence.away,
             突发危机: crisisText, 应对方式: stat, 玩家举措: t || '沉着反制', 检定结果: ok ? '成功化解' : '处置失利', 回执: receipts,
             人物代号: [...people, ...npc].map(a => [a.姓名 || a.name, a.id]), 背景: lore, 身份: h, 公开局势: forecast(g, action),
-            近期: compactRecent(g.log.slice(-3)), 摘要: g.memory, 场景键: scenes
+            客观事件编年_不可篡改: g.chronicle || [], 近期: compactRecent(g.log.slice(-3)), 摘要: g.memory, 场景键: scenes
           })
           check(typeof v.body === 'string' && v.body.length, '叙事为空')
-          g.memory = String(v.memory || g.memory).slice(0, 800)
+          council.applyDirectorLocations(g, names, v.seatLocations)
+          g.memory = String(v.memory || g.memory).slice(0, 1800)
           const parsed = parse(v.body)
           check(parsed.body, '未返回可见剧情，危机应对未保存')
           next = { ...parsed, title: String(v.title || next.title), options: Array.isArray(v.options) && v.options.length ? v.options.slice(0, 4).map(String) : next.options, cg: scenes.includes(v.cg) ? v.cg : parsed.cg || '', mood: parsed.mood || String(v.mood || ''), dispatch: (parsed.dispatch.length ? parsed.dispatch : Array.isArray(v.dispatch) ? v.dispatch : []).slice(0, 2).map(String) }
@@ -458,6 +467,7 @@
         const snapshot = resources(pr, w)
         const changes = Object.entries(snapshot).filter(([k, v]) => v !== before[k]).map(([k, v]) => [k, v - before[k]])
         const deltas = Object.entries(snapshot).filter(([k, v]) => v !== before[k]).map(([k, v]) => ({ label: k, from: before[k], to: v, delta: v - before[k], reason: '危机应对 · ' + stat, category: 'resource' }))
+        pushChronicle('危机应对(' + stat + ')', (ok ? '化解：' : '受挫：') + crisisText)
         g.log.push({ ...next, kind, isReaction: true, action, location: w.地点, receipts, day: w.天数, time: w.时刻, changes, deltas })
         g._history = [...prevHistory, preTurnSnapshot].slice(-MAX_HISTORY)
         return g
@@ -481,21 +491,26 @@
         const action = (moved ? '前往' + place + ' · ' : '') + '自由讨论 ' + who + (t ? ' ' + t : '')
         g.turn++
         council.brief(g, kind)
+        const presence = council.presenceMap(g, names)
+        const targetAway = !isGroupDiscuss && !presence.here.includes(who)
+        const targetLoc = !isGroupDiscuss ? (g.locations?.[who] || '异地') : ''
         const activeSeats = Object.fromEntries(active.map(n => [n, {
+          所在地点: g.locations?.[n] || '联邦大厦',
+          是否同场: presence.here.includes(n),
           口风: g.seats?.[n]?.publicStance || m[n].状态,
           关系: g.seats?.[n]?.relation || '',
           政治压力: g.seats?.[n]?.pressure || '',
           近期发言: g.seats?.[n]?.speech || ''
         }]))
-        const focusName = isGroupDiscuss ? active[0] : who
+        const focusName = isGroupDiscuss ? (presence.here[0] || active[0]) : who
         const seat = g.seats?.[focusName] || {}
         const targetObj = people.find(p => p.姓名 === focusName)
         const targetId = targetObj?.id || ''
         let next = {
-          title: (moved ? '抵达' + place + ' · ' : isGroupDiscuss ? '议场多人交谈' : '议事交谈 · ' + who.split('·').at(-1)),
+          title: (moved ? '抵达' + place + ' · ' : isGroupDiscuss ? '议场多人交谈' : (targetAway ? '红机连线 · ' : '议事交谈 · ') + who.split('·').at(-1)),
           body: isGroupDiscuss
-            ? `<content>${moved ? '你乘专车抵达' + place + '，室内众人齐齐望了过来。\n\n' : ''}{${focusName}}：<${targetId}|审视>“${seat.speech || '先把条件摆在桌上，大家一起把话说透。'}”</${targetId}>\n\n在座各位主席团委员神色各异，空气中弥漫着无声的试探。（当前地点：${w.地点}；在任委员共 ${active.length} 席均已加载人设，可继续多人讨论，或切换「行动轮」正式拍板。）</content>`
-            : `<content>${moved ? '你乘专车抵达' + place + '，穿过戒备森严的走廊。\n\n' : ''}{${who}}：<${targetId}|审视>“${seat.speech || '先把你的条件摆到桌面上，我们慢慢谈。'}”</${targetId}>\n\n对方神色沉静，目光在你与桌上的卷宗之间停留片刻。（当前地点：${w.地点}；对方公开口风：${seat.publicStance || m[who].状态}；政治压力：${seat.pressure || '暂无'}。你可以继续追问细节，或切换「行动轮」正式拍板。）</content>`,
+            ? `<content>${moved ? '你乘专车抵达' + place + '。\n\n' : ''}${presence.here.length ? `{${focusName}}：<${targetId}|审视>“${seat.speech || '先把条件摆在桌上，大家一起把话说透。'}”</${targetId}>\n\n当前同处「${w.地点}」的委员：${presence.here.map(x => x.split('·').at(-1)).join('、')}。其余委员身处异地（${Object.entries(presence.away).map(([k, v]) => k.split('·').at(-1) + '：' + v).join('；') || '无'}）。` : `当前「${w.地点}」暂无其他主席团委员在场。你可选择动身前往其他地点，或通过红机专线致电异地同僚。`}</content>`
+            : `<content>${moved ? '你乘专车抵达' + place + '。\n\n' : ''}${targetAway ? '（你拿起红色加密专线，接通了身处「' + targetLoc + '」的' + who + '）\n\n' : ''}{${who}}：<${targetId}|审视>“${seat.speech || '先把你的条件摆到桌面上，我们慢慢谈。'}”</${targetId}>\n\n（当前你的位置：${w.地点}；对方位置：${targetLoc || w.地点}；对方公开口风：${seat.publicStance || m[who].状态}。）</content>`,
           options: isGroupDiscuss ? [
             '继续追问在场各位委员对当前议案与遗嘱的真实态度',
             '点名向其中一位关键委员私下试探筹码与底线',
@@ -516,17 +531,22 @@
             .map(a => a.comment + '\n' + (a.id >= 901 ? stripCombatLines(strip(a.content)) : strip(a.content)))
           const styles = bridge.styles(c, rand)
           const discussRule = isGroupDiscuss
-            ? '当前为【多人议事讨论轮（0 AP）】，多名在场主席团委员可根据各自人设与立场自然接话、插话、互相试探或反驳。'
-            : '当前为【场景与交谈轮（0 AP）】，玩家主要面向「' + who + '」交谈，但若现场已有其他同僚在场也可合乎情理地插话呼应。'
-          const v = await llm(c, '你是联邦真空叙事导演。' + discussRule + (moved ? '玩家本轮刚动身前往「' + place + '」。' : '') + '本轮时间不会推进、也不产生数值与票数结算。请根据当前地点、在场角色人设、公开口风、私下关系与近期剧情，写出 400 至 750 字的细腻场景与对话交锋。严格不修改变量、不编造已发生的表决/抓捕/时间推进结果、不泄露未被发现的绝密。' + NO_CHOICE_ENDING + '输出 {title,body,options,cg,location,memory,mood,dispatch}。角色对白格式为{角色全名}：<头像代号|神态>台词</头像代号>；options 为 4 条可继续追问或转入正式行动的建议。' + styles.join('\n'), {
-            当前地点: w.地点, 本轮是否移动: moved, 讨论范围: isGroupDiscuss ? '全体在场委员（多人议事）' : who, 玩家发言: t || '抵达现场并观察周围动静',
+            ? '当前为【多人议事讨论轮（0 AP）】，只有「当前在场委员」可直接面对面交谈与互相插话，绝不可让「不在场委员」闪现进屋。'
+            : targetAway
+              ? '当前为【跨地红机通话轮（0 AP）】，玩家在「' + w.地点 + '」，对方「' + who + '」身处「' + targetLoc + '」，双方必须通过红色加密专线电话或电报交谈，严禁写成面对面同处一室。'
+              : '当前为【场景与交谈轮（0 AP）】，玩家与「' + who + '」同处「' + w.地点 + '」面对面交谈，同场其余委员也可自然呼应。'
+          const v = await llm(c, '你是联邦真空叙事导演。' + discussRule + (moved ? '玩家本轮刚动身前往「' + place + '」。' : '') + '本轮时间不会推进、也不产生数值与票数结算。请根据当前地点、在场角色人设、公开口风、私下关系与近期剧情，写出 400 至 750 字的细腻场景与对话交锋。严格不修改变量、不编造已发生的表决/抓捕/时间推进结果、不泄露未被发现的绝密。' + LOCATION_IRON_RULE + NO_CHOICE_ENDING + MEMORY_RULE + '输出 {title,body,options,cg,location,seatLocations,memory,mood,dispatch}。角色对白格式为{角色全名}：<头像代号|神态>台词</头像代号>；options 为 4 条可继续追问或转入正式行动的建议。' + styles.join('\n'), {
+            当前地点: w.地点, 本轮是否移动: moved, 讨论范围: isGroupDiscuss ? '全体在场委员（多人议事）' : who + (targetAway ? '（异地红机通话）' : '（同场面谈）'),
+            当前在场委员: presence.here, 不在场委员与真实所在地点: presence.away,
+            玩家发言: t || '抵达现场并观察周围动静',
             在场席位公开状态: activeSeats,
             主角与先主席最后一面: codex?.LAST_AUDIENCES?.[g.i] || null,
             人物代号: [...people, ...npc].map(a => [a.姓名 || a.name, a.id]), 背景: lore, 身份: h, 公开局势: forecast(g, action),
-            近期: compactRecent(g.log.slice(-4)), 摘要: g.memory, 场景键: scenes
+            客观事件编年_不可篡改: g.chronicle || [], 近期: compactRecent(g.log.slice(-4)), 摘要: g.memory, 场景键: scenes
           })
           check(typeof v.body === 'string' && v.body.length, '叙事为空')
-          g.memory = String(v.memory || g.memory).slice(0, 800)
+          council.applyDirectorLocations(g, names, v.seatLocations)
+          g.memory = String(v.memory || g.memory).slice(0, 1800)
           const parsed = parse(v.body)
           check(parsed.body, '未返回可见剧情，讨论未保存')
           next = { ...parsed, title: String(v.title || next.title), options: Array.isArray(v.options) && v.options.length ? v.options.slice(0, 4).map(String) : next.options, cg: scenes.includes(v.cg) ? v.cg : parsed.cg || next.cg, mood: parsed.mood || String(v.mood || ''), dispatch: (parsed.dispatch.length ? parsed.dispatch : Array.isArray(v.dispatch) ? v.dispatch : []).slice(0, 2).map(String) }
@@ -534,6 +554,7 @@
           const parsedDemo = parse(next.body)
           next = { ...next, ...parsedDemo }
         }
+        pushChronicle(moved ? '前往' + place + '·讨论' : '讨论(' + (isGroupDiscuss ? '全体' : who.split('·').at(-1)) + ')', t || '观察现场动静')
         g.log.push({ ...next, kind, isDiscuss: true, action, location: w.地点, receipts, day: w.天数, time: w.时刻, changes: [], deltas: [] })
         g._history = [...prevHistory, preTurnSnapshot].slice(-MAX_HISTORY)
         return g
@@ -675,14 +696,14 @@
         let v = fallback
         if (c.mode === 'multi') {
           try {
-            const out = await llm(c, '扮演单一政敌，依据自己立场和有限情报作独立决定。结合个人记忆修正判断。返回 {action,bloc,intent,judgment,speech,partner,move}，partner选同僚关系中的一人，move从结盟、交易、密谋、背叛中选择，背叛需盟约，结盟需信任至少20，judgment是私下对玩家的评价，speech是30字内的本轮公开发言，不得泄露私下情报，行动和票仓必须从候选选取，意图限50字。', { 姓名: n, 同僚关系: factions.own(g, n), 独立记忆: profile, 本人: strip(W[901 + names.indexOf(n)]), 状态: a, 公开局势: forecast(g, kind === '议场发言' ? action : '未披露'), 上轮意图: g.minds[n], 候选: plots, 票仓: blocs }, true)
+            const out = await llm(c, '扮演单一政敌，依据自己立场和有限情报作独立决定。结合个人记忆修正判断。返回 {action,bloc,intent,judgment,speech,partner,move,location}，partner选同僚关系中的一人，move从结盟、交易、密谋、背叛中选择，背叛需盟约，结盟需信任至少20，judgment是私下对玩家的评价，speech是30字内的本轮公开发言，不得泄露私下情报，location为本轮你在华盛顿的去向（若你尚在匹兹堡未抵京则保持原地），行动和票仓必须从候选选取，意图限50字。', { 姓名: n, 当前地点: g.locations?.[n] || '联邦大厦', 合法地点: council.CAPITAL_LOCATIONS, 同僚关系: factions.own(g, n), 独立记忆: profile, 本人: strip(W[901 + names.indexOf(n)]), 状态: a, 公开局势: forecast(g, kind === '议场发言' ? action : '未披露'), 上轮意图: g.minds[n], 候选: plots, 票仓: blocs }, true)
             if (out && plots.includes(out.action) && blocs.includes(out.bloc)) v = out
           } catch (err) {
             if (!/JSON/.test(err?.message || '')) throw err
           }
         }
         g.minds[n] = String(v.intent || '').slice(0, 80)
-        return { n, pair: factions.proposal(g, n, v, rand), speech: typeof v.speech === 'string' ? v.speech.slice(0, 100) : '', judgment: typeof v.judgment === 'string' ? v.judgment.slice(0, 100) : '', action: v.action, bloc: v.bloc, priority: rand(35) - profile.trust / 3 + a.阴谋进度 / 4 - a.对玩家态度 / 3 }
+        return { n, pair: factions.proposal(g, n, v, rand), speech: typeof v.speech === 'string' ? v.speech.slice(0, 100) : '', judgment: typeof v.judgment === 'string' ? v.judgment.slice(0, 100) : '', action: v.action, bloc: v.bloc, location: typeof v.location === 'string' ? v.location : '', priority: rand(35) - profile.trust / 3 + a.阴谋进度 / 4 - a.对玩家态度 / 3 }
       }))
       decisions.sort((a, b) => b.priority - a.priority)
       for (const v of decisions.filter(v => m[v.n].对玩家态度 < 0).slice(0, tick ? 2 : 1)) {
@@ -693,6 +714,8 @@
       }
       const contacts = factions.settle(g, decisions, rand)
       for (const x of contacts.filter(x => x.known)) receipts.push('主席团动态 · ' + x.n + ' → ' + x.b + ' · ' + x.action + ' · ' + x.detail)
+      const locAlerts = council.updateLocations(g, names, decisions, kind, tick)
+      for (const aText of locAlerts) receipts.push(aText)
       guard(s); g.turn++; council.sync(g); council.finish(g, names, decisions, kind, who, t)
       const tier = [30, 60, 85].filter(k => w.局势紧张度 >= k).length, stage = w.当前阶段 === '丧期第一夜' ? 0 : w.当前阶段 === '主席团拉锯' ? 1 : 2
       const crisis = (W[30] || '').split('\n').filter(l => /^- \d/.test(l))[stage * 4 + tier]?.split('：').pop()?.split('；')[0] || ''
@@ -707,13 +730,16 @@
         lore.push(strip(W[3].match(/<阶段规则_[^>]+>[\s\S]*?<\/阶段规则_[^>]+>/g)[stage]))
         const styles = bridge.styles(c, rand)
         if (c.mode === 'single' && kind === '议场发言') styles.push('本轮是公开讨论。另返回 speeches 对象，以在任委员全名为键，逐人写一句回应玩家发言的公开台词。不得公开密谋。')
-        const v = await llm(c, '你是联邦真空叙事导演，仅负责小说叙事。以已结算回执为准，不修改变量，不打印数值、幕后推演或宏，不泄漏未被发现的密谋。不要代玩家决定。' + NO_CHOICE_ENDING + '输出 {title,body,options,cg,location,memory,mood,dispatch}。mood为场景氛围。dispatch是可选数组，最多两条“地点|同步发生的公开事件”，不可泄露秘密。body 600至1200字，分段，角色对白格式为{角色全名}：<头像代号|神态>台词</头像代号>，未执行的意图不能写成事实。只在证据充分后揭露死亡真相；options 为4条可点击的具体行动字符串；cg 只能从场景键选或留空，location为本轮落点，memory总结最新局势和伏笔400字以内。' + styles.join('\n'), {
-          政敌间往来仅导演可见_只有known为真才可公开: contacts, 每日日程: council.getSchedule(g), 当前议案: g.motion, 证据链进度: council.dossierChains(g), 地方局势: g.provinces, 议场发言: g.speeches, 同盟: g.pacts, 本日简报: g.bulletins.at(-1), 主角与先主席最后一面: codex?.LAST_AUDIENCES?.[g.i] || null, 人物代号: [...people, ...npc].map(a => [a.姓名 || a.name, a.id]), 背景: lore, 身份: h, 实际局势: forecast(g, action), 境外: s.境外态势, 战区: s.战区, 配角: kind === '接触配角' ? (npc.find(v => v.name === other)?.raw || null) : null, 已替位: s.替位原名, 幕后情报仅供导演: decisions.map(v => ({ 角色: v.n, 意图: g.minds[v.n], 行动: v.action, 票仓: v.bloc, 执行: !!v.executed, 成功: v.success, 暴露: v.leaked })), 近期: compactRecent(g.log.slice(-3)), 摘要: g.memory, 行动: action, 回执: receipts, 时段事件候选: tick ? crisis : null, 待处理: s.待处理事件, 结局: g.end, 场景键: scenes
+        const presence = council.presenceMap(g, names)
+        const v = await llm(c, '你是联邦真空叙事导演，仅负责小说叙事。以已结算回执为准，不修改变量，不打印数值、幕后推演或宏，不泄漏未被发现的密谋。不要代玩家决定。' + LOCATION_IRON_RULE + NO_CHOICE_ENDING + MEMORY_RULE + '输出 {title,body,options,cg,location,seatLocations,memory,mood,dispatch}。mood为场景氛围。dispatch是可选数组，最多两条“地点|同步发生的公开事件”，不可泄露秘密。body 600至1200字，分段，角色对白格式为{角色全名}：<头像代号|神态>台词</头像代号>，未执行的意图不能写成事实。只在证据充分后揭露死亡真相；options 为4条可点击的具体行动字符串；cg 只能从场景键选或留空，location为本轮落点。' + styles.join('\n'), {
+          当前地点: w.地点, 当前在场委员: presence.here, 不在场委员与真实所在地点: presence.away,
+          政敌间往来仅导演可见_只有known为真才可公开: contacts, 每日日程: council.getSchedule(g), 当前议案: g.motion, 证据链进度: council.dossierChains(g), 地方局势: g.provinces, 议场发言: g.speeches, 同盟: g.pacts, 本日简报: g.bulletins.at(-1), 主角与先主席最后一面: codex?.LAST_AUDIENCES?.[g.i] || null, 人物代号: [...people, ...npc].map(a => [a.姓名 || a.name, a.id]), 背景: lore, 身份: h, 实际局势: forecast(g, action), 境外: s.境外态势, 战区: s.战区, 配角: kind === '接触配角' ? (npc.find(v => v.name === other)?.raw || null) : null, 已替位: s.替位原名, 幕后情报仅供导演: decisions.map(v => ({ 角色: v.n, 所在地点: g.locations?.[v.n] || '联邦大厦', 意图: g.minds[v.n], 行动: v.action, 票仓: v.bloc, 执行: !!v.executed, 成功: v.success, 暴露: v.leaked })), 客观事件编年_不可篡改: g.chronicle || [], 近期: compactRecent(g.log.slice(-3)), 摘要: g.memory, 行动: action, 回执: receipts, 时段事件候选: tick ? crisis : null, 待处理: s.待处理事件, 结局: g.end, 场景键: scenes
         })
         check(typeof v.body === 'string' && v.body.length, '叙事为空')
         const locations = { werner_death: '一号官邸', federal_hall: '联邦大厦', gray_house: '灰楼', red_star_square: '红星广场', guards_base: '近卫军基地', october_works: '十月工厂', broadcast_tower: '中央广播塔', werner_memorial: '治丧大厅', cold_sea_strait: '白令海峡' }
         if (Object.hasOwn(locations, v.cg) && typeof v.location === 'string' && v.location.includes(locations[v.cg])) w.地点 = locations[v.cg]
-        g.memory = String(v.memory || g.memory).slice(0, 800)
+        council.applyDirectorLocations(g, names, v.seatLocations)
+        g.memory = String(v.memory || g.memory).slice(0, 1800)
         if (c.mode === 'single' && kind === '议场发言' && v.speeches) {
           for (const n of active) if (typeof v.speeches[n] === 'string' && v.speeches[n].trim()) g.speeches[n] = v.speeches[n].slice(0, 140)
         }
@@ -731,6 +757,7 @@
       for (const [n, v] of Object.entries(m)) if (v.对玩家态度 !== beforeAtt[n]) deltas.push({ label: n.split('·').at(-1) + '态度', from: beforeAtt[n], to: v.对玩家态度, delta: v.对玩家态度 - beforeAtt[n], reason, category: 'attitude' })
       for (const [k, v] of Object.entries(s.地方与部门票仓)) if (v.倾向 !== beforeBlocs[k]) deltas.push({ label: k + '倾向', from: beforeBlocs[k], to: v.倾向, delta: v.倾向 - beforeBlocs[k], reason, category: 'bloc' })
       for (const p of g.provinces || []) if (p.score !== beforeProvs[p.name]) deltas.push({ label: p.name + '倾向', from: beforeProvs[p.name], to: p.score, delta: p.score - beforeProvs[p.name], reason, category: 'province' })
+      pushChronicle(kind, (receipts.filter(r => !/^AP -1/.test(r)).slice(0, 2).join('；') || action))
       g.log.push({ ...next, kind, action, location: next.location || w.地点, receipts, day: w.天数, time: w.时刻, changes, deltas: deltas.slice(0, 12) })
       g._history = [...prevHistory, preTurnSnapshot].slice(-MAX_HISTORY)
       return g

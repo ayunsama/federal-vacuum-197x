@@ -69,6 +69,99 @@
     { id: 'summary', time: '每日归档', title: '当日总结与报纸', place: '档案室 / 报社排字房', desc: '复盘当日权力消长、多源简报对照与国丧倒计时推进', suggest: '休整' }
   ]
 
+  const CAPITAL_LOCATIONS = ['一号官邸', '联邦大厦', '灰楼', '中央广播塔', '近卫军基地', '十月工厂', '治丧大厅', '红星广场']
+  const EARLY_LOCATIONS = ['一号官邸', '一号官邸', '近卫军基地', '一号官邸', '中央广播塔', '一号官邸', '匹兹堡（未抵京）']
+  const CAPITAL_HOME_LOCATIONS = ['联邦大厦', '灰楼', '近卫军基地', '联邦大厦', '中央广播塔', '治丧大厅', '联邦大厦']
+
+  function isOffCapital(loc) {
+    return /匹兹堡|途中|未抵京/.test(String(loc || ''))
+  }
+
+  function ensureLocations(g, names) {
+    const w = g.sd.世界状态, m = g.sd.主席团成员
+    g.locations ??= {}
+    const early = w.天数 === 1 && w.治丧倒计时小时 > 156
+    for (const [n, a] of Object.entries(m)) {
+      const idx = names.indexOf(n)
+      if (a.状态 !== '在任') {
+        g.locations[n] = '灰楼（软禁审查）'
+        continue
+      }
+      if (!g.locations[n]) {
+        g.locations[n] = early ? (EARLY_LOCATIONS[idx] || '联邦大厦') : (CAPITAL_HOME_LOCATIONS[idx] || '联邦大厦')
+      }
+    }
+    return g.locations
+  }
+
+  function updateLocations(g, names, decisions, kind, tick) {
+    ensureLocations(g, names)
+    const w = g.sd.世界状态, m = g.sd.主席团成员
+    const alerts = []
+    for (const [n, a] of Object.entries(m)) {
+      const idx = names.indexOf(n)
+      if (a.状态 !== '在任') { g.locations[n] = '灰楼（软禁审查）'; continue }
+      // 斯通进京时间线：第1天前期在匹兹堡，第1天中后期上专列，第2天正式抵京
+      if (idx === 6 && isOffCapital(g.locations[n])) {
+        if (w.天数 >= 2) {
+          g.locations[n] = '联邦大厦'
+          alerts.push('行踪动向 · ' + n + '已乘专列抵达华盛顿联邦大厦')
+        } else if (w.治丧倒计时小时 <= 156 && g.locations[n] !== '进京专列（途中）') {
+          g.locations[n] = '进京专列（途中）'
+          alerts.push('行踪动向 · ' + n + '已离开匹兹堡，正乘专列赶赴华盛顿')
+        }
+        continue
+      }
+      if (['议场发言', '主席团表决', '全会表决'].includes(kind)) {
+        g.locations[n] = '联邦大厦'
+        continue
+      }
+      const d = (decisions || []).find(x => x.n === n)
+      if (d?.location && CAPITAL_LOCATIONS.includes(d.location)) {
+        g.locations[n] = d.location
+        continue
+      }
+      if (tick || d?.executed) {
+        const act = d?.action || ''
+        if (act === '军警布防') g.locations[n] = idx === 1 ? '灰楼' : idx === 2 ? '近卫军基地' : CAPITAL_HOME_LOCATIONS[idx] || '联邦大厦'
+        else if (act === '窃听挖料') g.locations[n] = idx === 1 ? '灰楼' : '联邦大厦'
+        else if (act === '舆论放风') g.locations[n] = idx === 4 ? '中央广播塔' : '联邦大厦'
+        else if (act === '拉票串联' || act === '秘密交易') g.locations[n] = w.天数 >= 3 ? '治丧大厅' : '联邦大厦'
+        else if (w.天数 === 1 && w.治丧倒计时小时 <= 162 && idx === 2 && g.locations[n] === '近卫军基地') {
+          g.locations[n] = '一号官邸'
+          alerts.push('行踪动向 · ' + n + '已率随行副官自近卫军基地抵达一号官邸')
+        }
+      }
+    }
+    return alerts
+  }
+
+  function applyDirectorLocations(g, names, seatLocations) {
+    if (!seatLocations || typeof seatLocations !== 'object') return
+    ensureLocations(g, names)
+    const w = g.sd.世界状态, m = g.sd.主席团成员
+    for (const [n, loc] of Object.entries(seatLocations)) {
+      if (!Object.hasOwn(m, n) || m[n].状态 !== '在任') continue
+      if (!CAPITAL_LOCATIONS.includes(loc)) continue
+      const idx = names.indexOf(n)
+      if (idx === 6 && isOffCapital(g.locations[n]) && w.天数 < 2) continue
+      g.locations[n] = loc
+    }
+  }
+
+  function presenceMap(g, names) {
+    ensureLocations(g, names)
+    const w = g.sd.世界状态, m = g.sd.主席团成员
+    const curLoc = w.地点 || '一号官邸'
+    const here = [], away = {}
+    for (const [n, a] of Object.entries(m)) {
+      const loc = g.locations[n] || '未知'
+      if (a.状态 === '在任' && loc === curLoc) here.push(n)
+      else away[n] = loc + (a.状态 !== '在任' ? '（' + a.状态 + '）' : '')
+    }
+    return { curLoc, here, away, all: { ...g.locations } }
+  }
+
   const limit = n => Math.max(-100, Math.min(100, n))
   const clamp0100 = n => Math.max(0, Math.min(100, Math.round(n)))
 
@@ -169,6 +262,7 @@
       version: 1, clauses: []
     }
     g.floorEvents ??= []
+    g.chronicle ??= []
     for (const [n, v] of Object.entries(m)) {
       const idx = names.indexOf(n)
       const pressure = PRESSURES[idx] || PRESSURES[0]
@@ -178,6 +272,7 @@
       g.profiles[n].conditionMet ??= false
       g.profiles[n].opposes ??= pressure.opposes.map(i => names[i]).filter(Boolean)
     }
+    ensureLocations(g, names)
     ensureDossiers(g)
     if (!g.bulletins.length) brief(g, '')
     else if (!g.bulletins.at(-1).channels) brief(g, '')
@@ -526,6 +621,7 @@
 
   return {
     ensure, prepare, sync, privateView, finish, brief, relation, stance, publicStance,
-    contact, voices, getSchedule, dossierChains, createInvestigationDossier, tickProvinces, ensureDossiers
+    contact, voices, getSchedule, dossierChains, createInvestigationDossier, tickProvinces, ensureDossiers,
+    ensureLocations, updateLocations, applyDirectorLocations, presenceMap, CAPITAL_LOCATIONS
   }
 })
