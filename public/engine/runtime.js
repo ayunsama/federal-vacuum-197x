@@ -6,8 +6,12 @@
   }
 })(typeof globalThis !== 'undefined' ? globalThis : this, function (atlas, factions, council, bridgeLib, codex) {
   const DEFAULT_SCENES = [
-    'broadcast_tower', 'cold_sea_strait', 'federal_hall', 'gray_house',
-    'guards_base', 'october_works', 'red_star_square', 'werner_death', 'werner_memorial'
+    'broadcast_tower', 'capital_martial_law', 'cold_sea_strait', 'council_clash',
+    'ending_exile', 'ending_iron_hand', 'ending_purged', 'ending_reform_pact',
+    'ending_successor', 'ending_vacuum_split', 'federal_hall', 'gray_house',
+    'guards_base', 'medical_record', 'october_works', 'order_seven',
+    'red_box', 'red_phone', 'red_star_square', 'secret_dossier',
+    'special_plane', 'truth_press', 'vote_approved', 'werner_death', 'werner_memorial'
   ]
   const CAPITAL_WAR_NODES = [
     { name: '灰楼', x: 150, y: 120, terrain: 2, def: 13, role: '国家保卫部总部 · 窃听与审讯中枢' },

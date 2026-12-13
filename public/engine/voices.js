@@ -90,10 +90,10 @@
 
     // 12 位中枢配角
     hopkins: {
-      name: '霍普金斯',
+      name: '亚瑟·霍普金斯',
       gender: 'male',
       seed: 197411,
-      breezeDesign: '审慎克制、滴水不漏的中年男性机要大秘声音，语气温和礼貌、语速平稳。',
+      breezeDesign: '疲惫紧张但严谨的男性主治保健医生声音，语气温和低沉、语速微促。',
       edgeVoice: 'zh-CN-YunxiNeural',
       edgeRate: '-4%',
       edgePitch: '-4Hz',
@@ -101,92 +101,92 @@
       browserRate: 0.96
     },
     finch: {
-      name: '芬奇',
+      name: '沃尔特·芬奇',
       gender: 'male',
       seed: 197412,
-      breezeDesign: '警惕神经质、压低嗓音说话的男性机要情报员声音，语速略快。',
+      breezeDesign: '审慎警惕、老练圆滑的男性中央电话总局局长声音，压低嗓音、语速克制。',
       edgeVoice: 'zh-CN-YunxiNeural',
-      edgeRate: '+6%',
-      edgePitch: '+4Hz',
-      browserPitch: 1.0,
-      browserRate: 1.06
+      edgeRate: '+4%',
+      edgePitch: '+2Hz',
+      browserPitch: 0.96,
+      browserRate: 1.02
     },
     manning: {
-      name: '曼宁',
+      name: '理查德·曼宁',
       gender: 'male',
       seed: 197413,
-      breezeDesign: '沉静刚毅的男性中级军官声音，汇报简洁有力。',
+      breezeDesign: '威严沉稳的年长男性总参谋长嗓音，吐字铿锵、刚毅守法。',
       edgeVoice: 'zh-CN-YunjianNeural',
-      edgeRate: '+4%',
-      edgePitch: '-4Hz',
-      browserPitch: 0.84,
-      browserRate: 1.04
+      edgeRate: '-4%',
+      edgePitch: '-8Hz',
+      browserPitch: 0.80,
+      browserRate: 0.96
     },
     doyle: {
-      name: '道尔',
+      name: '雷蒙德·道尔',
       gender: 'male',
       seed: 197414,
-      breezeDesign: '圆滑老练的男性党务系统干部声音，说话留有余地、语速适中。',
-      edgeVoice: 'zh-CN-YunyangNeural',
-      edgeRate: '-6%',
-      edgePitch: '-2Hz',
-      browserPitch: 0.88,
-      browserRate: 0.95
-    },
-    winston: {
-      name: '温斯顿',
-      gender: 'male',
-      seed: 197415,
-      breezeDesign: '年长疲惫但严谨的男性保健医生声音，语气温和低沉、语速舒缓。',
-      edgeVoice: 'zh-CN-YunjianNeural',
-      edgeRate: '-10%',
-      edgePitch: '-8Hz',
-      browserPitch: 0.78,
-      browserRate: 0.9
-    },
-    kruger: {
-      name: '克鲁格',
-      gender: 'male',
-      seed: 197416,
-      breezeDesign: '冷硬肃杀、不苟言笑的男性警卫部队指挥官嗓音，吐字铿锵。',
-      edgeVoice: 'zh-CN-YunjianNeural',
-      edgeRate: '+2%',
-      edgePitch: '-12Hz',
-      browserPitch: 0.76,
-      browserRate: 1.0
-    },
-    hartman: {
-      name: '哈特曼',
-      gender: 'male',
-      seed: 197417,
-      breezeDesign: '理智冷静的男性经济规划官员声音，语速均匀、咬字清晰。',
+      breezeDesign: '圆滑老练、略带江湖气的男性首都警察局长声音，说话留有余地。',
       edgeVoice: 'zh-CN-YunyangNeural',
       edgeRate: '-2%',
-      edgePitch: '+2Hz',
-      browserPitch: 0.94,
+      edgePitch: '-4Hz',
+      browserPitch: 0.86,
       browserRate: 0.98
     },
-    sterling: {
-      name: '斯特林',
+    winston: {
+      name: '克莱尔·温斯顿',
       gender: 'female',
-      seed: 197418,
-      breezeDesign: '知性敏锐的女性外交官或新闻主编嗓音，语速从容、发音标准。',
+      seed: 197415,
+      breezeDesign: '干练冷静、条理清晰的知性女性中央书记处机要处长声音，咬字精准。',
       edgeVoice: 'zh-CN-XiaoxiaoNeural',
       edgeRate: '+0%',
       edgePitch: '-2Hz',
       browserPitch: 0.96,
       browserRate: 1.0
     },
-    valdez: {
-      name: '瓦尔德斯',
+    kruger: {
+      name: '马丁·克鲁格',
       gender: 'male',
-      seed: 197419,
-      breezeDesign: '热情略带锋芒的拉丁裔风格男性地方代表声音，语调抑扬有力。',
-      edgeVoice: 'zh-CN-YunxiNeural',
-      edgeRate: '+5%',
+      seed: 197416,
+      breezeDesign: '冷硬肃杀、不苟言笑的男性内卫旅军官嗓音，吐字干脆锋利。',
+      edgeVoice: 'zh-CN-YunjianNeural',
+      edgeRate: '+2%',
+      edgePitch: '-10Hz',
+      browserPitch: 0.78,
+      browserRate: 1.02
+    },
+    hartmann: {
+      name: '弗兰克·哈特曼',
+      gender: 'male',
+      seed: 197417,
+      breezeDesign: '务实克制的男性装甲师参谋长声音，语速均匀、汇报清晰。',
+      edgeVoice: 'zh-CN-YunyangNeural',
+      edgeRate: '-2%',
       edgePitch: '-2Hz',
+      browserPitch: 0.90,
+      browserRate: 0.98
+    },
+    sterling: {
+      name: '爱德华·斯特林',
+      gender: 'male',
+      seed: 197418,
+      breezeDesign: '圆滑谨慎、略带胆怯的男性财政部副部长声音，语调轻缓。',
+      edgeVoice: 'zh-CN-YunxiNeural',
+      edgeRate: '-4%',
+      edgePitch: '+2Hz',
+      browserPitch: 0.98,
+      browserRate: 0.96
+    },
+    valdes: {
+      name: '卡门·瓦尔德斯',
+      gender: 'female',
+      seed: 197419,
+      breezeDesign: '热情强势、极具外交锋芒的成熟女性地方第一书记嗓音，语调抑扬有力。',
+      edgeVoice: 'zh-CN-XiaoyiNeural',
+      edgeRate: '+2%',
+      edgePitch: '-4Hz',
       browserPitch: 0.92,
-      browserRate: 1.04
+      browserRate: 1.02
     },
     miller: {
       name: '米勒',
