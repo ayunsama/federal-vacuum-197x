@@ -1,0 +1,325 @@
+/**
+ * 《联邦真空 197X》全角色声线档案库（供前后端通用）
+ * - breezeDesign：Breeze TTS 2.0 Voice Design 自然语言声线设定（免参考音频即可生成独立声线，并实时叠加台词神态）
+ * - edgeVoice / edgeRate / edgePitch：本机已装 Edge-TTS 多声线映射
+ * - browserPitch / browserRate：公网纯静态模式下 Web Speech API 兜底参数
+ */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory()
+  else root.FedVoices = factory()
+})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  const PROFILES = {
+    // 主席团七席
+    gregory: {
+      name: '亚历山德拉·格雷戈里',
+      gender: 'female',
+      seed: 197401,
+      breezeDesign: '成熟冷静的中年女性高级官员声音，咬字清晰克制，语速沉稳不急不躁，带有中央书记处主持大局的威严与分寸感。',
+      edgeVoice: 'zh-CN-XiaoxiaoNeural',
+      edgeRate: '-4%',
+      edgePitch: '-6Hz',
+      browserPitch: 0.92,
+      browserRate: 0.96
+    },
+    kane: {
+      name: '露西娅·凯恩',
+      gender: 'female',
+      seed: 197402,
+      breezeDesign: '低沉冷冽、极具压迫感的女性情报首脑嗓音，语速偏慢、停顿精准，尾音带着淡淡的审视与寒意。',
+      edgeVoice: 'zh-CN-XiaoyiNeural',
+      edgeRate: '-10%',
+      edgePitch: '-14Hz',
+      browserPitch: 0.82,
+      browserRate: 0.9
+    },
+    horn: {
+      name: '玛格丽特·霍恩',
+      gender: 'female',
+      seed: 197403,
+      breezeDesign: '干练果决、铿锵有力的女性高级将领声音，音色偏中低音、吐字利落短促，毫无多余客套，充满军旅纪律感。',
+      edgeVoice: 'zh-CN-liaoning-XiaobeiNeural',
+      edgeRate: '+4%',
+      edgePitch: '-10Hz',
+      browserPitch: 0.86,
+      browserRate: 1.04
+    },
+    lambert: {
+      name: '维多利亚·兰伯特',
+      gender: 'female',
+      seed: 197404,
+      breezeDesign: '优雅精明、略带官僚疏离感的女性政务院技术官僚嗓音，条理清晰、平缓理性，像在宣读预算与外交备忘录。',
+      edgeVoice: 'zh-CN-shaanxi-XiaoniNeural',
+      edgeRate: '-2%',
+      edgePitch: '-2Hz',
+      browserPitch: 0.98,
+      browserRate: 0.98
+    },
+    moro: {
+      name: '埃琳娜·莫罗',
+      gender: 'female',
+      seed: 197405,
+      breezeDesign: '清亮坚定、富有鼓动与广播质感的中青年女性宣传部长嗓音，吐字圆润标准，带有演讲家的感染力。',
+      edgeVoice: 'zh-CN-XiaoxiaoNeural',
+      edgeRate: '+3%',
+      edgePitch: '+6Hz',
+      browserPitch: 1.08,
+      browserRate: 1.02
+    },
+    klaus: {
+      name: '海因里希·克劳斯',
+      gender: 'male',
+      seed: 197406,
+      breezeDesign: '苍老厚重、略带沙哑的年长男性老元帅声音，语速缓慢沉重，字字斟酌，充满老革命元老的沧桑与分量。',
+      edgeVoice: 'zh-CN-YunjianNeural',
+      edgeRate: '-12%',
+      edgePitch: '-14Hz',
+      browserPitch: 0.72,
+      browserRate: 0.88
+    },
+    stone: {
+      name: '帕维尔·斯通',
+      gender: 'male',
+      seed: 197407,
+      breezeDesign: '粗犷浑厚、直率硬朗的中年男性工业区领袖与工会代表嗓音，底气十足、音量饱满，带着重工业城市的硬脾气。',
+      edgeVoice: 'zh-CN-YunyangNeural',
+      edgeRate: '+2%',
+      edgePitch: '-8Hz',
+      browserPitch: 0.8,
+      browserRate: 1.02
+    },
+
+    // 12 位中枢配角
+    hopkins: {
+      name: '霍普金斯',
+      gender: 'male',
+      seed: 197411,
+      breezeDesign: '审慎克制、滴水不漏的中年男性机要大秘声音，语气温和礼貌、语速平稳。',
+      edgeVoice: 'zh-CN-YunxiNeural',
+      edgeRate: '-4%',
+      edgePitch: '-4Hz',
+      browserPitch: 0.9,
+      browserRate: 0.96
+    },
+    finch: {
+      name: '芬奇',
+      gender: 'male',
+      seed: 197412,
+      breezeDesign: '警惕神经质、压低嗓音说话的男性机要情报员声音，语速略快。',
+      edgeVoice: 'zh-CN-YunxiNeural',
+      edgeRate: '+6%',
+      edgePitch: '+4Hz',
+      browserPitch: 1.0,
+      browserRate: 1.06
+    },
+    manning: {
+      name: '曼宁',
+      gender: 'male',
+      seed: 197413,
+      breezeDesign: '沉静刚毅的男性中级军官声音，汇报简洁有力。',
+      edgeVoice: 'zh-CN-YunjianNeural',
+      edgeRate: '+4%',
+      edgePitch: '-4Hz',
+      browserPitch: 0.84,
+      browserRate: 1.04
+    },
+    doyle: {
+      name: '道尔',
+      gender: 'male',
+      seed: 197414,
+      breezeDesign: '圆滑老练的男性党务系统干部声音，说话留有余地、语速适中。',
+      edgeVoice: 'zh-CN-YunyangNeural',
+      edgeRate: '-6%',
+      edgePitch: '-2Hz',
+      browserPitch: 0.88,
+      browserRate: 0.95
+    },
+    winston: {
+      name: '温斯顿',
+      gender: 'male',
+      seed: 197415,
+      breezeDesign: '年长疲惫但严谨的男性保健医生声音，语气温和低沉、语速舒缓。',
+      edgeVoice: 'zh-CN-YunjianNeural',
+      edgeRate: '-10%',
+      edgePitch: '-8Hz',
+      browserPitch: 0.78,
+      browserRate: 0.9
+    },
+    kruger: {
+      name: '克鲁格',
+      gender: 'male',
+      seed: 197416,
+      breezeDesign: '冷硬肃杀、不苟言笑的男性警卫部队指挥官嗓音，吐字铿锵。',
+      edgeVoice: 'zh-CN-YunjianNeural',
+      edgeRate: '+2%',
+      edgePitch: '-12Hz',
+      browserPitch: 0.76,
+      browserRate: 1.0
+    },
+    hartman: {
+      name: '哈特曼',
+      gender: 'male',
+      seed: 197417,
+      breezeDesign: '理智冷静的男性经济规划官员声音，语速均匀、咬字清晰。',
+      edgeVoice: 'zh-CN-YunyangNeural',
+      edgeRate: '-2%',
+      edgePitch: '+2Hz',
+      browserPitch: 0.94,
+      browserRate: 0.98
+    },
+    sterling: {
+      name: '斯特林',
+      gender: 'female',
+      seed: 197418,
+      breezeDesign: '知性敏锐的女性外交官或新闻主编嗓音，语速从容、发音标准。',
+      edgeVoice: 'zh-CN-XiaoxiaoNeural',
+      edgeRate: '+0%',
+      edgePitch: '-2Hz',
+      browserPitch: 0.96,
+      browserRate: 1.0
+    },
+    valdez: {
+      name: '瓦尔德斯',
+      gender: 'male',
+      seed: 197419,
+      breezeDesign: '热情略带锋芒的拉丁裔风格男性地方代表声音，语调抑扬有力。',
+      edgeVoice: 'zh-CN-YunxiNeural',
+      edgeRate: '+5%',
+      edgePitch: '-2Hz',
+      browserPitch: 0.92,
+      browserRate: 1.04
+    },
+    miller: {
+      name: '米勒',
+      gender: 'male',
+      seed: 197420,
+      breezeDesign: '朴实沙哑、带着怒气与沧桑的工厂老技工男声，语气直来直去。',
+      edgeVoice: 'zh-CN-YunjianNeural',
+      edgeRate: '+0%',
+      edgePitch: '-6Hz',
+      browserPitch: 0.82,
+      browserRate: 0.98
+    },
+    vanderbilt: {
+      name: '范德堡',
+      gender: 'male',
+      seed: 197421,
+      breezeDesign: '从容考究、略带矜持的男性金融与外贸顾问嗓音，吐字缓慢优雅。',
+      edgeVoice: 'zh-CN-YunyangNeural',
+      edgeRate: '-8%',
+      edgePitch: '-4Hz',
+      browserPitch: 0.86,
+      browserRate: 0.92
+    },
+    kowalski: {
+      name: '科瓦尔斯基',
+      gender: 'male',
+      seed: 197422,
+      breezeDesign: '沉稳干练、忠于职守的男性铁路/通信调度员嗓音，节奏紧凑。',
+      edgeVoice: 'zh-CN-YunxiNeural',
+      edgeRate: '+3%',
+      edgePitch: '-6Hz',
+      browserPitch: 0.88,
+      browserRate: 1.02
+    },
+
+    // 4 类通用配角声线
+    aide: {
+      name: '机要副手',
+      gender: 'male',
+      seed: 197431,
+      breezeDesign: '年轻恭谨、语速干练的男性机要秘书汇报声。',
+      edgeVoice: 'zh-CN-YunxiNeural',
+      edgeRate: '+2%',
+      edgePitch: '+0Hz',
+      browserPitch: 0.95,
+      browserRate: 1.02
+    },
+    guard: {
+      name: '警卫军官',
+      gender: 'male',
+      seed: 197432,
+      breezeDesign: '低沉刚硬的男性卫戍军官口令声，简短干脆。',
+      edgeVoice: 'zh-CN-YunjianNeural',
+      edgeRate: '+4%',
+      edgePitch: '-10Hz',
+      browserPitch: 0.78,
+      browserRate: 1.04
+    },
+    doctor: {
+      name: '保健医生',
+      gender: 'male',
+      seed: 197433,
+      breezeDesign: '沉着温和的中年男性医生或技术专家嗓音，语速放缓。',
+      edgeVoice: 'zh-CN-YunyangNeural',
+      edgeRate: '-8%',
+      edgePitch: '-4Hz',
+      browserPitch: 0.86,
+      browserRate: 0.92
+    },
+    worker: {
+      name: '基层代表',
+      gender: 'male',
+      seed: 197434,
+      breezeDesign: '质朴洪亮的男性工人代表声音，真诚直接。',
+      edgeVoice: 'zh-CN-YunxiaNeural',
+      edgeRate: '+2%',
+      edgePitch: '-4Hz',
+      browserPitch: 0.9,
+      browserRate: 1.0
+    },
+    narrator: {
+      name: '中枢旁白',
+      gender: 'male',
+      seed: 197400,
+      breezeDesign: '冷峻克制、纪录片广播员质感的沉稳中文男声，娓娓道来。',
+      edgeVoice: 'zh-CN-YunyangNeural',
+      edgeRate: '-4%',
+      edgePitch: '-6Hz',
+      browserPitch: 0.88,
+      browserRate: 0.96
+    }
+  }
+
+  const NAME_TO_ID = {
+    '亚历山德拉·格雷戈里': 'gregory', '格雷戈里': 'gregory',
+    '露西娅·凯恩': 'kane', '凯恩': 'kane',
+    '玛格丽特·霍恩': 'horn', '霍恩': 'horn',
+    '维多利亚·兰伯特': 'lambert', '兰伯特': 'lambert',
+    '埃琳娜·莫罗': 'moro', '莫罗': 'moro',
+    '海因里希·克劳斯': 'klaus', '克劳斯': 'klaus',
+    '帕维尔·斯通': 'stone', '斯通': 'stone'
+  }
+
+  function resolve(actorId, actorName = '') {
+    const key = String(actorId || '').trim().toLowerCase()
+    if (PROFILES[key]) return { id: key, ...PROFILES[key] }
+    const name = String(actorName || '').trim()
+    if (NAME_TO_ID[name]) {
+      const id = NAME_TO_ID[name]
+      return { id, ...PROFILES[id] }
+    }
+    for (const [k, v] of Object.entries(PROFILES)) {
+      if (name && (name.includes(v.name) || v.name.includes(name))) return { id: k, ...v }
+    }
+    return { id: 'narrator', ...PROFILES.narrator }
+  }
+
+  function buildInstruction(profile, mood = '') {
+    const base = profile.breezeDesign || PROFILES.narrator.breezeDesign
+    const m = String(mood || '').trim()
+    if (!m) return base
+    return `${base} 当前说话神态与语气：${m}。`
+  }
+
+  function cleanSpokenText(raw) {
+    return String(raw || '')
+      .replace(/^[\s“”「」『』"]+/, '')
+      .replace(/[\s“”「」『』"]+$/, '')
+      .replace(/（[^）]{1,24}）/g, '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 420)
+  }
+
+  return { PROFILES, resolve, buildInstruction, cleanSpokenText }
+})

@@ -1,1 +1,5 @@
 saves/
+tts/breeze/
+tts/voices/*.wav
+tts/voices/*.mp3
+tts/voices/*.ogg

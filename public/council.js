@@ -71,8 +71,9 @@ function meeting(replay = false) {
     <button id="callvote" class="red">主席团表决 · 1 AP</button>
     <button id="customMotion">自拟决议表决 · 1 AP</button>
     <button id="congress" ${!g.auth || g.sd.世界状态.天数 < 5 ? 'disabled' : ''}>${g.sd.世界状态.天数 < 7 ? '提前紧急全会 · 1 AP' : '全会表决 · 1 AP'}</button>
-    <button id="replaySpeech">轮流发言演示</button>
-    <small>通过须 4 票。可表决主线授权，或点「自拟决议表决」提出代理主席、限制内务部须报批等约束性议案（规则与 AI 双重生效）。</small>
+    <button id="replaySpeech">轮流发言念诵</button>
+    ${current ? '<button id="replayVote">重播逐席唱票</button>' : ''}
+    <small>通过须 4 票。点击「轮流发言念诵」或发起表决时，将按委员专属声线逐席亮灯念诵发言与唱票宣言。</small>
   </div>`
 
   const resList = g.resolutions || []
@@ -107,12 +108,29 @@ function meeting(replay = false) {
   const nodes = [...document.querySelectorAll('[data-chair]')]
   let demoTimer = null
   let replaying = false
+  let councilSeq = 0
   function stopDemo() {
+    councilSeq++
     if (demoTimer) { clearTimeout(demoTimer); demoTimer = null }
     replaying = false
-    if ($('#replaySpeech')) $('#replaySpeech').textContent = '轮流发言演示'
+    if (window.FedTTS) FedTTS.stop()
+    if ($('#replaySpeech')) $('#replaySpeech').textContent = '轮流发言念诵'
+    if ($('#replayVote')) $('#replayVote').textContent = '重播逐席唱票'
   }
   $('dialog').addEventListener('close', stopDemo, { once: true })
+
+  function seatSpokenLine(i, forVote = false) {
+    const { n } = people[i], a = g.seats[n], m = g.sd.主席团成员[n]
+    const activeSeat = !i || m?.状态 === '在任'
+    if (!activeSeat) return '本席缺席。'
+    if (forVote && current && latest?.votes) {
+      const vText = latest.votes[n]?.split('(')[0] || '弃权'
+      const reason = latest.reasons?.[n] ? latest.reasons[n].replace(/^[「“]|[」”]$/g, '') : ''
+      if (!i) return `我方主持本案表决，这一票投${vText}。`
+      return reason ? `这一票，我投${vText}。${reason}` : `这一票，我投${vText}。`
+    }
+    return i ? (a?.speech || '我方保留意见。') : `现在召开主席团会议，请各位委员就《${displayTitle}》依次亮明立场。`
+  }
 
   function speak(i) {
     const { n, id } = people[i], a = g.seats[n], m = g.sd.主席团成员[n]
@@ -125,7 +143,7 @@ function meeting(replay = false) {
       <small>公开口风：${esc(a.publicStance)} ｜ 私下真实态：${esc(a.stance)}（态度 ${m.对玩家态度}）</small>
     </div>` : ''
     $('#speaker').innerHTML = `${img(id)}<div>
-      <div><em>${esc(n)}</em>　<small>${i ? esc(a.relation) : '我方主持'}</small></div>
+      <div class="talk-head"><em>${esc(n)}</em>　<small>${i ? esc(a.relation) : '我方主持'}</small><button type="button" class="tts-btn" id="seatSpeakBtn" data-idle="念诵本席">念诵本席</button></div>
       <div class="speech-line">“${esc(speech)}”</div>
       ${voteReason}${pressureBox}
     </div>
@@ -134,6 +152,9 @@ function meeting(replay = false) {
       <button id="persuade">暂停私谈</button>
       <button id="draft" ${a.conditionMet || g.sd.主角.政治资源.政治资本 < 5 ? 'disabled' : ''}>写修正案(5政资)</button>
     </div>` : ''}`
+    if ($('#seatSpeakBtn')) $('#seatSpeakBtn').onclick = () => {
+      if (window.FedTTS) FedTTS.speak({ actorId: id, actorName: n, mood: i ? (a?.publicStance || '冷静') : '沉稳主持', text: seatSpokenLine(i, current), el: $('#speaker'), force: true })
+    }
     if ($('#address')) $('#address').onclick = () => { delegate('议场发言', { who: n }); $('#text').focus() }
     if ($('#persuade')) $('#persuade').onclick = () => delegate('游说委员', { who: n })
     if ($('#draft')) $('#draft').onclick = () => delegate('起草修正案', { who: n })
@@ -159,40 +180,83 @@ function meeting(replay = false) {
     $('#tally').innerHTML = `<span class="good">${yes} 赞成</span>　<span class="bad">${no} 反对</span>　${abstain} 弃权<br>${k === 7 ? (latest.passed ? '议案通过' : '议案未通过') : '逐席亮灯唱票中'}`
   }
 
-  if (current && replay) {
+  async function runRollCall() {
     stopDemo()
+    const mySeq = councilSeq
+    replaying = true
+    if ($('#replayVote')) $('#replayVote').textContent = '停止唱票'
     const room = $('.floor')
-    let i = 0
-    const reveal = () => {
-      if (!room.isConnected || !$('dialog').open) { stopDemo(); return }
-      speak(i); count(++i)
-      if (i < 7) demoTimer = setTimeout(reveal, 680)
-      else demoTimer = null
+    nodes.forEach((nEl, idx) => {
+      nEl.classList.remove('lit-seat')
+      const seat = g.seats[people[idx].n]
+      const sm = nEl.querySelector('small')
+      sm.className = ''
+      sm.textContent = idx ? (seat?.publicStance || seat?.stance || '') : '我方席位'
+    })
+    const useVoice = !!(window.FedTTS && FedTTS.shouldAutoCouncil())
+    for (let i = 0; i < 7; i++) {
+      if (mySeq !== councilSeq || !room.isConnected || !$('dialog').open) return
+      speak(i)
+      count(i + 1)
+      if (useVoice) {
+        const p = people[i]
+        const voteWord = latest.votes[p.n]?.split('(')[0] || '弃权'
+        await FedTTS.speak({ actorId: p.id, actorName: p.n, mood: voteWord === '反对' ? '冷硬反对' : voteWord === '赞成' ? '郑重赞成' : '审慎保留', text: seatSpokenLine(i, true), el: $('#speaker') })
+        if (mySeq !== councilSeq) return
+        await new Promise(r => { demoTimer = setTimeout(r, 260) })
+      } else {
+        await new Promise(r => { demoTimer = setTimeout(r, 680) })
+      }
     }
-    reveal()
+    if (mySeq === councilSeq) {
+      replaying = false
+      if ($('#replayVote')) $('#replayVote').textContent = '重播逐席唱票'
+    }
+  }
+
+  if (current && replay) {
+    runRollCall()
   } else if (current) {
     count(7)
   } else {
     $('#tally').textContent = g.auth ? '主席团已授权' : '等待表决（需 4 票）'
   }
 
+  if ($('#replayVote')) {
+    $('#replayVote').onclick = () => {
+      if (replaying) { stopDemo(); count(7); return }
+      runRollCall()
+    }
+  }
+
   if ($('#replaySpeech')) {
-    $('#replaySpeech').onclick = () => {
+    $('#replaySpeech').onclick = async () => {
       if (replaying) { stopDemo(); return }
       stopDemo()
+      const mySeq = councilSeq
       replaying = true
-      $('#replaySpeech').textContent = '停止演示'
+      $('#replaySpeech').textContent = '停止念诵'
       const room = $('.floor')
       const order = [0, 6, 5, 4, 3, 2, 1]
-      let pos = 1
-      const step = () => {
-        if (!replaying || !room.isConnected || !$('dialog').open) { stopDemo(); return }
-        speak(order[pos])
-        pos++
-        if (pos < order.length) demoTimer = setTimeout(step, 950)
-        else demoTimer = setTimeout(stopDemo, 950)
+      const useVoice = !!(window.FedTTS && FedTTS.shouldAutoCouncil())
+      for (let pos = 0; pos < order.length; pos++) {
+        if (!replaying || mySeq !== councilSeq || !room.isConnected || !$('dialog').open) return
+        const idx = order[pos]
+        const p = people[idx]
+        if (idx && g.sd.主席团成员[p.n]?.状态 !== '在任') continue
+        speak(idx)
+        if (useVoice) {
+          await FedTTS.speak({ actorId: p.id, actorName: p.n, mood: idx ? (g.seats[p.n]?.publicStance || '严肃') : '沉稳主持', text: seatSpokenLine(idx, false), el: $('#speaker') })
+          if (mySeq !== councilSeq) return
+          await new Promise(r => { demoTimer = setTimeout(r, 320) })
+        } else {
+          await new Promise(r => { demoTimer = setTimeout(r, 950) })
+        }
       }
-      step()
+      if (mySeq === councilSeq) {
+        replaying = false
+        if ($('#replaySpeech')) $('#replaySpeech').textContent = '轮流发言念诵'
+      }
     }
   }
   if (!g.end) {

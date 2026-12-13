@@ -969,7 +969,7 @@ function report(v){
   const tier=b.tier||(['gregory','kane','horn','lambert','moro','klaus','stone'].includes(b.id)?'presidium':b.id&&!['aide','guard','doctor','worker'].includes(b.id)?'npc':'aide')
   const badge=tier==='npc'?'<span class="talk-tier npc">中枢配角</span>':tier==='aide'?'<span class="talk-tier aide">副手 / 幕僚</span>':''
   const avatarHtml=b.id?`<img class="portrait" src="img/${esc(b.id)}.png" alt="${esc(b.name)}" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'anon',textContent:this.alt?.[0]||'?'}))">`:`<span class="anon">${esc(b.name[0])}</span>`
-  return `<div class="talk ${tier}">${avatarHtml}<div><div class="talk-head"><b>${esc(b.name)}</b>${badge}${b.mood?` <small>${esc(b.mood)}</small>`:''}</div><div>${t}</div></div></div>`
+  return `<div class="talk ${tier}" data-tts-id="${esc(b.id||'')}" data-tts-name="${esc(b.name||'')}" data-tts-mood="${esc(b.mood||'')}" data-tts-text="${esc(b.text||'')}"><div class="talk-avatar">${avatarHtml}</div><div class="talk-body"><div class="talk-head"><b>${esc(b.name)}</b>${badge}${b.mood?` <small>${esc(b.mood)}</small>`:''}<button type="button" class="tts-btn" data-idle="朗读" title="用该角色专属声线朗读此句">朗读</button></div><div class="talk-line">${t}</div></div></div>`
  }
  if(b.type==='cg')return `<figure>${img(b.id,'')}<figcaption>${t}</figcaption></figure>`
  if(b.type==='person')return `<div class="persondata"><b>${esc(b.label)}</b>${t.split('[').filter(Boolean).map(a=>'<div>'+a.replace(/\]/g,'').replace('|','　·　')+'</div>').join('')}</div>`
@@ -981,7 +981,9 @@ function report(v){
  const cardsHtml=renderEventCards(v.events)
  const {apBadge,feedHtml,ledgerHtml}=renderReceiptFeed(v.receipts,v.events)
  const hasReceiptBox=!!(v.receipts?.length||cardsHtml)
- return `<article><div class="still">${v.cg?img(v.cg,''):''}<div class="subtitle"><div class="meta">${esc(v.location||'中央书记处')}　 /　${esc(v.time)}　${esc(v.mood)}${v.editedByDirector?'　·　🎬 导演已修订':''}</div><h2>${esc(v.title)}</h2></div></div><div class="paper">${v.action?'<small>上轮指令　/　'+esc(v.action)+'</small>':''}${blocks.map(block).join('')}</div></article>
+ const speechCount=blocks.filter(x=>x.type==='speech').length
+ const voiceBar=speechCount?`<div class="paper-voice-bar"><span>本轮角色对白 · ${speechCount} 句（点击单句旁「朗读」或一键连播）</span><div><button type="button" id="playAllDialogue" data-idle="连播本轮对白">连播本轮对白</button><button type="button" onclick="window.FedTTS&&FedTTS.openSettings()">语音配置</button></div></div>`:''
+ return `<article><div class="still">${v.cg?img(v.cg,''):''}<div class="subtitle"><div class="meta">${esc(v.location||'中央书记处')}　 /　${esc(v.time)}　${esc(v.mood)}${v.editedByDirector?'　·　🎬 导演已修订':''}</div><h2>${esc(v.title)}</h2></div></div><div class="paper">${v.action?'<small>上轮指令　/　'+esc(v.action)+'</small>':''}${voiceBar}${blocks.map(block).join('')}</div></article>
  ${v.dispatch?.length?info('平行密电　/　仅玩家可见 · '+v.dispatch.length,v.dispatch.map(a=>'<div class="wire">'+esc(a).replace('|','<br>')+'</div>').join('')):''}
  ${hasReceiptBox?`<section class="box receipt"><div class="between receipt-top"><h3>${esc(deptLabel(g?.sd?.主角))}回执</h3><span class="receipt-chips">${apBadge}${(v.changes||[]).map(([k,n])=>'<span class="chip '+(k==='紧张度'?(n<0?'good':'bad'):(n>0?'good':'bad'))+'">'+esc(k)+(n>0?' +':' ')+esc(n)+'</span>').join('')}</span></div>${deltaHtml}${cardsHtml}${feedHtml}${ledgerHtml}</section>`:''}`
 }
@@ -1040,6 +1042,7 @@ $('#lab').onclick=()=>{
  const runPreview=()=>task(async()=>{
   const v=await api('preview',{text:val('raw')})
   $('#out').innerHTML=report(v)+v.options.map(x=>'<p>◇ '+esc(x)+'</p>').join('')
+  if(window.FedTTS)FedTTS.bindPageDialogues(false)
   $('#out').scrollIntoView({block:'nearest'})
  })
  document.querySelectorAll('.lab-presets button').forEach(btn=>btn.onclick=()=>{
@@ -1289,6 +1292,7 @@ function play(i=g.log.length-1){
  ${past||g.end?'':`<div class="mobile-dock"><button onclick="meeting()">会议厅</button><button onclick="$('#map').click()">地图</button><button onclick="vault()">档案室</button><button onclick="bulletin()">简报</button><button class="red" onclick="document.getElementById('choice').scrollIntoView({behavior:'smooth'})">下达指令</button></div>`}`
  if($('#hideGuide'))$('#hideGuide').onclick=()=>{try{localStorage.setItem('fed197x_guide_hide','1')}catch{}$('#guideBanner')?.remove()}
  if(directorOpen)renderDirectorDrawer()
+ if(window.FedTTS){FedTTS.stop();FedTTS.bindPageDialogues(!past)}
  window.scrollTo(0,0);if(!$('#kind'))return
  function syncQuickPills(){
   const cur=val('kind'),isDis=cur==='自由讨论',isCri=cur==='应对危机',isRm=cur==='表决政敌议案'

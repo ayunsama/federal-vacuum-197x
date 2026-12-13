@@ -6,6 +6,7 @@ const path = require('node:path')
 process.chdir(__dirname)
 
 const { createRuntime } = require('./public/engine/runtime.js')
+const { createTtsService } = require('./tts-service.cjs')
 
 const card = require('./data/card.json').data
 const preset = require('./data/preset.json')
@@ -53,6 +54,7 @@ const check = rt.check
 const port = Number(process.env.PORT || 19773)
 const dir = process.env.FED_SAVES || 'saves'
 fs.mkdirSync(dir, { recursive: true })
+const tts = createTtsService(dir)
 const slot = i => path.join(dir, 'slot' + i + '.json')
 const read = i => {
   if (!fs.existsSync(slot(i))) return null
@@ -163,7 +165,30 @@ async function api(b) {
 http.createServer(async (req, res) => {
   try {
     check(req.headers.host === '127.0.0.1:' + port, '请从本机地址访问')
-    if (req.url === '/api') {
+    const pathname = req.url.split('?')[0]
+    if (pathname === '/api/tts/status' && req.method === 'POST') {
+      check(!req.headers.origin || req.headers.origin === 'http://127.0.0.1:' + port, '请求错误')
+      let body = ''
+      req.setEncoding('utf8')
+      for await (const part of req) { body += part; check(body.length < 16000, '请求过长') }
+      const parsed = body ? JSON.parse(body) : {}
+      const st = await tts.status(parsed.breezeUrl || 'http://127.0.0.1:8080')
+      res.setHeader('Content-Type', 'application/json')
+      res.end(JSON.stringify(st))
+      return
+    }
+    if (pathname === '/api/tts' && req.method === 'POST') {
+      check(/^application\/json\b/i.test(req.headers['content-type'] || '') && (!req.headers.origin || req.headers.origin === 'http://127.0.0.1:' + port), '请求错误')
+      let body = ''
+      req.setEncoding('utf8')
+      for await (const part of req) { body += part; check(body.length < 32000, '请求过长') }
+      const audio = await tts.synthesize(JSON.parse(body))
+      res.setHeader('Content-Type', audio.mime)
+      res.setHeader('X-TTS-Engine', audio.engine)
+      res.end(audio.buf)
+      return
+    }
+    if (pathname === '/api') {
       check(req.method === 'POST' && /^application\/json\b/i.test(req.headers['content-type'] || '') && (!req.headers.origin || req.headers.origin === 'http://127.0.0.1:' + port), '请求错误')
       let body = ''
       req.setEncoding('utf8')
@@ -176,9 +201,8 @@ http.createServer(async (req, res) => {
       res.end(JSON.stringify(data))
       return
     }
-    const pathname = req.url.split('?')[0]
     const f = pathname === '/' ? 'index.html' : pathname.slice(1)
-    check(/^(index\.html|app\.js|council\.js|council\.css|style\.css|web-host\.js|engine\/[a-z0-9-]+\.js|img\/[a-z_]+\.png)$/.test(f) && fs.existsSync('public/' + f), '未找到')
+    check(/^(index\.html|app\.js|council\.js|tts\.js|council\.css|style\.css|web-host\.js|engine\/[a-z0-9-]+\.js|img\/[a-z_]+\.png)$/.test(f) && fs.existsSync('public/' + f), '未找到')
     const ext = f.split('.').pop()
     res.setHeader('Content-Type', ({ js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', html: 'text/html; charset=utf-8', png: 'image/png' })[ext])
     res.end(fs.readFileSync('public/' + f))
