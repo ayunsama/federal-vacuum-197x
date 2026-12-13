@@ -281,6 +281,15 @@ dialog:has(#archive) section{height:100%;display:flex;flex-direction:column}
 .loc-tag{display:inline-block;margin-left:5px;padding:0 5px;font:10.5px/1.55 Consolas,monospace;border-radius:2px;background:#10161a;border:1px solid #ffffff1c;color:#a9a295;vertical-align:middle}
 .loc-tag.here{background:#152c21;border-color:#49b37c66;color:#93e5bb}
 .loc-tag.far{background:#2d1f14;border-color:#d4a24c66;color:#f1ca7a}
+.loc-tag.bound{background:#351615;border-color:#d6554788;color:#ffb4aa}
+.resolutions-card{background:#121b18;border:1px solid #49b37c55;border-left:4px solid #49b37c;padding:11px 14px;margin-bottom:12px}
+.res-item{padding:7px 0;border-bottom:1px dashed #ffffff18}
+.res-item:last-child{border-bottom:none;padding-bottom:0}
+.res-item b{color:#a8eccb;font-family:var(--serif);margin-right:8px}
+.res-item span{font:11px Consolas,monospace;color:#a5b5ad}
+.res-item p{margin:4px 0;font-size:13px;color:#dfe7e2}
+.res-eff{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+.res-eff em{font-style:normal;font-size:11.5px;padding:1px 7px;background:#193528;border:1px solid #49b37c66;color:#9de8c2;border-radius:2px}
 /* 右侧悬浮元叙事导演室抽屉 */
 #directorDrawer{position:fixed;top:64px;right:0;bottom:0;width:min(430px,96vw);z-index:85;display:flex;flex-direction:column;background:linear-gradient(180deg,#141a1e,#0e1316);border-left:1px solid #d4b27466;box-shadow:-12px 0 36px #000000aa}
 .dir-head{display:flex;justify-content:space-between;align-items:center;padding:12px 14px;background:#101519;border-bottom:1px solid #ffffff16}

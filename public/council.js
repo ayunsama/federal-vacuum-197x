@@ -56,16 +56,23 @@ function meeting(replay = false) {
 
   const roomActions = g.end ? '' : `<div class="roomactions">
     <button id="callvote" class="red">主席团表决 · 1 AP</button>
+    <button id="customMotion">自拟决议表决 · 1 AP</button>
     <button id="congress" ${!g.auth || g.sd.世界状态.天数 !== 7 ? 'disabled' : ''}>全会表决 · 1 AP</button>
     <button id="replaySpeech">轮流发言演示</button>
-    <small>通过须 4 票。第七天获授权后可提交全会。建议先在下方查看各席压力并起草修正案。</small>
+    <small>通过须 4 票。可表决主线授权，或点「自拟决议表决」提出代理主席、限制内务部须报批等约束性议案（规则与 AI 双重生效）。</small>
   </div>`
+
+  const resList = g.resolutions || []
+  const resBox = resList.length ? `<section class="resolutions-card">
+    <div class="meta">已通过并生效的主席团决议（${resList.length} 项 · 规则与 AI 全程执行）</div>
+    ${resList.slice().reverse().map(r => `<div class="res-item"><b>《${esc(r.title)}》</b><span>第 ${r.day} 天 · ${r.yes} 赞成 / ${r.no} 反对</span><p>${esc(r.text)}</p>${r.effects?.length ? `<div class="res-eff">${r.effects.map(e => `<em>✓ ${esc(e)}</em>`).join('')}</div>` : ''}</div>`).join('')}
+  </section>` : ''
 
   const motionBox = `<section class="motion-card">
     <div class="between"><div><span class="meta">当前议案 · 版本 v${esc(motion.version || 1)}</span><h3>${esc(motion.title || '推举治丧主席')}</h3></div><span class="chip">${motion.clauses?.length ? '已附加 ' + motion.clauses.length + ' 项条款' : '原始草案'}</span></div>
     <p>${esc(motion.text || '')}</p>
     ${motion.clauses?.length ? `<div class="clause-list">${motion.clauses.map(c => `<span class="clause-tag">✓ ${esc(c.by.split('·').at(-1))}：${esc(c.condition)}</span>`).join('')}</div>` : ''}
-  </section>`
+  </section>${resBox}`
 
   agency('主席团会议厅', `${motionBox}
   <div class="floor">
@@ -86,6 +93,13 @@ function meeting(replay = false) {
 
   const nodes = [...document.querySelectorAll('[data-chair]')]
   let demoTimer = null
+  let replaying = false
+  function stopDemo() {
+    if (demoTimer) { clearTimeout(demoTimer); demoTimer = null }
+    replaying = false
+    if ($('#replaySpeech')) $('#replaySpeech').textContent = '轮流发言演示'
+  }
+  $('dialog').addEventListener('close', stopDemo, { once: true })
 
   function speak(i) {
     const { n, id } = people[i], a = g.seats[n], m = g.sd.主席团成员[n]
@@ -112,7 +126,7 @@ function meeting(replay = false) {
     if ($('#draft')) $('#draft').onclick = () => delegate('起草修正案', { who: n })
   }
 
-  nodes.forEach((el, i) => el.onclick = () => { clearTimeout(demoTimer); speak(i) })
+  nodes.forEach((el, i) => el.onclick = () => { stopDemo(); speak(i) })
   const target = g.debates.at(-1)
   const start = target?.turn === g.turn ? people.findIndex(a => a.n === target.who) : people.findIndex((x, i) => i && g.sd.主席团成员[x.n].状态 === '在任')
   speak(Math.max(0, start))
@@ -133,12 +147,14 @@ function meeting(replay = false) {
   }
 
   if (current && replay) {
+    stopDemo()
     const room = $('.floor')
     let i = 0
     const reveal = () => {
-      if (!room.isConnected || !$('dialog').open) return
+      if (!room.isConnected || !$('dialog').open) { stopDemo(); return }
       speak(i); count(++i)
       if (i < 7) demoTimer = setTimeout(reveal, 680)
+      else demoTimer = null
     }
     reveal()
   } else if (current) {
@@ -149,20 +165,34 @@ function meeting(replay = false) {
 
   if ($('#replaySpeech')) {
     $('#replaySpeech').onclick = () => {
+      if (replaying) { stopDemo(); return }
+      stopDemo()
+      replaying = true
+      $('#replaySpeech').textContent = '停止演示'
       const room = $('.floor')
-      let i = 1
+      const order = [0, 6, 5, 4, 3, 2, 1]
+      let pos = 1
       const step = () => {
-        if (!room.isConnected || !$('dialog').open) return
-        speak(i)
-        i++
-        if (i < 7) demoTimer = setTimeout(step, 850)
+        if (!replaying || !room.isConnected || !$('dialog').open) { stopDemo(); return }
+        speak(order[pos])
+        pos++
+        if (pos < order.length) demoTimer = setTimeout(step, 950)
+        else demoTimer = setTimeout(stopDemo, 950)
       }
       step()
     }
   }
   if (!g.end) {
-    $('#callvote').onclick = () => delegate('主席团表决')
-    $('#congress').onclick = () => delegate('全会表决')
+    $('#callvote').onclick = () => { stopDemo(); delegate('主席团表决') }
+    if ($('#customMotion')) $('#customMotion').onclick = () => {
+      stopDemo()
+      delegate('主席团表决')
+      if ($('#text')) {
+        $('#text').placeholder = '填写自拟决议内容（如：规定保卫部一切拘捕与监听须经主席团三人联署审批 / 推举我方出任代理最高主席）'
+        $('#text').focus()
+      }
+    }
+    $('#congress').onclick = () => { stopDemo(); delegate('全会表决') }
   }
 }
 

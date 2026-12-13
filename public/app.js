@@ -463,7 +463,7 @@ function status(){
  const alertTag=w.局势紧张度>=70?'<span class="badge-alert">红色警戒</span>':w.局势紧张度>=45?'<span class="badge-warn">局势紧绷</span>':'<span class="badge-ok">秩序受控</span>'
  return `<aside class="status"><div class="box clock"><div class="days">${Array.from({length:7},(_,j)=>'<span class="'+(j+1===w.天数?'now':j<w.天数?'done':'')+'">0'+(j+1)+'</span>').join('')}</div><div class="between"><div class="meta">DAY 0${w.天数} · ${w.时刻} · ${w.治丧倒计时小时}H</div>${alertTag}</div><div class="chair">${img(data.people[g.i].id)}<div><h3>${esc(h.姓名)}</h3><em>行动点　${'◆ '.repeat(p.AP.当前)}${'◇ '.repeat(Math.max(0,3-p.AP.当前))}</em></div></div><div class="funds">${Object.entries(p).filter(([k])=>k!=='AP').map(([k,v])=>'<span>'+k+'<b>'+esc(v)+'</b></span>').join('')}</div>${bar('局势紧张度',w.局势紧张度)}<small>主席团${g.auth?'已授权':'需4票'} · 全会${g.ratified?'已追认':'第7天需61票'}</small><details><summary>如何接班</summary>按每日日程推进：清晨读简报、上午批文核验、午后议场谈判并起草修正案、傍晚稳控地方票仓、深夜处理密谋与证据链。每次行动用 1 AP，用尽或休整推进 6 小时并回满。</details><div class="warn">${esc(s.待处理事件)}</div><button class="mobile" onclick="this.closest('aside').classList.toggle('show')">展开 / 收起政务侧栏</button></div>
  ${info('我方资源 · 个人能力',Object.entries(p).slice(1).map(([k,v])=>bar(k,v)).join('')+Object.entries(h.基础状态).map(([k,v])=>bar(k,v.当前,v.最大)).join('')+Object.entries({...h.属性,...h.六维}).map(([k,v])=>`<span class="chip">${k} ${v}</span>`).join('')+'<p>技能 · '+esc(Object.keys(h.技能).join('、'))+'</p>')}
- <div class="rivals"><div class="meta">主席团席位　/　所在地点 · 口风 · 态度 · 阴谋</div>${Object.entries(s.主席团成员).map(([k,m])=>{const seat=g.seats?.[k];const loc=seat?.location||'联邦大厦';const same=m.状态==='在任'&&loc===(w.地点||'一号官邸');return `<div class="line" title="所在地点：${esc(loc)}｜政治压力：${esc(seat?.pressure||'')}">${img(data.people.find(a=>a.姓名===k).id)}<div>${k.split('·')[1]} <span class="loc-tag ${same?'here':/匹兹堡|途中|未抵京/.test(loc)?'far':''}">${same?'同场·':''}${esc(loc)}</span><small>${esc(seat?.publicStance||m.状态)}${seat?.conditionMet?' · 已允条件':''}</small></div><em>${m.对玩家态度}</em><span class="bar" title="阴谋 ${m.阴谋进度}%"><i style="width:${m.阴谋进度}%"></i></span></div>`}).join('')}</div>
+ <div class="rivals"><div class="meta">主席团席位　/　所在地点 · 口风 · 态度 · 阴谋</div>${Object.entries(s.主席团成员).map(([k,m])=>{const seat=g.seats?.[k];const loc=seat?.location||'联邦大厦';const same=m.状态==='在任'&&loc===(w.地点||'一号官邸');const res=g.restraints?.[k];return `<div class="line" title="所在地点：${esc(loc)}${res?'｜受决议约束：'+esc(res.title):''}｜政治压力：${esc(seat?.pressure||'')}">${img(data.people.find(a=>a.姓名===k).id)}<div>${k.split('·')[1]} <span class="loc-tag ${same?'here':/匹兹堡|途中|未抵京/.test(loc)?'far':''}">${same?'同场·':''}${esc(loc)}</span>${res?'<span class="loc-tag bound">受约束</span>':''}<small>${esc(seat?.publicStance||m.状态)}${seat?.conditionMet?' · 已允条件':''}</small></div><em>${m.对玩家态度}</em><span class="bar" title="阴谋 ${m.阴谋进度}%"><i style="width:${m.阴谋进度}%"></i></span></div>`}).join('')}</div>
  ${renderBlocsPanel(s.地方与部门票仓)}
  ${renderDossiersPanel(h.机密档案库,h.密谋承诺,g.lastAudience)}
  ${renderForeignPanel(s.境外态势,s.战区)}
@@ -608,8 +608,8 @@ function buildActionSpec(k){
   },
   '主席团表决':{
    cost:apCost,
-   ok:'获得 ≥ 4 票即取得主席团正式授权，解锁第七天全会决战',
-   fail:'授权未通过，暴露我方当前票数短板',
+   ok:'留空=表决主线授权（≥4票解锁第7天全会）；填入文字=自拟约束决议（如当代理主席、限制内务部须报批），通过后规则与 AI 双重生效',
+   fail:'议案未过半，暴露我方票数短板（不会撤销已取得的主线授权）',
    risk:'表决受政敌盟约、已兑现修正案与卷宗交易共同影响，将逐席唱票'
   },
   '全会表决':{
@@ -745,7 +745,7 @@ function play(i=g.log.length-1){
  }
  function args(){
  const k=val('kind'),arg=(a,b,c)=>field(a,sel(b,c))
- $('#text').placeholder=k==='应对危机'?'描述你如何反驳、周旋或亮出底牌化解眼前危机（可选，将按下方所选属性过 0 AP 反应检定）。':k==='自由讨论'?'输入想与该委员讨论、质询的话，或直接选右侧地点动身前往（0 AP，不跳时间）。':k==='议场发言'?'向选定的委员公开发言，所有在场委员都会听到并回应（耗 1 AP）。':k==='自由行动'?'直接用自然语言下达实质行动（耗 1 AP）。如只想赶路或聊天，请切回「场景 / 讨论轮」。':'补充本轮行动的具体话术或要求（可选）。'
+ $('#text').placeholder=k==='应对危机'?'描述你如何反驳、周旋或亮出底牌化解眼前危机（可选，将按下方所选属性过 0 AP 反应检定）。':k==='主席团表决'?'留空=表决「推举治丧主席」主线授权；也可直接输入自拟议案（如：限制保卫部每次行动须经主席团联署申请），通过后规则与 AI 同步生效！':k==='自由讨论'?'输入想与该委员讨论、质询的话，或直接选右侧地点动身前往（0 AP，不跳时间）。':k==='议场发言'?'向选定的委员公开发言，所有在场委员都会听到并回应（耗 1 AP）。':k==='自由行动'?'直接用自然语言下达实质行动（耗 1 AP）。如只想赶路或聊天，请切回「场景 / 讨论轮」。':'补充本轮行动的具体话术或要求（可选）。'
  const unusedFiles=Object.keys(h.机密档案库).filter(x=>!h.机密档案库[x].已使用&&!h.机密档案库[x].已销毁)
  const placeOpts=[['','保持原地（当前：'+(w.地点||'中央书记处')+'）'],...SCENE_PLACE_LIST.map(p=>[p,p+(p===w.地点?'（当前）':'')])]
  const discussWhoOpts=[['全体在场','全体在场委员（仅与同处「'+(w.地点||'当前地点')+'」者面对面议事）'],...Object.keys(s.主席团成员).map(n=>{const loc=g.seats?.[n]?.location||'联邦大厦';const same=loc===(w.地点||'一号官邸');return [n,n+'（'+(same?'同场 · '+loc:loc+' · 红机专线')+'）']})]

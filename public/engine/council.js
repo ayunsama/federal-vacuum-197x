@@ -263,6 +263,8 @@
     }
     g.floorEvents ??= []
     g.chronicle ??= []
+    g.resolutions ??= []
+    g.restraints ??= {}
     for (const [n, v] of Object.entries(m)) {
       const idx = names.indexOf(n)
       const pressure = PRESSURES[idx] || PRESSURES[0]
@@ -450,6 +452,11 @@
     }
 
     if (kind === '主席团表决') {
+      const customText = String(b.text || '').trim().slice(0, 220)
+      const isCustom = !!customText
+      const rawTitle = isCustom ? customText.replace(/[()（）,，\r\n]/g, ' ').trim().slice(0, 28) : (g.motion?.title || '推举治丧主席')
+      const motionTitle = rawTitle || '主席团临时议案'
+      const motionText = isCustom ? customText : (g.motion?.text || '')
       const previous = Object.fromEntries(Object.entries(m).map(([n, v]) => [n, v.对玩家态度]))
       const pledgedMap = {}, metMap = {}
       for (const [n, v] of Object.entries(m)) {
@@ -460,7 +467,7 @@
           if (g.profiles[n].conditionMet) { v.对玩家态度 = limit(v.对玩家态度 + 14); metMap[n] = true }
         }
       }
-      const vote = run('@vote(' + (g.motion?.title || '推举治丧主席') + ',范围=主席团)')
+      const vote = run('@vote(' + motionTitle + ',范围=主席团)')
       const votes = Object.fromEntries(vote.votes.map(s => s.split(':')))
       const reasons = {}
       for (const [n, v] of Object.entries(m)) {
@@ -470,10 +477,52 @@
           contact(g, n, '卷宗交易承诺已兑现', 4)
           delete g.profiles[n].pledge; delete h.密谋承诺[n]
         }
-        if (votes[n]) g.profiles[n].history.push('第' + (g.turn + 1) + '轮 · 表决投出' + votes[n])
+        if (votes[n]) g.profiles[n].history.push('第' + (g.turn + 1) + '轮 · 表决《' + motionTitle + '》投出' + votes[n])
       }
-      g.auth = vote.passed
-      g.sessions.push({ ...vote, votes, reasons, motionText: g.motion?.text, clauses: [...(g.motion?.clauses || [])], turn: g.turn + 1, day: w.天数, time: w.时刻 })
+      const effects = []
+      if (!isCustom) {
+        g.auth = vote.passed
+        if (vote.passed) effects.push('取得主席团主线授权')
+      } else if (vote.passed) {
+        if (/代理主席|治丧主席|最高主席|主持主席团|接班授权|全会授权/.test(customText)) {
+          g.auth = true
+          money.合法性 = Math.min(100, money.合法性 + 6)
+          effects.push('确立代理主持/授权地位（合法性 +6）')
+          receipts.push('【决议生效】主席团通过《' + motionTitle + '》，我方获得正式授权且合法性 +6。')
+        }
+        const targetMatchers = [
+          [0, /格雷戈里|书记处|人事档案|会议排程/],
+          [1, /凯恩|保卫部|内务|灰楼|监听|拘捕|抓人|官邸警卫/],
+          [2, /霍恩|近卫|装甲|军队|调兵|戒严|警备/],
+          [3, /兰伯特|政务院|外汇|财政|托拉斯|计委/],
+          [4, /莫罗|宣传|广播|报纸|社论|舆论/],
+          [5, /克劳斯|元帅|军委/],
+          [6, /斯通|地方|五大湖|矿区|钢厂/]
+        ]
+        const isRestraint = /限制|约束|申请|审批|联署|禁止|冻结|停权|交出|不得|必须|监督|移交|报批|核准|审查/.test(customText)
+        if (isRestraint) {
+          for (const [idx, re] of targetMatchers) {
+            const tn = names[idx]
+            if (!tn || !Object.hasOwn(m, tn) || m[tn].状态 !== '在任') continue
+            if (!re.test(customText)) continue
+            m[tn].阴谋进度 = Math.max(0, m[tn].阴谋进度 - 20)
+            g.restraints[tn] = { title: motionTitle, text: motionText, turn: g.turn + 1, day: w.天数 }
+            effects.push('程序约束：' + tn.split('·').at(-1))
+            receipts.push('【决议生效 · 程序约束】' + tn + ' 已受决议《' + motionTitle + '》约束，阴谋进度 −20，其后续暗动将受程序监督更易暴露！')
+          }
+        }
+        if (!effects.length) {
+          money.合法性 = Math.min(100, money.合法性 + 3)
+          effects.push('主席团正式决议生效（合法性 +3）')
+          receipts.push('【决议生效】主席团以 ' + vote.yes + ' 票通过《' + motionTitle + '》，已归档并对全体委员与 AI 叙事持续生效。')
+        }
+      }
+      if (vote.passed) {
+        g.resolutions = [...(g.resolutions || []), {
+          title: motionTitle, text: motionText, isCustom, day: w.天数, time: w.时刻, turn: g.turn + 1, yes: vote.yes, no: vote.no, effects
+        }].slice(-12)
+      }
+      g.sessions.push({ ...vote, motion: motionTitle, votes, reasons, motionText, clauses: isCustom ? [] : [...(g.motion?.clauses || [])], effects, turn: g.turn + 1, day: w.天数, time: w.时刻 })
     }
 
     if (kind === '全会表决') {

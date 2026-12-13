@@ -334,6 +334,8 @@
         schedule: council.getSchedule(g),
         chains: council.dossierChains(g),
         motion: g.motion,
+        resolutions: g.resolutions || [],
+        restraints: g.restraints || {},
         floorEvents: (g.floorEvents || []).slice(-10),
         directorChat: (g.directorChat || []).slice(-20),
         lastAudience: codex?.LAST_AUDIENCES?.[g.i] || null,
@@ -408,6 +410,7 @@
       }
       const NO_CHOICE_ENDING = '严禁在正文或 NPC 台词结尾让角色转向玩家发问“你打算先做A还是先做B / 接下来怎么办 / 怎么选”；行动建议只放在 options 数组里，正文必须以冷峻的场景留白、物理细节、沉默对峙或人物单方表态收尾。'
       const LOCATION_IRON_RULE = '【空间与在场铁律】严格遵守「当前在场委员」与「不在场委员与真实所在地点」：绝对严禁让身处异地或未抵京（如匹兹堡/进京专列）的委员闪现进入当前房间！若玩家点名与不在场委员交谈，必须描写为红色加密专线电话、电报或转述；若已在华盛顿的同僚在剧情中驱车抵达或离开，可在可选字段 seatLocations（如{"玛格丽特·霍恩":"一号官邸"}）中同步其新位置。'
+      const RESOLUTION_IRON_RULE = '【主席团决议效力铁律】「已生效的主席团决议」与「受程序约束的委员与禁令」是经主席团法定多数通过的硬性决议，剧情与各人行为必须正视并体现其约束力（遵守、借此施压或冒着违宪曝光的风险绕开，绝不可无视）。'
       const MEMORY_RULE = 'memory 为 800 至 1200 字结构化长摘要，严禁随意删去前文关键事件、私下承诺、人物行踪与未回收伏笔；请按【重大节点】【各人态度与密约】【已露线索与伏笔】【当下焦点】四段增量更新。'
       const pushChronicle = (label, detail) => {
         g.chronicle = [...(g.chronicle || []), '第' + w.天数 + '天 ' + w.时刻 + '｜' + (w.地点 || '华盛顿') + '｜' + label + '｜' + String(detail || '').replace(/\s+/g, ' ').slice(0, 90)].slice(-28)
@@ -462,8 +465,9 @@
           const lore = card.character_book.entries.filter(a => a.enabled && ![3, 4, 5, 6, 7, 8, 30, 32, 33].includes(a.id) && (!s.替位原名 || !a.comment.includes(s.替位原名)) && (a.constant || a.id >= 901 || a.keys.some(k => scope.includes(k)))).map(a => a.comment + '\n' + strip(a.content))
           const styles = bridge.styles(c, rand)
           const presence = council.presenceMap(g, names)
-          const v = await llm(c, '你是联邦真空叙事导演。当前为【突发危机反应轮（0 AP）】，玩家正在紧急应对突发审查或政敌突袭，时间不会推进。严格按检定回执的成功/失败结果写出 400 至 800 字紧张交锋，不修改变量、不额外推进时钟。' + LOCATION_IRON_RULE + NPC_SPEECH_RULE + NO_CHOICE_ENDING + MEMORY_RULE + '输出 {title,body,options,cg,location,seatLocations,memory,mood,dispatch}。角色对白格式为{角色全名}：<头像代号|神态>台词</头像代号>。' + styles.join('\n'), {
+          const v = await llm(c, '你是联邦真空叙事导演。当前为【突发危机反应轮（0 AP）】，玩家正在紧急应对突发审查或政敌突袭，时间不会推进。严格按检定回执的成功/失败结果写出 400 至 800 字紧张交锋，不修改变量、不额外推进时钟。' + LOCATION_IRON_RULE + RESOLUTION_IRON_RULE + NPC_SPEECH_RULE + NO_CHOICE_ENDING + MEMORY_RULE + '输出 {title,body,options,cg,location,seatLocations,memory,mood,dispatch}。角色对白格式为{角色全名}：<头像代号|神态>台词</头像代号>。' + styles.join('\n'), {
             当前地点: w.地点, 当前在场委员: presence.here, 不在场委员与真实所在地点: presence.away,
+            已生效的主席团决议: g.resolutions || [], 受程序约束的委员与禁令: g.restraints || {},
             突发危机: crisisText, 应对方式: stat, 玩家举措: t || '沉着反制', 检定结果: ok ? '成功化解' : '处置失利', 回执: receipts,
             人物与副手代号: actorDirectory, 背景: lore, 身份: h, 公开局势: forecast(g, action),
             客观事件编年_不可篡改: g.chronicle || [], 近期: compactRecent(g.log.slice(-3)), 摘要: g.memory, 场景键: scenes
@@ -546,9 +550,10 @@
             : targetAway
               ? '当前为【跨地红机通话轮（0 AP）】，玩家在「' + w.地点 + '」，对方「' + who + '」身处「' + targetLoc + '」，双方必须通过红色加密专线电话或电报交谈，严禁写成面对面同处一室。'
               : '当前为【场景与交谈轮（0 AP）】，玩家与「' + who + '」同处「' + w.地点 + '」面对面交谈，同场其余委员也可自然呼应。'
-          const v = await llm(c, '你是联邦真空叙事导演。' + discussRule + (moved ? '玩家本轮刚动身前往「' + place + '」。' : '') + '本轮时间不会推进、也不产生数值与票数结算。请根据当前地点、在场角色人设、公开口风、私下关系与近期剧情，写出 400 至 750 字的细腻场景与对话交锋。严格不修改变量、不编造已发生的表决/抓捕/时间推进结果、不泄露未被发现的绝密。' + LOCATION_IRON_RULE + NPC_SPEECH_RULE + NO_CHOICE_ENDING + MEMORY_RULE + '输出 {title,body,options,cg,location,seatLocations,memory,mood,dispatch}。角色对白格式为{角色全名}：<头像代号|神态>台词</头像代号>；options 为 4 条可继续追问或转入正式行动的建议。' + styles.join('\n'), {
+          const v = await llm(c, '你是联邦真空叙事导演。' + discussRule + (moved ? '玩家本轮刚动身前往「' + place + '」。' : '') + '本轮时间不会推进、也不产生数值与票数结算。请根据当前地点、在场角色人设、公开口风、私下关系与近期剧情，写出 400 至 750 字的细腻场景与对话交锋。严格不修改变量、不编造已发生的表决/抓捕/时间推进结果、不泄露未被发现的绝密。' + LOCATION_IRON_RULE + RESOLUTION_IRON_RULE + NPC_SPEECH_RULE + NO_CHOICE_ENDING + MEMORY_RULE + '输出 {title,body,options,cg,location,seatLocations,memory,mood,dispatch}。角色对白格式为{角色全名}：<头像代号|神态>台词</头像代号>；options 为 4 条可继续追问或转入正式行动的建议。' + styles.join('\n'), {
             当前地点: w.地点, 本轮是否移动: moved, 讨论范围: isGroupDiscuss ? '全体在场委员（多人议事）' : who + (targetAway ? '（异地红机通话）' : '（同场面谈）'),
             当前在场委员: presence.here, 不在场委员与真实所在地点: presence.away,
+            已生效的主席团决议: g.resolutions || [], 受程序约束的委员与禁令: g.restraints || {},
             玩家发言: t || '抵达现场并观察周围动静',
             在场席位公开状态: activeSeats,
             主角与先主席最后一面: codex?.LAST_AUDIENCES?.[g.i] || null,
@@ -707,7 +712,7 @@
         let v = fallback
         if (c.mode === 'multi') {
           try {
-            const out = await llm(c, '扮演单一政敌，依据自己立场和有限情报作独立决定。结合个人记忆修正判断。返回 {action,bloc,intent,judgment,speech,partner,move,location}，partner选同僚关系中的一人，move从结盟、交易、密谋、背叛中选择，背叛需盟约，结盟需信任至少20，judgment是私下对玩家的评价，speech是30字内的本轮公开发言，不得泄露私下情报，location为本轮你在华盛顿的去向（若你尚在匹兹堡未抵京则保持原地），行动和票仓必须从候选选取，意图限50字。', { 姓名: n, 当前地点: g.locations?.[n] || '联邦大厦', 合法地点: council.CAPITAL_LOCATIONS, 同僚关系: factions.own(g, n), 独立记忆: profile, 本人: strip(W[901 + names.indexOf(n)]), 状态: a, 公开局势: forecast(g, kind === '议场发言' ? action : '未披露'), 上轮意图: g.minds[n], 候选: plots, 票仓: blocs }, true)
+            const out = await llm(c, '扮演单一政敌，依据自己立场和有限情报作独立决定。结合个人记忆与已生效主席团决议修正判断。返回 {action,bloc,intent,judgment,speech,partner,move,location}，partner选同僚关系中的一人，move从结盟、交易、密谋、背叛中选择，背叛需盟约，结盟需信任至少20，judgment是私下对玩家的评价，speech是30字内的本轮公开发言，不得泄露私下情报，location为本轮你在华盛顿的去向（若你尚在匹兹堡未抵京则保持原地），行动和票仓必须从候选选取，意图限50字。', { 姓名: n, 当前地点: g.locations?.[n] || '联邦大厦', 合法地点: council.CAPITAL_LOCATIONS, 已生效的主席团决议: g.resolutions || [], 我方所受程序约束: g.restraints?.[n] || null, 同僚关系: factions.own(g, n), 独立记忆: profile, 本人: strip(W[901 + names.indexOf(n)]), 状态: a, 公开局势: forecast(g, kind === '议场发言' ? action : '未披露'), 上轮意图: g.minds[n], 候选: plots, 票仓: blocs }, true)
             if (out && plots.includes(out.action) && blocs.includes(out.bloc)) v = out
           } catch (err) {
             if (!/JSON/.test(err?.message || '')) throw err
@@ -720,8 +725,15 @@
       for (const v of decisions.filter(v => m[v.n].对玩家态度 < 0).slice(0, tick ? 2 : 1)) {
         const ev = run('@plot(' + v.n + ',行动=' + v.action + ',票仓=' + v.bloc + ',隐蔽=是)')
         v.executed = true; v.leaked = ev.leaked; v.success = ev.success
-        if (!ev.leaked) receipts.pop()
-        if (ev.leaked) m[v.n].当前动向 = '行动暴露 · ' + v.action
+        const restraint = g.restraints?.[v.n]
+        if (restraint && (!ev.leaked || ev.success) && rand(100) < 65) {
+          v.leaked = true
+          m[v.n].阴谋进度 = Math.max(0, m[v.n].阴谋进度 - 10)
+          receipts.push('【违背主席团决议截获】' + v.n + ' 违反《' + restraint.title + '》擅自暗动「' + v.action + '」，已被程序监督机制当场截获曝光，阴谋进度 −10！')
+        } else if (!ev.leaked) {
+          receipts.pop()
+        }
+        if (v.leaked) m[v.n].当前动向 = '行动暴露 · ' + v.action
       }
       const contacts = factions.settle(g, decisions, rand)
       for (const x of contacts.filter(x => x.known)) receipts.push('主席团动态 · ' + x.n + ' → ' + x.b + ' · ' + x.action + ' · ' + x.detail)
@@ -742,9 +754,10 @@
         const styles = bridge.styles(c, rand)
         if (c.mode === 'single' && kind === '议场发言') styles.push('本轮是公开讨论。另返回 speeches 对象，以在任委员全名为键，逐人写一句回应玩家发言的公开台词。不得公开密谋。')
         const presence = council.presenceMap(g, names)
-        const v = await llm(c, '你是联邦真空叙事导演，仅负责小说叙事。以已结算回执为准，不修改变量，不打印数值、幕后推演或宏，不泄漏未被发现的密谋。不要代玩家决定。' + LOCATION_IRON_RULE + NPC_SPEECH_RULE + NO_CHOICE_ENDING + MEMORY_RULE + '输出 {title,body,options,cg,location,seatLocations,memory,mood,dispatch}。mood为场景氛围。dispatch是可选数组，最多两条“地点|同步发生的公开事件”，不可泄露秘密。body 600至1200字，分段，角色对白格式为{角色全名}：<头像代号|神态>台词</头像代号>，未执行的意图不能写成事实。只在证据充分后揭露死亡真相；options 为4条可点击的具体行动字符串；cg 只能从场景键选或留空，location为本轮落点。' + styles.join('\n'), {
+        const v = await llm(c, '你是联邦真空叙事导演，仅负责小说叙事。以已结算回执为准，不修改变量，不打印数值、幕后推演或宏，不泄漏未被发现的密谋。不要代玩家决定。' + LOCATION_IRON_RULE + RESOLUTION_IRON_RULE + NPC_SPEECH_RULE + NO_CHOICE_ENDING + MEMORY_RULE + '输出 {title,body,options,cg,location,seatLocations,memory,mood,dispatch}。mood为场景氛围。dispatch是可选数组，最多两条“地点|同步发生的公开事件”，不可泄露秘密。body 600至1200字，分段，角色对白格式为{角色全名}：<头像代号|神态>台词</头像代号>，未执行的意图不能写成事实。只在证据充分后揭露死亡真相；options 为4条可点击的具体行动字符串；cg 只能从场景键选或留空，location为本轮落点。' + styles.join('\n'), {
           当前地点: w.地点, 当前在场委员: presence.here, 不在场委员与真实所在地点: presence.away,
-          政敌间往来仅导演可见_只有known为真才可公开: contacts, 每日日程: council.getSchedule(g), 当前议案: g.motion, 证据链进度: council.dossierChains(g), 地方局势: g.provinces, 议场发言: g.speeches, 同盟: g.pacts, 本日简报: g.bulletins.at(-1), 主角与先主席最后一面: codex?.LAST_AUDIENCES?.[g.i] || null, 人物与副手代号: actorDirectory, 背景: lore, 身份: h, 实际局势: forecast(g, action), 境外: s.境外态势, 战区: s.战区, 配角: kind === '接触配角' ? (npc.find(v => v.name === other)?.raw || null) : null, 已替位: s.替位原名, 幕后情报仅供导演: decisions.map(v => ({ 角色: v.n, 所在地点: g.locations?.[v.n] || '联邦大厦', 意图: g.minds[v.n], 行动: v.action, 票仓: v.bloc, 执行: !!v.executed, 成功: v.success, 暴露: v.leaked })), 客观事件编年_不可篡改: g.chronicle || [], 近期: compactRecent(g.log.slice(-3)), 摘要: g.memory, 行动: action, 回执: receipts, 时段事件候选: tick ? crisis : null, 待处理: s.待处理事件, 结局: g.end, 场景键: scenes
+          已生效的主席团决议: g.resolutions || [], 受程序约束的委员与禁令: g.restraints || {},
+          政敌间往来仅导演可见_只有known为真才可公开: contacts, 每日日程: council.getSchedule(g), 当前议案: g.motion, 证据链进度: council.dossierChains(g), 地方局势: g.provinces, 议场发言: g.speeches, 同盟: g.pacts, 本日简报: g.bulletins.at(-1), 主角与先主席最后一面: codex?.LAST_AUDIENCES?.[g.i] || null, 人物与副手代号: actorDirectory, 背景: lore, 身份: h, 实际局势: forecast(g, action), 境外: s.境外态势, 战区: s.战区, 配角: kind === '接触配角' ? (npc.find(v => v.name === other)?.raw || null) : null, 已替位: s.替位原名, 幕后情报仅供导演: decisions.map(v => ({ 角色: v.n, 所在地点: g.locations?.[v.n] || '联邦大厦', 受约束: !!g.restraints?.[v.n], 意图: g.minds[v.n], 行动: v.action, 票仓: v.bloc, 执行: !!v.executed, 成功: v.success, 暴露: v.leaked })), 客观事件编年_不可篡改: g.chronicle || [], 近期: compactRecent(g.log.slice(-3)), 摘要: g.memory, 行动: action, 回执: receipts, 时段事件候选: tick ? crisis : null, 待处理: s.待处理事件, 结局: g.end, 场景键: scenes
         })
         check(typeof v.body === 'string' && v.body.length, '叙事为空')
         const locations = { werner_death: '一号官邸', federal_hall: '联邦大厦', gray_house: '灰楼', red_star_square: '红星广场', guards_base: '近卫军基地', october_works: '十月工厂', broadcast_tower: '中央广播塔', werner_memorial: '治丧大厅', cold_sea_strait: '白令海峡' }
@@ -805,6 +818,8 @@
         是否最新轮: logIdx === g.log.length - 1,
         当前轮次原文: { title: target.title, time: target.time, location: target.location, action: target.action, receipts: target.receipts, body: target.body, options: target.options },
         当前世界状态: { 天数: w.天数, 时刻: w.时刻, 倒计时小时: w.治丧倒计时小时, 主角地点: w.地点, 当前在场委员: presence.here, 不在场委员与真实所在地点: presence.away },
+        已生效的主席团决议: g.resolutions || [],
+        受程序约束的委员与禁令: g.restraints || {},
         主角: { 姓名: h.姓名, 职务: h.职务, 派系: h.派系 },
         主角与先主席最后一面: codex?.LAST_AUDIENCES?.[g.i] || null,
         七席人设参考: personas,
