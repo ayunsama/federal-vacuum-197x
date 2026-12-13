@@ -90,6 +90,8 @@
       if (!p || done.length >= 2) continue
       const { e, n, action } = p, b = e.a === n ? e.b : e.a
       if (!active(g, e) || used.has(n) || used.has(b) || !allowed(e).includes(action)) continue
+      if (g.rivalAP?.[n] && g.rivalAP[n].cur <= 0) continue
+      if (g.rivalAP?.[n]) g.rivalAP[n].cur = Math.max(0, g.rivalAP[n].cur - 1)
       used.add(n); used.add(b)
       const a = m[n], v = m[b]
       const plot = (x, delta) => { x.阴谋进度 = Math.min(Math.max(99, x.阴谋进度), Math.max(0, x.阴谋进度 + delta)) }

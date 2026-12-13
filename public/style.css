@@ -282,6 +282,13 @@ dialog:has(#archive) section{height:100%;display:flex;flex-direction:column}
 .loc-tag.here{background:#152c21;border-color:#49b37c66;color:#93e5bb}
 .loc-tag.far{background:#2d1f14;border-color:#d4a24c66;color:#f1ca7a}
 .loc-tag.bound{background:#351615;border-color:#d6554788;color:#ffb4aa}
+.loc-tag.rap{background:#18242c;border-color:#5fa3c755;color:#a9dcf4}
+.loc-tag.rap-zero{background:#14171a;border-color:#ffffff14;color:#6f6a60}
+.rival-motion-box{display:flex;gap:12px;align-items:flex-start;margin:8px 0 10px;padding:11px 13px;background:linear-gradient(135deg,#331814,#1b1210);border:1px solid #d4a24c88;border-left:4px solid var(--red);border-radius:3px}
+.rival-motion-box .portrait{width:52px;height:52px;border-radius:50%;border:1px solid var(--gold);flex-shrink:0}
+.rival-motion-box b{display:block;font:700 13.5px var(--serif);color:#ffd899;margin-bottom:4px}
+.rival-motion-box p{margin:0 0 4px;font-size:13px;line-height:1.55;color:#f3e6d6}
+.rival-motion-box small{color:#d9b39d;font-size:11.5px}
 .resolutions-card{background:#121b18;border:1px solid #49b37c55;border-left:4px solid #49b37c;padding:11px 14px;margin-bottom:12px}
 .res-item{padding:7px 0;border-bottom:1px dashed #ffffff18}
 .res-item:last-child{border-bottom:none;padding-bottom:0}

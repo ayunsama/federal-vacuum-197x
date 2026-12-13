@@ -278,6 +278,11 @@
     g.resolutions ??= []
     g.restraints ??= {}
     g.actionTurn ??= g.turn || 0
+    g.rivalAP ??= {}
+    for (const [n, a] of Object.entries(m)) {
+      if (!g.rivalAP[n]) g.rivalAP[n] = { cur: 2, max: 2 }
+      if (a.状态 !== '在任') g.rivalAP[n].cur = 0
+    }
     for (const [n, v] of Object.entries(m)) {
       const idx = names.indexOf(n)
       const pressure = PRESSURES[idx] || PRESSURES[0]
@@ -754,9 +759,152 @@
     ]
   }
 
+  function refillRivalAP(g) {
+    const m = g.sd.主席团成员
+    g.rivalAP ??= {}
+    for (const [n, a] of Object.entries(m)) {
+      g.rivalAP[n] = { cur: a.状态 === '在任' ? 2 : 0, max: 2 }
+    }
+  }
+
+  function spendRivalAP(g, name, n = 1) {
+    if (!g.rivalAP?.[name]) return true
+    if (g.rivalAP[name].cur < n) return false
+    g.rivalAP[name].cur = Math.max(0, g.rivalAP[name].cur - n)
+    return true
+  }
+
+  function maybeProposeRivalMotion(g, names, decisions, rand) {
+    const w = g.sd.世界状态, m = g.sd.主席团成员, h = g.sd.主角
+    if (g.end || g.pendingMotion || g.turn < 2) return null
+    if (g.motionPeriod === w.治丧倒计时小时) return null
+    const eligible = (decisions || []).filter(d => {
+      const a = m[d.n]
+      if (!a || a.状态 !== '在任') return false
+      if ((g.rivalAP?.[d.n]?.cur ?? 0) <= 0) return false
+      const hasAlly = (g.links || []).some(e => e.allied && [e.a, e.b].includes(d.n))
+      return a.阴谋进度 >= 40 || a.对玩家态度 <= -10 || hasAlly
+    })
+    if (!eligible.length || rand(100) >= 45) return null
+    const top = eligible[0]
+    const sponsor = top.n
+    const a = m[sponsor]
+    if (!spendRivalAP(g, sponsor, 1)) return null
+    g.motionPeriod = w.治丧倒计时小时
+    const p = g.profiles[sponsor] || {}
+    const playerDept = deptName(h)
+    let type = 'patronage', title = '', text = '', passHint = ''
+    if (a.对玩家态度 <= -15) {
+      type = 'restraint'
+      title = '限制' + playerDept + '权限议案'
+      text = sponsor + '提议：在最高主席未正式产生前，' + playerDept + '一切重大人事与审查指令须经主席团联署审批。'
+      passHint = '若通过：我方合法性 −10、政治资本 −5，并写入已生效决议限制我方话语权'
+    } else if (a.阴谋进度 >= 55 || a.威信 >= 72) {
+      type = 'seize'
+      title = '推举' + sponsor.split('·').at(-1) + '暂代主持权'
+      text = sponsor + '提议：由本席暂代治丧委员会与主席团日常议程主持权，统筹七日国丧期间的中枢调度。'
+      passHint = '若通过：对方威信 +8、阴谋 +15，我方合法性 −12，对方将抢占主席团主导势能'
+    } else {
+      type = 'patronage'
+      title = '优先保障「' + (p.pressure || '派系核心条件').slice(0, 16) + '」'
+      text = sponsor + '提议：主席团应立刻批准「' + (p.pressure || p.goal || '本系统核心诉求') + '」，以稳住前线与官僚体系。'
+      passHint = '若通过：对方威信 +5、拉走部分票仓（但我方若顺势投赞成，可换取对方态度 +14）'
+    }
+    const motion = {
+      id: 'rm_' + g.turn + '_' + rand(9999),
+      sponsor, type, title, text, passHint,
+      day: w.天数, time: w.时刻, turn: g.turn
+    }
+    g.pendingMotion = motion
+    return motion
+  }
+
+  function resolveRivalMotion(g, names, voteChoice, lobbyTarget, rand) {
+    const motion = g.pendingMotion
+    if (!motion) throw Error('当前没有待表决的政敌议案')
+    const m = g.sd.主席团成员, h = g.sd.主角, w = g.sd.世界状态, money = h.政治资源
+    const choice = ['赞成', '反对', '弃权'].includes(voteChoice) ? voteChoice : '反对'
+    const receipts = []
+    let lobbied = ''
+    if (lobbyTarget && Object.hasOwn(m, lobbyTarget) && m[lobbyTarget].状态 === '在任' && lobbyTarget !== motion.sponsor) {
+      if (money.政治资本 < 5) throw Error('紧急拉票需要至少 5 政治资本')
+      money.政治资本 -= 5
+      lobbied = lobbyTarget
+      receipts.push('紧急投入 5 政治资本，在唱票前单独稳住了 ' + lobbyTarget + '。')
+    }
+    const votes = { [h.姓名]: choice + '(我方)' }
+    const reasons = { [h.姓名]: choice === '反对' ? '我方明确反对该项动议。' : choice === '赞成' ? '我方顺势附议，换取主席团妥协空间。' : '我方保留意见，本轮弃权。' }
+    let yes = choice === '赞成' ? 1 : 0
+    let no = choice === '反对' ? 1 : 0
+    let abstain = choice === '弃权' ? 1 : 0
+    for (const [n, a] of Object.entries(m)) {
+      if (a.状态 !== '在任') { votes[n] = '缺席'; reasons[n] = '本席缺席。'; continue }
+      if (n === motion.sponsor) {
+        votes[n] = '赞成'; yes++
+        reasons[n] = '「此项动议由本席提出，我自然投赞成。」'
+        continue
+      }
+      const link = (g.links || []).find(e => [e.a, e.b].includes(n) && [e.a, e.b].includes(motion.sponsor))
+      let score = (link?.allied ? 30 : 0) + Math.round((link?.trust || 0) * 0.45) - Math.round(a.对玩家态度 * 0.45) - (g.pacts?.[n] ? 24 : 0) + (rand(15) - 7)
+      if (choice === '赞成') score += 16
+      if (lobbied === n) score += (choice === '反对' ? -30 : choice === '赞成' ? 30 : 0)
+      if (score >= 10) {
+        votes[n] = '赞成'; yes++
+        reasons[n] = link?.allied ? '「我与提案方立场一致，投赞成。」' : '「权衡大局，我同意此项动议。」'
+      } else if (score <= -6) {
+        votes[n] = '反对'; no++
+        reasons[n] = lobbied === n ? '「既已谈妥条件，这一票我投反对。」' : g.pacts?.[n] ? '「基于我方同盟默契，我反对这项动议。」' : '「时机不妥，我明确反对。」'
+      } else {
+        votes[n] = '弃权'; abstain++
+        reasons[n] = '「此事争议过大，我暂且弃权。」'
+      }
+    }
+    const passed = yes >= 4
+    const effects = []
+    if (passed) {
+      if (motion.type === 'restraint') {
+        money.合法性 = Math.max(0, money.合法性 - 10)
+        money.政治资本 = Math.max(0, money.政治资本 - 5)
+        effects.push('我方受决议制约（合法性 −10，政资 −5）')
+      } else if (motion.type === 'seize') {
+        m[motion.sponsor].威信 = clamp0100(m[motion.sponsor].威信 + 8)
+        m[motion.sponsor].阴谋进度 = clamp0100(m[motion.sponsor].阴谋进度 + 15)
+        money.合法性 = Math.max(0, money.合法性 - 12)
+        effects.push(motion.sponsor.split('·').at(-1) + '夺得阶段主导权（我方合法性 −12）')
+      } else {
+        m[motion.sponsor].威信 = clamp0100(m[motion.sponsor].威信 + 5)
+        if (choice === '赞成') {
+          m[motion.sponsor].对玩家态度 = limit(m[motion.sponsor].对玩家态度 + 14)
+          effects.push('顺势附议换取' + motion.sponsor.split('·').at(-1) + '态度 +14')
+        } else {
+          effects.push(motion.sponsor.split('·').at(-1) + '借决议扩充威信（+5）')
+        }
+      }
+      g.resolutions = [...(g.resolutions || []), {
+        title: motion.title, text: motion.text, by: motion.sponsor, isCustom: true,
+        day: w.天数, time: w.时刻, turn: g.turn + 1, yes, no, effects
+      }].slice(-12)
+      receipts.push('【政敌议案通过】《' + motion.title + '》以 ' + yes + ' 赞成 / ' + no + ' 反对 / ' + abstain + ' 弃权通过！' + effects.join('；'))
+    } else {
+      m[motion.sponsor].阴谋进度 = Math.max(0, m[motion.sponsor].阴谋进度 - 12)
+      m[motion.sponsor].威信 = Math.max(0, m[motion.sponsor].威信 - 4)
+      money.合法性 = Math.min(100, money.合法性 + 5)
+      effects.push('挫败政敌提案（我方合法性 +5，提案人阴谋 −12）')
+      receipts.push('【政敌议案遭否决】《' + motion.title + '》仅获 ' + yes + ' 票（反对 ' + no + ' / 弃权 ' + abstain + '）未通过！我方合法性 +5，' + motion.sponsor + '阴谋 −12。')
+    }
+    g.sessions.push({
+      type: 'vote', scope: '主席团', motion: motion.title + '（' + motion.sponsor.split('·').at(-1) + '提案）',
+      yes, no, abstain, threshold: 4, passed, votes, reasons, motionText: motion.text, effects,
+      turn: g.turn + 1, day: w.天数, time: w.时刻
+    })
+    g.pendingMotion = null
+    return { motion, passed, yes, no, abstain, votes, reasons, receipts, effects, choice, lobbied }
+  }
+
   return {
     ensure, prepare, sync, privateView, finish, brief, relation, stance, publicStance,
     contact, voices, getSchedule, dossierChains, createInvestigationDossier, tickProvinces, ensureDossiers,
-    ensureLocations, updateLocations, applyDirectorLocations, presenceMap, CAPITAL_LOCATIONS, deptName
+    ensureLocations, updateLocations, applyDirectorLocations, presenceMap, CAPITAL_LOCATIONS, deptName,
+    refillRivalAP, spendRivalAP, maybeProposeRivalMotion, resolveRivalMotion
   }
 })

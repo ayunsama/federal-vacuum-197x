@@ -209,7 +209,7 @@
       ['工人代表/记者/基层群众', 'worker', '通用基层立绘']
     ]
     const NPC_SPEECH_RULE = '【全员对话气泡铁律】不仅主席团七席，凡是 12 位中枢配角（霍普金斯/芬奇/曼宁/道尔/温斯顿/克鲁格/哈特曼/斯特林/瓦尔德斯/米勒/范德堡/科瓦尔斯基）以及任何副手、秘书、警卫军官、保健医生、工人代表开口说话，均必须使用 {角色名}：<头像代号|神态>台词</头像代号> 独立气泡格式（优先使用对应配角代号，临时角色按身份使用 aide/guard/doctor/worker），禁止把重要配角台词混写在普通旁白段里。'
-    const actions = '自由讨论 应对危机 自由行动 议场发言 游说委员 起草修正案 拉拢票仓 争取地方 地方稳控 缔结同盟 交易卷宗 核验卷宗 销毁卷宗 调查政敌 接触配角 公开卷宗 主席团表决 全会表决 隔离审查 缓和局势 西欧贷款 安抚工潮 白令海威慑 技能 先攻 恢复 军推 休整'.split(' ')
+    const actions = '自由讨论 应对危机 表决政敌议案 自由行动 议场发言 游说委员 起草修正案 拉拢票仓 争取地方 地方稳控 缔结同盟 交易卷宗 核验卷宗 销毁卷宗 调查政敌 接触配角 公开卷宗 主席团表决 全会表决 隔离审查 缓和局势 西欧贷款 安抚工潮 白令海威慑 技能 先攻 恢复 军推 休整'.split(' ')
     const SCENE_PLACES = {
       '一号官邸': 'werner_death',
       '联邦大厦': 'federal_hall',
@@ -311,6 +311,8 @@
         publicStance: council.publicStance(g, n),
         relation: council.relation(g, n),
         location: g.locations?.[n] || '联邦大厦',
+        ap: g.rivalAP?.[n]?.cur ?? 2,
+        apMax: g.rivalAP?.[n]?.max ?? 2,
         goal: g.profiles[n].goal,
         pressure: g.profiles[n].pressure,
         pressureQuote: g.profiles[n].pressureQuote,
@@ -334,6 +336,7 @@
         schedule: council.getSchedule(g),
         chains: council.dossierChains(g),
         motion: g.motion,
+        pendingMotion: g.pendingMotion || null,
         resolutions: g.resolutions || [],
         restraints: g.restraints || {},
         floorEvents: (g.floorEvents || []).slice(-10),
@@ -421,6 +424,53 @@
         body: idx === arr.length - 1 ? String(item.body || '').slice(0, 900) : String(item.body || '').slice(0, 320),
         ...(item.receipts ? { receipts: item.receipts } : {})
       }))
+      if (kind === '表决政敌议案') {
+        check(g.pendingMotion, '当前没有待表决的政敌议案')
+        const res = council.resolveRivalMotion(g, names, b.voteChoice || '反对', b.lobbyTarget || '', rand)
+        guard(s); g.turn++; council.sync(g); council.brief(g, kind)
+        if (pr.合法性 <= 0 || h.身份状态 !== '在任') g.end = '失去执政资格'
+        const action = '表决政敌议案《' + res.motion.title + '》（我方：' + res.choice + (res.lobbied ? ' · 紧急拉拢' + res.lobbied.split('·').at(-1) : '') + '）' + (t ? ' ' + t : '')
+        let next = {
+          title: '政敌提案表决 · ' + (res.passed ? '对方强行通过' : '成功否决'),
+          body: '【主席团即时唱票 · 0 AP】面对 ' + res.motion.sponsor + ' 提出的《' + res.motion.title + '》，你投出「' + res.choice + '」票。最终唱票结果：赞成 ' + res.yes + ' / 反对 ' + res.no + ' / 弃权 ' + res.abstain + '，议案' + (res.passed ? '【通过】' : '【遭否决】') + '。',
+          options: [
+            '趁势在会议厅向同僚追问各自投票立场（讨论 · 0 AP）',
+            '立刻对提案人 ' + res.motion.sponsor.split('·').at(-1) + ' 展开调查挖料（行动 · 1 AP）',
+            '提出我方反制性的自拟决议回击对手（行动 · 1 AP）',
+            '稳住局势，联络摇摆席位巩固多数票（行动 · 1 AP）'
+          ],
+          cg: 'federal_hall'
+        }
+        if (!demo) {
+          const scope = [action, res.motion.title, res.motion.sponsor, w.地点].join(' ')
+          const lore = card.character_book.entries.filter(a => a.enabled && ![3, 4, 5, 6, 7, 8, 30, 32, 33].includes(a.id) && (!s.替位原名 || !a.comment.includes(s.替位原名)) && (a.constant || a.id >= 901 || a.keys.some(k => scope.includes(k)))).map(a => a.comment + '\n' + strip(a.content))
+          const styles = bridge.styles(c, rand)
+          const presence = council.presenceMap(g, names)
+          const v = await llm(c, '你是联邦真空叙事导演。当前为【政敌提案即时表决（0 AP）】，' + res.motion.sponsor + '向主席团提出了《' + res.motion.title + '》，并已完成逐席唱票。严格按唱票与回执结果写出 450 至 800 字的红木长桌交锋，不修改变量、不推进时钟。' + LOCATION_IRON_RULE + RESOLUTION_IRON_RULE + NPC_SPEECH_RULE + NO_CHOICE_ENDING + MEMORY_RULE + '输出 {title,body,options,cg,location,seatLocations,memory,mood,dispatch}。' + styles.join('\n'), {
+            当前地点: w.地点, 当前在场委员: presence.here, 不在场委员与真实所在地点: presence.away,
+            政敌提案: res.motion, 玩家表态: res.choice, 玩家发言: t || '', 紧急拉票对象: res.lobbied || null,
+            唱票结果: { 通过: res.passed, 赞成: res.yes, 反对: res.no, 弃权: res.abstain, 明细: res.votes, 理由: res.reasons },
+            已生效的主席团决议: g.resolutions || [], 回执: res.receipts,
+            人物与副手代号: actorDirectory, 背景: lore, 身份: h, 公开局势: forecast(g, action),
+            客观事件编年_不可篡改: g.chronicle || [], 近期: compactRecent(g.log.slice(-3)), 摘要: g.memory, 场景键: scenes
+          })
+          check(typeof v.body === 'string' && v.body.length, '叙事为空')
+          council.applyDirectorLocations(g, names, v.seatLocations)
+          g.memory = String(v.memory || g.memory).slice(0, 1800)
+          const parsed = parse(v.body)
+          check(parsed.body, '未返回可见剧情，表决未保存')
+          next = { ...parsed, title: String(v.title || next.title), options: Array.isArray(v.options) && v.options.length ? v.options.slice(0, 4).map(String) : next.options, cg: scenes.includes(v.cg) ? v.cg : parsed.cg || 'federal_hall', mood: parsed.mood || String(v.mood || ''), dispatch: (parsed.dispatch.length ? parsed.dispatch : Array.isArray(v.dispatch) ? v.dispatch : []).slice(0, 2).map(String) }
+        }
+        const snapshot = resources(pr, w)
+        const changes = Object.entries(snapshot).filter(([k, v]) => v !== before[k]).map(([k, v]) => [k, v - before[k]])
+        const deltas = []
+        for (const [k, v] of Object.entries(snapshot)) if (v !== before[k]) deltas.push({ label: k, from: before[k], to: v, delta: v - before[k], reason: '政敌提案表决', category: 'resource' })
+        for (const [n, v] of Object.entries(m)) if (v.对玩家态度 !== beforeAtt[n]) deltas.push({ label: n.split('·').at(-1) + '态度', from: beforeAtt[n], to: v.对玩家态度, delta: v.对玩家态度 - beforeAtt[n], reason: '政敌提案表决', category: 'attitude' })
+        pushChronicle('政敌提案表决', '《' + res.motion.title + '》' + (res.passed ? '通过' : '否决') + '（' + res.yes + ':' + res.no + '）')
+        g.log.push({ ...next, kind, isReaction: true, action, location: w.地点, receipts: res.receipts, day: w.天数, time: w.时刻, changes, deltas })
+        g._history = [...prevHistory, preTurnSnapshot].slice(-MAX_HISTORY)
+        return g
+      }
       if (kind === '应对危机') {
         check(s.待处理事件, '当前没有待处理的突发危机')
         const crisisText = s.待处理事件
@@ -577,7 +627,7 @@
       }
       if (kind === '自由行动') {
         check(t, '请输入行动')
-        const actionOnlyList = actions.filter(a => !['自由讨论', '应对危机'].includes(a))
+        const actionOnlyList = actions.filter(a => !['自由讨论', '应对危机', '表决政敌议案'].includes(a))
         const fallbackKind = () => {
           who = active.find(n => t.includes(n.split('·').pop())) || who
           kind = /全会表决/.test(t) ? '全会表决' : /调查|查阅|追问|核验|侦查/.test(t) ? '调查政敌' : /谈|游说|联络|联系|说服/.test(t) ? '游说委员' : /休整|休息/.test(t) ? '休整' : '自由行动'
@@ -746,6 +796,7 @@
       if (!tick || kind !== '休整') run('@cost(主角,AP=1)')
       if (tick) {
         run('@tick(小时=6)')
+        council.refillRivalAP(g)
         const provAlerts = council.tickProvinces(g, rand)
         for (const alertText of provAlerts) receipts.push('地方急报 · ' + alertText)
       }
@@ -767,7 +818,8 @@
         return { n, pair: factions.proposal(g, n, v, rand), speech: typeof v.speech === 'string' ? v.speech.slice(0, 100) : '', judgment: typeof v.judgment === 'string' ? v.judgment.slice(0, 100) : '', action: v.action, bloc: v.bloc, location: typeof v.location === 'string' ? v.location : '', priority: rand(35) - profile.trust / 3 + a.阴谋进度 / 4 - a.对玩家态度 / 3 }
       }))
       decisions.sort((a, b) => b.priority - a.priority)
-      for (const v of decisions.filter(v => m[v.n].对玩家态度 < 0).slice(0, tick ? 2 : 1)) {
+      for (const v of decisions.filter(v => m[v.n].对玩家态度 < 0 && (g.rivalAP?.[v.n]?.cur ?? 0) > 0).slice(0, tick ? 2 : 1)) {
+        if (!council.spendRivalAP(g, v.n, 1)) continue
         const ev = run('@plot(' + v.n + ',行动=' + v.action + ',票仓=' + v.bloc + ',隐蔽=是)')
         v.executed = true; v.leaked = ev.leaked; v.success = ev.success
         const restraint = g.restraints?.[v.n]
@@ -785,6 +837,10 @@
       const locAlerts = council.updateLocations(g, names, decisions, kind, tick)
       for (const aText of locAlerts) receipts.push(aText)
       guard(s); g.turn++; g.actionTurn = (g.actionTurn ?? 0) + 1; council.sync(g); council.finish(g, names, decisions, kind, who, t)
+      const rivalMotion = council.maybeProposeRivalMotion(g, names, decisions, rand)
+      if (rivalMotion) {
+        receipts.push('【政敌拍桌动议 · 耗 1 AP】' + rivalMotion.sponsor + ' 正式提交议案《' + rivalMotion.title + '》，请立刻进入 0 AP 即时表决！')
+      }
       const tier = [30, 60, 85].filter(k => w.局势紧张度 >= k).length, stage = w.当前阶段 === '丧期第一夜' ? 0 : w.当前阶段 === '主席团拉锯' ? 1 : 2
       const crisis = (W[30] || '').split('\n').filter(l => /^- \d/.test(l))[stage * 4 + tier]?.split('：').pop()?.split('；')[0] || ''
       if (pr.合法性 <= 0 || h.身份状态 !== '在任') g.end = '失去执政资格'
