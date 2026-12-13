@@ -318,7 +318,7 @@
       check(Object.hasOwn(h.机密档案库, b.file) && !f.已使用 && !f.已销毁, '请选择未用卷宗')
       check(f.目标 !== who, '不可与卷宗当事人交易')
       check(!g.profiles[who].pledge, '对方还有尚未兑现的承诺')
-      const gain = Math.max(6, Math.round(f.可信度 / 5))
+      const gain = Math.max(6, Math.round((Number(f.可信度) || 60) / 5))
       m[who].对玩家态度 = limit(m[who].对玩家态度 + gain)
       f.已使用 = true; f.转交 = who; f.状态 = '已转交'
       const text = '以《' + b.file + '》换取下次主席团表决支持'

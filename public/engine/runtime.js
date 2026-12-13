@@ -251,7 +251,7 @@
           check(a, '请选择配角')
           E.rewriteMessage(s, a.raw)
           if (roll('手腕', Number(a.raw.match(/收买DC\s*(\d+)/)?.[1] || dc))) {
-            h.密谋承诺[other] = a.raw.match(/筹码\|([^\]]+)/)[1]
+            h.密谋承诺[other] = a.raw.match(/筹码\|([^\]]+)/)?.[1] || '暗中协助'
             pr.政治资本 = Math.min(100, pr.政治资本 + 5)
             receipts.push('获得协助，政治资本 +5')
           }
@@ -323,7 +323,7 @@
       for (const x of contacts.filter(x => x.known)) receipts.push('主席团动态 · ' + x.n + ' → ' + x.b + ' · ' + x.action + ' · ' + x.detail)
       guard(s); g.turn++; council.sync(g); council.finish(g, names, decisions, kind, who, t)
       const tier = [30, 60, 85].filter(k => w.局势紧张度 >= k).length, stage = w.当前阶段 === '丧期第一夜' ? 0 : w.当前阶段 === '主席团拉锯' ? 1 : 2
-      const crisis = W[30].split('\n').filter(l => /^- \d/.test(l))[stage * 4 + tier]?.split('：').pop()?.split('；')[0]
+      const crisis = (W[30] || '').split('\n').filter(l => /^- \d/.test(l))[stage * 4 + tier]?.split('：').pop()?.split('；')[0] || ''
       if (pr.合法性 <= 0 || h.身份状态 !== '在任') g.end = '失去执政资格'
       else if (g.auth && g.ratified) g.end = '获得主席团与中央全会双重授权，正式接任最高主席'
       else if (!w.治丧倒计时小时) g.end = '国丧结束，未能获得双重授权'
@@ -336,7 +336,7 @@
         const styles = bridge.styles(c, rand)
         if (c.mode === 'single' && kind === '议场发言') styles.push('本轮是公开讨论。另返回 speeches 对象，以在任委员全名为键，逐人写一句回应玩家发言的公开台词。不得公开密谋。')
         const v = await llm(c, '你是联邦真空叙事导演，仅负责小说叙事。以已结算回执为准，不修改变量，不打印数值、幕后推演或宏，不泄漏未被发现的密谋。不要代玩家决定。输出 {title,body,options,cg,location,memory,mood,dispatch}。mood为场景氛围。dispatch是可选数组，最多两条“地点|同步发生的公开事件”，不可泄露秘密。body 600至1200字，分段，角色对白格式为{角色全名}：<头像代号|神态>台词</头像代号>，未执行的意图不能写成事实。只在证据充分后揭露死亡真相；options 为4条可点击的具体行动字符串；cg 只能从场景键选或留空，location为本轮落点，memory总结最新局势和伏笔400字以内。' + styles.join('\n'), {
-          政敌间往来仅导演可见_只有known为真才可公开: contacts, 每日日程: council.getSchedule(g), 当前议案: g.motion, 证据链进度: council.dossierChains(g), 地方局势: g.provinces, 议场发言: g.speeches, 同盟: g.pacts, 本日简报: g.bulletins.at(-1), 人物代号: [...people, ...npc].map(a => [a.姓名 || a.name, a.id]), 背景: lore, 身份: h, 实际局势: forecast(g, action), 境外: s.境外态势, 战区: s.战区, 配角: kind === '接触配角' ? npc.find(v => v.name === other).raw : null, 已替位: s.替位原名, 幕后情报仅供导演: decisions.map(v => ({ 角色: v.n, 意图: g.minds[v.n], 行动: v.action, 票仓: v.bloc, 执行: !!v.executed, 成功: v.success, 暴露: v.leaked })), 近期: g.log.slice(-3).map(({ title, body, action, receipts }) => ({ title, body, action, receipts })), 摘要: g.memory, 行动: action, 回执: receipts, 时段事件候选: tick ? crisis : null, 待处理: s.待处理事件, 结局: g.end, 场景键: scenes
+          政敌间往来仅导演可见_只有known为真才可公开: contacts, 每日日程: council.getSchedule(g), 当前议案: g.motion, 证据链进度: council.dossierChains(g), 地方局势: g.provinces, 议场发言: g.speeches, 同盟: g.pacts, 本日简报: g.bulletins.at(-1), 人物代号: [...people, ...npc].map(a => [a.姓名 || a.name, a.id]), 背景: lore, 身份: h, 实际局势: forecast(g, action), 境外: s.境外态势, 战区: s.战区, 配角: kind === '接触配角' ? (npc.find(v => v.name === other)?.raw || null) : null, 已替位: s.替位原名, 幕后情报仅供导演: decisions.map(v => ({ 角色: v.n, 意图: g.minds[v.n], 行动: v.action, 票仓: v.bloc, 执行: !!v.executed, 成功: v.success, 暴露: v.leaked })), 近期: g.log.slice(-3).map(({ title, body, action, receipts }) => ({ title, body, action, receipts })), 摘要: g.memory, 行动: action, 回执: receipts, 时段事件候选: tick ? crisis : null, 待处理: s.待处理事件, 结局: g.end, 场景键: scenes
         })
         check(typeof v.body === 'string' && v.body.length, '叙事为空')
         const locations = { werner_death: '一号官邸', federal_hall: '联邦大厦', gray_house: '灰楼', red_star_square: '红星广场', guards_base: '近卫军基地', october_works: '十月工厂', broadcast_tower: '中央广播塔', werner_memorial: '治丧大厅', cold_sea_strait: '白令海峡' }

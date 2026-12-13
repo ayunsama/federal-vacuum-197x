@@ -12,7 +12,8 @@ const preset = require('./data/preset.json')
 const starts = require('./data/start.json')
 const lakes = require('./data/lakes.json')
 const regions = require('./data/regions.json')
-const scenes = fs.readdirSync('public/img').map(f => f.slice(0, -4)).filter(n => n.includes('_'))
+const imgScenes = fs.existsSync('public/img') ? fs.readdirSync('public/img').filter(f => f.endsWith('.png')).map(f => f.slice(0, -4)).filter(n => n.includes('_')) : []
+const scenes = imgScenes.length ? imgScenes : undefined
 
 let cfg = {
   url: process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1',
