@@ -71,10 +71,10 @@ function showDeltaToasts(deltas){
 }
 
 const ARCHIVE_CATS=[
- ['all','全部归档','★'],
- ['历史','历史与冷战','📜'],
- ['地点','地理与地标','🗺️'],
- ['体制','体制与规则','🏛️'],
+ ['all','全部卷宗','★'],
+ ['历史','历史与格局','📜'],
+ ['地理','山河与首都','🗺️'],
+ ['体制','体制与路线','🏛️'],
  ['主席团','主席团七席','👤'],
  ['配角','中枢棋子','♟️']
 ]
@@ -217,6 +217,52 @@ function choose(i){
  })
 }
 
+function renderBlocsPanel(blocs){
+ const entries=Object.entries(blocs||{})
+ let total=0,est=0
+ const rows=entries.map(([k,v])=>{
+  const seats=Number(v.席位)||0,tend=Number(v.倾向)||0
+  total+=seats
+  const py=Math.round(seats*Math.max(.05,Math.min(.95,(tend+50)/100)))
+  est+=py
+  const cls=tend>=15?'good':tend<=-15?'bad':'warn'
+  const w=Math.min(50,Math.abs(tend)/2)
+  const fill=tend>=0?`left:50%;width:${w}%`:`left:${50-w}%;width:${w}%`
+  return `<div class="sb-bloc"><div class="sb-bloc-top"><b>${esc(k)}</b><span class="sb-seats">${seats} 席</span><span class="sb-tend ${cls}">${tend>0?'+':''}${tend}</span></div><div class="sb-bi-bar"><i class="sb-mid"></i><i class="sb-bi-fill ${cls}" style="${fill}"></i></div></div>`
+ }).join('')
+ const pct=total?Math.min(100,est/total*100):0
+ const head=`<div class="sb-plenum-sum"><div class="between"><small>预计赞成</small><strong class="${est>=61?'good':'warn'}">${est} / ${total||120} 席（过半 61）</strong></div><div class="sb-plenum-bar"><i style="width:${pct}%"></i><span title="61 票法定线"></span></div></div>`
+ return info('全会票仓 · 120 席',head+rows)
+}
+
+function renderDossiersPanel(lib,pacts){
+ const docs=Object.entries(lib||{})
+ const docHtml=docs.length?docs.map(([k,v])=>{
+  const st=v.状态||(v.已销毁?'已销毁':v.已使用?'已处置':'在库')
+  const cls=st==='在库'?'ok':st==='已销毁'?'muted':'warn'
+  return `<div class="sb-doc ${cls}"><div class="sb-doc-head"><b>${esc(k)}</b><div><span class="sb-pill ${cls}">${esc(st)}</span><span class="sb-pill cred">${esc(v.可信度??60)}%</span></div></div><p>${esc(v.摘要||'')}</p></div>`
+ }).join(''):'<div class="sb-empty">暂无在库机密卷宗</div>'
+ const pactList=Object.entries(pacts||{})
+ const pactHtml=pactList.length?`<div class="sb-pacts"><div class="sb-subhead">密室承诺</div>${pactList.map(([k,v])=>`<div class="sb-pact"><b>${esc(k.split('·').at(-1))}</b><span>${esc(v)}</span></div>`).join('')}</div>`:''
+ return info('机密档案与承诺',docHtml+pactHtml)
+}
+
+function renderForeignPanel(foreign,warzone){
+ const f=foreign||{}
+ const gauges=[],notes=[]
+ for(const [k,v] of Object.entries(f)){
+  if(typeof v==='number'){
+   const cls=v>=65?'bad':v>=35?'warn':'good'
+   gauges.push(`<div class="sb-gauge"><div class="between"><span>${esc(k)}</span><b class="${cls}">${v}</b></div><div class="bar"><i class="sb-g-fill ${cls}" style="width:${Math.min(100,Math.max(0,v))}%"></i></div></div>`)
+  }else if(v){
+   notes.push(`<div class="sb-intel"><span>${esc(k)}</span><p>${esc(v)}</p></div>`)
+  }
+ }
+ const wzEntries=Object.entries(warzone||{})
+ const wzHtml=wzEntries.length?`<div class="sb-wz">${wzEntries.map(([k,v])=>`<span class="chip">${esc(k)} · ${esc(typeof v==='object'?JSON.stringify(v):v)}</span>`).join('')}</div>`:'<div class="sb-wz-empty">战区态势 · 暂无武装异动</div>'
+ return info('境外与战区',gauges.join('')+notes.join('')+wzHtml)
+}
+
 function status(){
  const s=g.sd,h=s.主角,p=h.政治资源,w=s.世界状态
  const bar=(k,v,max=100)=>`<div class="between">${esc(k)}<em>${v} / ${max}</em></div><div class="bar"><i style="width:${Math.min(100,Math.max(0,v/max*100))}%"></i></div>`
@@ -224,9 +270,9 @@ function status(){
  return `<aside class="status"><div class="box clock"><div class="days">${Array.from({length:7},(_,j)=>'<span class="'+(j+1===w.天数?'now':j<w.天数?'done':'')+'">0'+(j+1)+'</span>').join('')}</div><div class="between"><div class="meta">DAY 0${w.天数} · ${w.时刻} · ${w.治丧倒计时小时}H</div>${alertTag}</div><div class="chair">${img(data.people[g.i].id)}<div><h3>${esc(h.姓名)}</h3><em>行动点　${'◆ '.repeat(p.AP.当前)}${'◇ '.repeat(Math.max(0,3-p.AP.当前))}</em></div></div><div class="funds">${Object.entries(p).filter(([k])=>k!=='AP').map(([k,v])=>'<span>'+k+'<b>'+esc(v)+'</b></span>').join('')}</div>${bar('局势紧张度',w.局势紧张度)}<small>主席团${g.auth?'已授权':'需4票'} · 全会${g.ratified?'已追认':'第7天需61票'}</small><details><summary>如何接班</summary>按每日日程推进：清晨读简报、上午批文核验、午后议场谈判并起草修正案、傍晚稳控地方票仓、深夜处理密谋与证据链。每次行动用 1 AP，用尽或休整推进 6 小时并回满。</details><div class="warn">${esc(s.待处理事件)}</div><button class="mobile" onclick="this.closest('aside').classList.toggle('show')">展开 / 收起政务侧栏</button></div>
  ${info('我方资源 · 个人能力',Object.entries(p).slice(1).map(([k,v])=>bar(k,v)).join('')+Object.entries(h.基础状态).map(([k,v])=>bar(k,v.当前,v.最大)).join('')+Object.entries({...h.属性,...h.六维}).map(([k,v])=>`<span class="chip">${k} ${v}</span>`).join('')+'<p>技能 · '+esc(Object.keys(h.技能).join('、'))+'</p>')}
  <div class="rivals"><div class="meta">主席团席位　/　公开口风 · 态度 · 阴谋</div>${Object.entries(s.主席团成员).map(([k,m])=>{const seat=g.seats?.[k];return `<div class="line" title="政治压力：${esc(seat?.pressure||'')}">${img(data.people.find(a=>a.姓名===k).id)}<div>${k.split('·')[1]} <small>${esc(seat?.publicStance||m.状态)}${seat?.conditionMet?' · 已允条件':''}</small></div><em>${m.对玩家态度}</em><span class="bar" title="阴谋 ${m.阴谋进度}%"><i style="width:${m.阴谋进度}%"></i></span></div>`}).join('')}</div>
- ${info('全会票仓 · 120 席',Object.entries(s.地方与部门票仓).map(([k,v])=>`<p>${k}　${v.席位} 席　倾向 ${v.倾向}</p>`).join(''))}
- ${info('机密档案与承诺',Object.entries(h.机密档案库).map(([k,v])=>`<p>${esc(k)} · ${esc(v.状态||(v.已使用?'已处置':'在库'))} · ${esc(v.可信度)}%<br>${esc(v.摘要)}</p>`).join('')+esc(Object.values(h.密谋承诺).join(' / ')))}
- ${info('境外与战区',Object.entries(s.境外态势).map(([k,v])=>esc(k+' · '+v)).join('<br>')+'<br>'+esc(Object.keys(s.战区).length?JSON.stringify(s.战区):'战区暂无变动'))}
+ ${renderBlocsPanel(s.地方与部门票仓)}
+ ${renderDossiersPanel(h.机密档案库,h.密谋承诺)}
+ ${renderForeignPanel(s.境外态势,s.战区)}
  ${info('本局记录 · '+g.log.length,`<div id="record">${g.log.map((v,i)=>`<button onclick="play(${i})">${i} · ${esc(v.title)}</button>`).reverse().join('')}</div>`)}</aside>`
 }
 

@@ -1,10 +1,10 @@
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
-    module.exports = factory(require('./atlas.js'), require('./factions.js'), require('./council.js'), require('./bridge.js'))
+    module.exports = factory(require('./atlas.js'), require('./factions.js'), require('./council.js'), require('./bridge.js'), require('./codex.js'))
   } else {
-    root.FedRuntime = factory(root.FedAtlas, root.FedFactions, root.FedCouncil, root.FedBridge)
+    root.FedRuntime = factory(root.FedAtlas, root.FedFactions, root.FedCouncil, root.FedBridge, root.FedCodex)
   }
-})(typeof globalThis !== 'undefined' ? globalThis : this, function (atlas, factions, council, bridgeLib) {
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (atlas, factions, council, bridgeLib, codex) {
   const DEFAULT_SCENES = [
     'broadcast_tower', 'cold_sea_strait', 'federal_hall', 'gray_house',
     'guards_base', 'october_works', 'red_star_square', 'werner_death', 'werner_memorial'
@@ -373,57 +373,7 @@
     }
 
     function buildBookArchive() {
-      const catalog = [
-        { id: 2, cat: '历史', code: 'HIS-00', title: '联邦总纲 · 新大陆社会主义联邦', sub: '立国基调与 197X 镜像冷战' },
-        { id: 18, cat: '历史', code: 'HIS-01', title: '大坍塌、十月起义与卫国战争', sub: '1871–1945 历史总录（上）' },
-        { id: 25, cat: '历史', code: 'HIS-02', title: '维尔纳二十八年与七人旧账', sub: '1946–1974 历史总录（下）' },
-        { id: 20, cat: '历史', code: 'HIS-03', title: '罗斯拉维亚联邦共和国', sub: '寒海对岸的头号冷战宿敌' },
-        { id: 26, cat: '历史', code: 'HIS-04', title: '铁幕欧亚与周边各国', sub: '197X 全球冷战阵营图谱' },
-        { id: 19, cat: '地点', code: 'GEO-01', title: '四大加盟共和国与华盛顿', sub: '1.8 亿人口版图与 26 地方席位' },
-        { id: 16, cat: '地点', code: 'GEO-02', title: '一号官邸与治丧谜团', sub: '松林禁区 · 凌晨 03:17 现场' },
-        { id: 17, cat: '地点', code: 'GEO-03', title: '联邦大厦与全会程序', sub: '主席团 7 席与 120 席表决规程' },
-        { id: 27, cat: '地点', code: 'GEO-04', title: '197X 联邦社会民生与黑市', sub: '红蓝配给券、特供白票与基层情绪' },
-        { id: 21, cat: '体制', code: 'SYS-01', title: '五大权力机构与双轨潜规则', sub: '程序战与暴力掀桌的边界' },
-        { id: 22, cat: '体制', code: 'SYS-02', title: '红封卷宗、红机专线与红匣子', sub: '中枢核心实物筹码与移交铁律' },
-        { id: 23, cat: '体制', code: 'SYS-03', title: '主席团七大政治光谱', sub: '台面下的国家路线交锋' },
-        { id: 28, cat: '体制', code: 'SYS-04', title: '联邦军队、内卫旅与核威慑链', sub: '强力部门部署与制衡架构' },
-        { id: 29, cat: '体制', code: 'SYS-05', title: '七日国丧 168 小时日程', sub: '国内外重大节点事件时钟' },
-        { id: 30, cat: '体制', code: 'SYS-06', title: '局势紧张度危机矩阵', sub: '分阶段分档位触发事件表' },
-        { id: 31, cat: '体制', code: 'SYS-07', title: '境外势力介入与外情博弈', sub: '三方动态数值与涉外红线' }
-      ]
-      const list = []
-      for (const item of catalog) {
-        if (!W[item.id]) continue
-        list.push({ ...item, body: strip(W[item.id]) })
-      }
-      people.forEach((p, idx) => {
-        const raw = W[901 + idx]
-        list.push({
-          id: 901 + idx,
-          cat: '主席团',
-          code: 'PRE-0' + (idx + 1),
-          title: p.姓名,
-          sub: p.职务 + ' · ' + (p.政治光谱 || p.派系),
-          avatar: p.id,
-          tags: [p.派系, p.战斗定位, p.政治光谱].filter(Boolean),
-          body: raw ? strip(raw) : (p.简介 + '\n\n【上位国家愿景】\n' + (p.上位国家愿景 || ''))
-        })
-      })
-      npc.forEach((a, idx) => {
-        const fields = [...a.raw.matchAll(/\[([^|\]]+)\|([^\]]+)\]/g)].map(([, k, v]) => [k.trim(), v.trim()]).filter(([k]) => k !== '头像')
-        const role = fields.find(([k]) => /职务|身份|定位/.test(k))?.[1] || '关键配角'
-        list.push({
-          id: 'npc_' + idx,
-          cat: '配角',
-          code: 'NPC-' + String(idx + 1).padStart(2, '0'),
-          title: a.name,
-          sub: role,
-          avatar: a.id,
-          fields,
-          body: fields.map(([k, v]) => k + ': ' + v).join('\n')
-        })
-      })
-      return list
+      return codex && typeof codex.buildArchive === 'function' ? codex.buildArchive(people, npc, strip) : []
     }
 
     function initPayload(slotSummaries, cfgView) {
