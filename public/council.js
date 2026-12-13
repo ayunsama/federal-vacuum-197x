@@ -136,8 +136,11 @@ function meeting(replay = false) {
   function speak(i) {
     const { n, id } = people[i], a = g.seats[n], m = g.sd.主席团成员[n]
     nodes.forEach((x, j) => x.classList.toggle('talking', i === j))
-    const activeSeat = m?.状态 === '在任'
-    const speech = i ? (activeSeat ? a.speech : '本席缺席。') : '你可以先点选任意委员查看其政治压力，选择公开发言、暂停私谈或起草修正案回应条件。'
+    const activeSeat = !i || m?.状态 === '在任'
+    const curVote = current && latest?.votes ? (latest.votes[n]?.split('(')[0] || '') : ''
+    const speech = curVote
+      ? (i ? `这一票，我投${curVote}。` : `我方在本案表决中投出${curVote}票。`)
+      : (i ? (activeSeat ? a.speech : '本席缺席。') : '你可以先点选任意委员查看其政治压力，选择公开发言、暂停私谈或起草修正案回应条件。')
     const voteReason = current && i && latest.reasons?.[n] ? `<div class="vote-reason">唱票理由：${esc(latest.reasons[n])}</div>` : ''
     const pressureBox = i && activeSeat ? `<div class="pressure-box">
       <span>政治压力：<b>${esc(a.pressure)}</b> ${a.conditionMet ? '<strong class="good">[已写入修正案]</strong>' : '<strong class="warn">[未满足]</strong>'}</span>

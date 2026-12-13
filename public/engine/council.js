@@ -1004,6 +1004,10 @@
       effects.push('挫败政敌提案（我方合法性 +5，提案人阴谋 −12）')
       receipts.push('【政敌议案遭否决】《' + motion.title + '》仅获 ' + yes + ' 票（反对 ' + no + ' / 弃权 ' + abstain + '）未通过！我方合法性 +5，' + motion.sponsor + '阴谋 −12。')
     }
+    g.speeches ??= {}
+    for (const [n, v] of Object.entries(votes)) {
+      if (n !== h.姓名) g.speeches[n] = '关于《' + motion.title + '》，这一票我投' + v + '。'
+    }
     g.sessions.push({
       type: 'vote', scope: '主席团', motion: motion.title + '（' + motion.sponsor.split('·').at(-1) + '提案）',
       isRival: true, isCustom: true,
