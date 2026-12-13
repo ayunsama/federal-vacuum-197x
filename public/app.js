@@ -427,7 +427,8 @@ function renderBlocsPanel(blocs){
  return info('全会票仓 · 120 席',head+rows)
 }
 
-function renderDossiersPanel(lib,pacts){
+function renderDossiersPanel(lib,pacts,lastAudience){
+ const memHtml=lastAudience?`<div class="sb-private-memo"><div class="sb-pm-head"><b>个人秘闻 · 与先主席的最后一面</b><span>${esc(lastAudience.time)}</span></div><blockquote>${esc(lastAudience.quote)}</blockquote><p>${esc(lastAudience.memo)}</p></div>`:''
  const docs=Object.entries(lib||{})
  const docHtml=docs.length?docs.map(([k,v])=>{
   const st=v.状态||(v.已销毁?'已销毁':v.已使用?'已处置':'在库')
@@ -436,7 +437,7 @@ function renderDossiersPanel(lib,pacts){
  }).join(''):'<div class="sb-empty">暂无在库机密卷宗</div>'
  const pactList=Object.entries(pacts||{})
  const pactHtml=pactList.length?`<div class="sb-pacts"><div class="sb-subhead">密室承诺</div>${pactList.map(([k,v])=>`<div class="sb-pact"><b>${esc(k.split('·').at(-1))}</b><span>${esc(v)}</span></div>`).join('')}</div>`:''
- return info('机密档案与承诺',docHtml+pactHtml)
+ return info('机密档案与承诺',memHtml+docHtml+pactHtml)
 }
 
 function renderForeignPanel(foreign,warzone){
@@ -463,7 +464,7 @@ function status(){
  ${info('我方资源 · 个人能力',Object.entries(p).slice(1).map(([k,v])=>bar(k,v)).join('')+Object.entries(h.基础状态).map(([k,v])=>bar(k,v.当前,v.最大)).join('')+Object.entries({...h.属性,...h.六维}).map(([k,v])=>`<span class="chip">${k} ${v}</span>`).join('')+'<p>技能 · '+esc(Object.keys(h.技能).join('、'))+'</p>')}
  <div class="rivals"><div class="meta">主席团席位　/　公开口风 · 态度 · 阴谋</div>${Object.entries(s.主席团成员).map(([k,m])=>{const seat=g.seats?.[k];return `<div class="line" title="政治压力：${esc(seat?.pressure||'')}">${img(data.people.find(a=>a.姓名===k).id)}<div>${k.split('·')[1]} <small>${esc(seat?.publicStance||m.状态)}${seat?.conditionMet?' · 已允条件':''}</small></div><em>${m.对玩家态度}</em><span class="bar" title="阴谋 ${m.阴谋进度}%"><i style="width:${m.阴谋进度}%"></i></span></div>`}).join('')}</div>
  ${renderBlocsPanel(s.地方与部门票仓)}
- ${renderDossiersPanel(h.机密档案库,h.密谋承诺)}
+ ${renderDossiersPanel(h.机密档案库,h.密谋承诺,g.lastAudience)}
  ${renderForeignPanel(s.境外态势,s.战区)}
  ${info('本局记录 · '+g.log.length,`<div id="record">${g.log.map((v,i)=>`<button onclick="play(${i})">${i} · ${esc(v.title)}</button>`).reverse().join('')}</div>`)}</aside>`
 }
