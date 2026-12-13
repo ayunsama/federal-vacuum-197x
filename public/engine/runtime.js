@@ -147,7 +147,7 @@
     if (!m) return ''
     const rest = src.slice(m.index + m[0].length)
     // 优先按下一个已知 JSON 字段键或对象结尾锚点截取，免疫正文内部未转义的英文双引号
-    const boundaryRe = /"\s*(?:,\s*"(?:title|body|options|cg|location|seatLocations|memory|mood|dispatch|speeches|reply|patch|action|bloc|intent|judgment|speech|partner|move|kind|who|other|skill)"\s*:|\s*\}|\s*$)/
+    const boundaryRe = /"\s*(?:,\s*"(?:title|summary|body|options|cg|location|seatLocations|memory|mood|dispatch|speeches|reply|patch|action|bloc|intent|judgment|speech|partner|move|kind|who|other|skill|isAuth|isAmendment|isRestraint|isPurge|targets)"\s*:|\s*\}|\s*$)/
     const bm = boundaryRe.exec(rest)
     const rawVal = bm ? rest.slice(0, bm.index) : rest.replace(/"\s*\}?\s*$/, '')
     const anchored = unescapeLooseString(rawVal)
@@ -788,7 +788,7 @@
       }
       if (kind === '主席团表决' && t && !demo) {
         try {
-          const ri = await llm(c, '你是主席团议案解析器。识别玩家自拟决议属于哪类程序及涉及的在任主席团委员，仅返回 JSON：{isAuth:bool,isAmendment:bool,isRestraint:bool,isPurge:bool,targets:string[]}。isAuth=推举代理/治丧主席或主线授权；isAmendment=写入修正案或利益妥协条款；isRestraint=限制某人/某部门权限或要求报批审批；isPurge=立案审查/双规/停职/罢免/拘押。targets 从在任委员名单选取。', { 提案原文: t, 在任委员: active }, true)
+          const ri = await llm(c, '你是中央书记处主席团议案秘书与解析器。请根据玩家的发言、指令或口语要求，提炼出正式公文级的主席团决议标题与案文摘要，并识别其程序性质与涉及的在任主席团委员。仅返回 JSON：{title:string,summary:string,isAuth:bool,isAmendment:bool,isRestraint:bool,isPurge:bool,targets:string[]}。要求：title 必须是 6 至 18 字的庄重正式公文决议名称（如「关于启封核查七号清查令与遗嘱案」「关于对凯恩立案审查的决议」「关于限制保卫部未经报批调警权限案」「关于推举治丧委员会临时主席的决议」），严禁照抄玩家口语台词、引号对话、第一人称心理动作或截断半句话；summary 为 20 至 75 字的正式决议正文要点；isAuth=推举代理/治丧主席或主线授权；isAmendment=写入修正案或利益妥协条款；isRestraint=限制某人/某部门权限或要求报批审批；isPurge=立案审查/双规/停职/罢免/拘押；targets 从在任委员名单选取。', { 提案原文: t, 在任委员: active, 当前地点: w.地点 }, true)
           if (ri && typeof ri === 'object') b = { ...b, _resIntent: ri }
         } catch (err) {
           if (!/JSON/.test(err?.message || '')) throw err

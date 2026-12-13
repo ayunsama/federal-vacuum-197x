@@ -533,11 +533,8 @@
     }
 
     if (kind === '主席团表决') {
-      const customText = String(b.text || '').trim().slice(0, 220)
+      const customText = String(b.text || '').trim().slice(0, 260)
       const isCustom = !!customText
-      const rawTitle = isCustom ? customText.replace(/[()（）,，=<>@;\r\n]/g, ' ').trim().slice(0, 28) : (g.motion?.title || '推举治丧主席').replace(/[()（）,，=<>@;\r\n]/g, ' ').trim()
-      const motionTitle = rawTitle || '主席团临时议案'
-      const motionText = isCustom ? customText : (g.motion?.text || '')
 
       // 预先识别自定义决议的目标与意图，避免被立案审查对象给自己投赞成票，且防止否定句误杀
       const hasAiIntent = !!(b._resIntent && typeof b._resIntent === 'object')
@@ -572,6 +569,32 @@
       const wantPurge = isCustom && (hasAiIntent ? !!aiIntent.isPurge : (!negPurge && /立案|双规|隔离审查|停职|罢免|撤职|逮捕|清除|法办|查办/.test(customText)))
       const wantRestraint = isCustom && (hasAiIntent ? !!aiIntent.isRestraint : /限制|约束|申请|审批|联署|禁止|冻结|停权|交出|不得|必须|监督|移交|报批|核准/.test(customText))
       const hostileTargets = new Set((wantPurge || wantRestraint) ? targets : [])
+
+      // 优先采用后台模型提炼的正式公文级决议标题；无模型或模型未给出时通过规则归纳为规范议案名，绝不生硬截断玩家口语对话
+      const cleanTitle = s => String(s || '').replace(/[()（）,，=<>@;\r\n《》「」"“”‘’']/g, '').replace(/\s+/g, '').trim()
+      const aiTitle = isCustom ? cleanTitle(aiIntent.title).slice(0, 22) : ''
+      const shortNames = targets.map(n => n.split('·').at(-1)).slice(0, 2).join('、')
+      let fallbackTitle = ''
+      if (isCustom) {
+        if (/七号清查令|暗格|遗嘱|接班序列/.test(customText)) fallbackTitle = '关于启封核查遗嘱与七号清查令的决议'
+        else if (/假冒军警|军警|封锁|警卫|武装|二楼/.test(customText) && (wantRestraint || /查办|彻查|核查|假冒/.test(customText))) fallbackTitle = '关于彻查官邸警卫与军警权限的决议'
+        else if (wantPurge) fallbackTitle = shortNames ? ('关于对' + shortNames + '停职立案审查的决议') : '关于启动中枢专案立案审查的决议'
+        else if (wantRestraint) fallbackTitle = shortNames ? ('关于规范约束' + shortNames + '所部权限的决议') : '关于规范中枢部门报批与权限约束的决议'
+        else if (wantAuth) fallbackTitle = '关于推举治丧委员会临时代理主席的决议'
+        else if (wantAmend) fallbackTitle = '关于增补主席团程序修正条款的决议'
+        else if (/红匣子|抢救记录|尸检|死因/.test(customText)) fallbackTitle = '关于核查先主席死因与机密档案的决议'
+        else if (/罢工|工潮|工厂|粮价|特供/.test(customText)) fallbackTitle = '关于平抑工潮与整顿民生物资的决议'
+        else if (/全会|代表团|地方/.test(customText)) fallbackTitle = '关于确定中央全会筹备与代表团程序的决议'
+        else {
+          const stripped = customText.replace(/[“"「][^”"」]*[”"」]/g, '').replace(/我(?:冷声|沉声|当场|立刻|抬手|拍桌|看着|盯着|说|道|提出|提议|要求)[^，。；！？]{0,8}/g, '').replace(/[()（）,，。！？：:;；=<>@\r\n]/g, '').trim()
+          fallbackTitle = stripped.length >= 4 ? ('关于' + stripped.slice(0, 14) + '的临时议案') : '主席团紧急程序临时议案'
+        }
+      }
+      const motionTitle = isCustom
+        ? (aiTitle.length >= 4 ? aiTitle : fallbackTitle)
+        : (cleanTitle(g.motion?.title) || '推举治丧主席')
+      const aiSummary = isCustom && typeof aiIntent.summary === 'string' ? aiIntent.summary.trim().slice(0, 140) : ''
+      const motionText = isCustom ? (aiSummary || customText) : (g.motion?.text || '')
 
       const previous = Object.fromEntries(Object.entries(m).map(([n, v]) => [n, v.对玩家态度]))
       const pledgedMap = {}, metMap = {}
