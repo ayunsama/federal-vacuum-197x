@@ -707,10 +707,13 @@ function renderReceiptFeed(receipts,events){
    rawLedger.push(line)
    continue
   }
-  // 1. 主席团动态 / 政敌暗流情报卡
-  const plotMatch=line.match(/^主席团动态\s*·\s*([^·→]+?)(?:\s*→\s*([^·]+?))?\s*·\s*([^·]+?)\s*·\s*(.+)$/)
-  if(plotMatch){
-   const [,actor,target,tag,desc]=plotMatch
+  // 1. 主席团动态 / 政敌暗流情报卡（按空白中点「 · 」精准分段，不误拆外国姓名中的间隔号）
+  if(/^主席团动态\s+·\s+/.test(line)){
+   const parts=line.split(/\s+·\s+/)
+   const pair=parts[1]||''
+   const [actor,target='']=pair.split(/\s*→\s*/)
+   const tag=parts.length>=4?parts[2]:'幕后动向'
+   const desc=parts.length>=4?parts.slice(3).join(' · '):(parts[2]||'')
    const badTag=/密谋|拆台|反水|背叛|打压|串联|突袭/.test(tag)
    feed.push(`<div class="rf-item rf-plot">
     <div class="rf-icon">🕵️</div>

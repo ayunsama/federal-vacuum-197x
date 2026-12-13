@@ -17,13 +17,13 @@
     '联邦大厦': {
       x: 515, y: 245, code: 'SEC-02', sectorName: '中枢行政核心区', unitTag: '中枢卫戍团',
       poly: '410,48 672,48 665,332 455,355 422,265',
-      counterPos: [586, 198],
+      counterPos: [442, 172],
       icon: 'federal_hall'
     },
     '广播塔': {
       x: 805, y: 185, code: 'SEC-03', sectorName: '东北高地电台区', unitTag: '电台防卫营',
       poly: '672,48 946,48 946,356 765,378 665,332',
-      counterPos: [865, 250],
+      counterPos: [892, 138],
       icon: 'broadcast_tower'
     },
     '电话总局': {
@@ -145,14 +145,14 @@
 
     return `<g class="war-counter" data-node="${esc(node.name)}" transform="translate(${cx},${cy})">
       <line x1="0" y1="0" x2="${geo.x - cx}" y2="${geo.y - cy}" stroke="${bd}" stroke-width="1" stroke-dasharray="2 2" opacity="0.55"/>
-      <rect x="-34" y="-22" width="68" height="44" rx="2" fill="${bg}" stroke="${bd}" stroke-width="1.6" filter="url(#counterShadow)"/>
-      <rect x="-26" y="-17" width="52" height="17" fill="#0b130f" stroke="${bd}" stroke-width="1"/>
-      <g transform="translate(0,-8.5)">${unitSymbol}</g>
+      <rect x="-38" y="-23" width="76" height="46" rx="2" fill="${bg}" stroke="${bd}" stroke-width="1.6" filter="url(#counterShadow)"/>
+      <rect x="-30" y="-17" width="44" height="16" fill="#0b130f" stroke="${bd}" stroke-width="1"/>
+      <g transform="translate(-8,-9)">${unitSymbol}</g>
+      <text x="25" y="-6" text-anchor="middle" fill="${bd}" font-size="7.5" font-weight="700">士${mor}</text>
       <text x="0" y="9" text-anchor="middle" fill="#eef9f1" font-size="8.5" font-weight="700">${esc(mine ? '近卫突击部' : geo.unitTag)}</text>
-      <rect x="-28" y="13" width="56" height="4" fill="#0a0f0c"/>
-      <rect x="-28" y="13" width="${barW}" height="4" fill="${mine ? '#66ea9e' : str < 50 ? '#ff6c58' : '#e6b863'}"/>
-      <text x="27" y="-19" text-anchor="end" fill="${bd}" font-size="7.5" font-weight="700">士${mor}</text>
-      ${node.defSupplyCut && !mine ? `<g transform="translate(30,-20)"><circle r="8" fill="#c93728" stroke="#ffd8cc" stroke-width="1.2"/><text y="3" text-anchor="middle" fill="#fff" font-size="8.5" font-weight="800">断</text></g>` : ''}
+      <rect x="-30" y="13" width="60" height="4" fill="#0a0f0c"/>
+      <rect x="-30" y="13" width="${Math.round(Math.max(0, Math.min(100, str)) * 0.6)}" height="4" fill="${mine ? '#66ea9e' : str < 50 ? '#ff6c58' : '#e6b863'}"/>
+      ${node.defSupplyCut && !mine ? `<g transform="translate(34,-21)"><circle r="8" fill="#c93728" stroke="#ffd8cc" stroke-width="1.2"/><text y="3" text-anchor="middle" fill="#fff" font-size="8.5" font-weight="800">断</text></g>` : ''}
     </g>`
   }
 
@@ -367,7 +367,6 @@
               fill="none" stroke="${color}" stroke-width="${bothMine ? 2.6 : hot ? 2.1 : 1.4}"
               stroke-dasharray="${bothMine ? '' : cut ? '3 6' : '7 5'}" opacity="${hot || bothMine ? 0.92 : 0.65}"/>`
           }).join('')}
-          ${renderTacticalArrow(nodes, selectedName, previewMethod)}
         </g>` : ''}
 
         <!-- 6. 五大核心战略节点（建筑平面图 + 防区铭牌 + 冷战军事兵牌） -->
@@ -394,6 +393,9 @@
             ${renderMilitaryCounter(n, geo)}`
           }).join('')}
         </g>
+
+        <!-- 6.5 顶层动态战术突击/包抄/策反箭头（不被兵牌遮挡） -->
+        ${showRoutes ? renderTacticalArrow(nodes, selectedName, previewMethod) : ''}
 
         <!-- 7. 图幅角落军事装饰：指北针、比例尺、参谋部绝密印章 -->
         <g transform="translate(96,92)" pointer-events="none">
