@@ -2,7 +2,7 @@ const $=q=>document.querySelector(q),esc=s=>String(s??'').replaceAll('&','&amp;'
 const img=(id,cl='portrait')=>`<img class="${cl}" src="img/${esc(id)}.png" alt="">`
 const sel=(id,a,v)=>`<select id="${id}">${a.map(x=>{let [k,n]=Array.isArray(x)?x:[x,x];return `<option value="${esc(k)}" ${k===v?'selected':''}>${esc(n)}</option>`}).join('')}</select>`
 const field=(name,t)=>`<label>${name}${t}</label>`,info=(title,t)=>`<details><summary>${esc(title)}</summary>${t}</details>`
-let data,g,slot=1,index=0,busy=false
+let data,g,slot=1,index=0,busy=false,currentLogIndex=0,directorOpen=false
 let useStaticHost=location.protocol==='file:'||location.hostname.endsWith('.github.io')||location.hostname.endsWith('.pages.dev')||location.hostname.endsWith('.vercel.app')
 const modes=[['demo','本地演示 · 无模型'],['single','单模型 · 规则政敌'],['multi','多代理 · 独立政敌']]
 
@@ -364,6 +364,7 @@ $('#models').onclick=()=>{
 function modeName(){$('#models').textContent=modes.find(a=>a[0]===data.config.mode)[1]+' ⚙'}
 
 async function home(){
+ directorOpen=false;$('#directorDrawer')?.remove()
  data=await api('init');modeName()
  document.body.classList.remove('reading','crisis-alert')
  document.body.removeAttribute('data-day')
@@ -484,7 +485,7 @@ function report(v){
  const deltaHtml=(v.deltas||[]).length
   ? `<div class="delta-strip">${v.deltas.map(d=>{const good=d.label==='紧张度'?d.delta<0:d.delta>0;return `<span class="delta-pill ${good?'good':'bad'}"><b>${esc(d.label)}</b> ${esc(d.from)} → ${esc(d.to)}</span>`}).join('')}</div>`
   : ''
- return `<article><div class="still">${v.cg?img(v.cg,''):''}<div class="subtitle"><div class="meta">${esc(v.location||'中央书记处')}　 /　${esc(v.time)}　${esc(v.mood)}</div><h2>${esc(v.title)}</h2></div></div><div class="paper">${v.action?'<small>上轮指令　/　'+esc(v.action)+'</small>':''}${blocks.map(block).join('')}</div></article>
+ return `<article><div class="still">${v.cg?img(v.cg,''):''}<div class="subtitle"><div class="meta">${esc(v.location||'中央书记处')}　 /　${esc(v.time)}　${esc(v.mood)}${v.editedByDirector?'　·　🎬 导演已修订':''}</div><h2>${esc(v.title)}</h2></div></div><div class="paper">${v.action?'<small>上轮指令　/　'+esc(v.action)+'</small>':''}${blocks.map(block).join('')}</div></article>
  ${v.dispatch?.length?info('平行密电　/　仅玩家可见 · '+v.dispatch.length,v.dispatch.map(a=>'<div class="wire">'+esc(a).replace('|','<br>')+'</div>').join('')):''}
  ${v.receipts?.length?`<section class="box receipt"><div class="between"><h3>书记处回执</h3><span>${(v.changes||[]).map(([k,n])=>'<span class="chip">'+esc(k)+(n>0?' +':' ')+esc(n)+'</span>').join('')}</span></div>${deltaHtml}${v.receipts.map(t=>'<div class="result">'+esc(t).replace(/【(大?成功|通过|命中|联证生效|大?失败|否决|反噬)】/g,(_,x)=>'<strong class="'+(/失败|否决|反噬/.test(x)?'bad':'good')+'">'+x+'</strong>')+'</div>').join('')}</section>`:''}`
 }
@@ -651,19 +652,74 @@ function undoTurn(){
  })
 }
 
+function toggleDirector(force){
+ directorOpen=typeof force==='boolean'?force:!directorOpen
+ renderDirectorDrawer()
+}
+
+function renderDirectorDrawer(){
+ let el=$('#directorDrawer')
+ if(!directorOpen||!g){el?.remove();return}
+ if(!el){el=document.createElement('aside');el.id='directorDrawer';document.body.appendChild(el)}
+ const target=g.log[currentLogIndex]||g.log.at(-1)
+ const msgs=g.directorChat||[]
+ const isDemo=data?.config?.mode==='demo'
+ el.innerHTML=`<div class="dir-head">
+  <div><div class="meta">OOC 元叙事控制台 · 0 AP</div><h3>🎬 导演室（直改原文）</h3></div>
+  <button type="button" id="dirClose">关闭 ×</button>
+ </div>
+ <div class="dir-target"><span>当前锚定：第 ${currentLogIndex} 轮 · ${esc(target?.title||'')}</span><small>支持直接重写原文、修穿帮、改摘要，且可一键「回退上一轮」撤销</small></div>
+ ${isDemo?'<div class="dir-warn">当前为本地演示模式，需接入外部大模型才可与导演对话。<button type="button" id="dirOpenCfg">去配置模型</button></div>':''}
+ <div class="dir-log" id="dirLog">${msgs.length?msgs.map(m=>`<div class="dir-msg ${m.role}"><div class="dir-role">${m.role==='user'?'你（场外导演指令）':'幕后导演 AI'}${Number.isInteger(m.logIndex)?' · 第 '+m.logIndex+' 轮':''}</div><div class="dir-txt">${esc(m.text)}</div>${m.applied?.length?`<div class="dir-patches">${m.applied.map(x=>`<span>✓ ${esc(x)}</span>`).join('')}</div>`:''}</div>`).join(''):'<div class="dir-empty">在这里你可以直接以「场外编剧」身份和导演 AI 对话：<br>• 指出剧情逻辑漏洞、人物地点穿帮（如未抵京却出场）<br>• 要求修正某位委员的 OOC 语气或压缩水词<br>• 导演会自动调用内置修订指令直接替换左侧正文，并保留回退快照</div>'}</div>
+ <div class="dir-quick">
+  <button type="button" data-q="检查本轮正文的人物地点与逻辑穿帮，修正后直接输出完整重写原文，并同步校对记忆摘要。">修逻辑/地点穿帮</button>
+  <button type="button" data-q="本轮部分人物台词偏 OOC，请严格按人设与冷战政治实录腔重写本轮原文。">修人设 OOC</button>
+  <button type="button" data-q="压缩本轮正文里的水词与解释腔，保留冷峻细节与核心冲突，直接重写原文。">去水词收节奏</button>
+  <button type="button" data-q="先不要改原文，帮我分析一下目前各派伏笔和逻辑有没有隐患。">仅讨论不改文</button>
+ </div>
+ <div class="dir-input">
+  <textarea id="dirText" rows="3" placeholder="向导演提出修改意见（如：凯恩这句太出戏，改成冷峻官腔并重写原文；Ctrl+Enter 发送）"></textarea>
+  <button type="button" class="red" id="dirSend" ${isDemo?'disabled':''}>发送给导演 →</button>
+ </div>`
+ $('#dirClose').onclick=()=>toggleDirector(false)
+ if($('#dirOpenCfg'))$('#dirOpenCfg').onclick=()=>$('#models').click()
+ el.querySelectorAll('.dir-quick button').forEach(b=>b.onclick=()=>{$('#dirText').value=b.dataset.q;$('#dirText').focus()})
+ const logBox=$('#dirLog');if(logBox)logBox.scrollTop=logBox.scrollHeight
+ const sendDir=()=>task(async()=>{
+  const message=val('dirText').trim()
+  if(!message)throw Error('请输入给导演的意见')
+  $('#notice').textContent='导演 AI 正在审稿与修订原文…'
+  const prevLen=g.directorChat?.length||0
+  g=await api('director',{id:g.id,turn:g.turn,logIndex:currentLogIndex,message})
+  const latestReply=g.directorChat?.at(-1)
+  play(currentLogIndex)
+  renderDirectorDrawer()
+  if(latestReply?.applied?.length){
+   flashTransition('导演室已完成修订',latestReply.applied.join(' · ')+'（可随时点击回退撤销）','gold')
+  }else if((g.directorChat?.length||0)>prevLen){
+   flashTransition('导演 AI 已回复','本次仅作元叙事讨论，未改动原文','gold')
+  }
+ })
+ $('#dirSend').onclick=sendDir
+ $('#dirText').onkeydown=e=>{if((e.ctrlKey||e.metaKey)&&e.key==='Enter'){e.preventDefault();if(!isDemo)sendDir()}}
+}
+
 function play(i=g.log.length-1){
+ currentLogIndex=i
  const s=g.sd,h=s.主角,w=s.世界状态,v=g.log[i],past=i!==g.log.length-1
  document.body.classList.add('reading')
  document.body.dataset.day=String(w.天数||1)
  document.body.classList.toggle('crisis-alert',w.局势紧张度>=65||!!s.待处理事件)
- const undoBtn=`<button type="button" onclick="undoTurn()" ${g.canUndo?'':'disabled'} title="${g.canUndo?'撤销最近一轮并恢复行动前存档（可连续回退 '+g.undoCount+' 轮）':'当前已在最早可回退节点'}">↶ 回退上一轮${g.canUndo?' ('+g.undoCount+')':''}</button>`
+ const undoBtn=`<button type="button" onclick="undoTurn()" ${g.canUndo?'':'disabled'} title="${g.canUndo?'撤销最近一轮或导演修订（可连续回退 '+g.undoCount+' 轮）':'当前已在最早可回退节点'}">↶ 回退上一轮${g.canUndo?' ('+g.undoCount+')':''}</button>`
+ const dirBtn=`<button type="button" onclick="toggleDirector()" title="在右侧开启元叙事导演室，直接要求 AI 修正逻辑并改写原文">🎬 导演室</button>`
  const hasCrisis=!!s.待处理事件
  const defaultKind=hasCrisis?'应对危机':'自由讨论'
  const crisisBox=hasCrisis?`<div class="crisis-alert-box"><b>🚨 突发危机 · 需先进行反应检定（0 AP）</b><p>${esc(s.待处理事件)}</p><small>已自动切至「应对危机」：成功则化解危机并保住剩余 AP，失败才会承受合法性或时间代价。</small></div>`:''
- $('main').innerHTML=`<div class="between rail"><div class="meta">档案 0${slot}　/　${w.当前阶段}　/　${past?'回看第 '+i+' 轮 · 侧栏为当前局势':'第 '+g.turn+' 轮'}</div><div><button onclick="play()">最新进度 · 第 ${g.turn} 轮</button> ${undoBtn} ${past||g.end?'':'<button class="red" onclick="document.getElementById(\'choice\').scrollIntoView({behavior:\'smooth\'})">拟定指令 ↓</button>'}</div></div>${past?'':guideBanner()}${workbenchBar()}${politicalTools()}<div class="two"><div>${report(v)}
+ $('main').innerHTML=`<div class="between rail"><div class="meta">档案 0${slot}　/　${w.当前阶段}　/　${past?'回看第 '+i+' 轮 · 侧栏为当前局势':'第 '+g.turn+' 轮'}</div><div><button onclick="play()">最新进度 · 第 ${g.turn} 轮</button> ${undoBtn} ${dirBtn} ${past||g.end?'':'<button class="red" onclick="document.getElementById(\'choice\').scrollIntoView({behavior:\'smooth\'})">拟定指令 ↓</button>'}</div></div>${past?'':guideBanner()}${workbenchBar()}${politicalTools()}<div class="two"><div>${report(v)}
  ${past?'<button onclick="play()">返回最新进度</button>':g.end?`<section class="box"><div class="between"><h2>${esc(g.end)}</h2>${g.canUndo?'<button type="button" class="red" onclick="undoTurn()">↶ 回退上一轮重选</button>':''}</div></section>`:`<section id="choice" class="box"><div class="between"><h2>拟定书记处指令</h2><button type="button" class="link-btn" onclick="openTutorial(2)">看不懂选项？点此看分类说明</button></div>${crisisBox}<div class="turn-mode-bar"><button type="button" class="tm-btn" id="modeDiscuss"><b>💬 场景 / 讨论轮</b><small>0 AP · 赶路移动或议论不跳时间</small></button><button type="button" class="tm-btn" id="modeAction"><b>⚡ 实质行动轮</b><small>耗 1 AP · 结算局势（剩余 ${h.政治资源.AP.当前}/3 AP）</small></button></div><div class="choice-hint">${esc(nextStepHint())}</div>${v.options.map((o,k)=>`<button class="opt" data-k="${k}">0${k+1}　${esc(o)}</button>`).join('')}<textarea id="text" rows="3" placeholder="输入行动，或点选上方建议后修改。"></textarea><div class="quick-bar"><span class="qb-label">常用快捷</span>${CORE_QUICK_ACTIONS.map(([k,sub,tip])=>`<button type="button" class="qa-pill" data-kind="${esc(k)}" title="${esc(tip)}"><b>${esc(k)}</b><small>${esc(sub)}</small></button>`).join('')}</div><div class="row">${field('全部指令（已分组）',renderKindSelect(defaultKind))}<div class="row" id="args"></div></div><div id="actionPreview"></div><div class="between"><small>${data.config.mode==='demo'?'本地演示仅提供结算，建议手选明确指令（如讨论/游说/调查）':'已选择模型叙事'} · 自动存档</small><button class="red" id="send">发起讨论（0 AP）→</button></div></section>`}</div>${status()}</div>
  ${past||g.end?'':`<div class="mobile-dock"><button onclick="meeting()">会议厅</button><button onclick="$('#map').click()">地图</button><button onclick="vault()">档案室</button><button onclick="bulletin()">简报</button><button class="red" onclick="document.getElementById('choice').scrollIntoView({behavior:'smooth'})">下达指令</button></div>`}`
  if($('#hideGuide'))$('#hideGuide').onclick=()=>{try{localStorage.setItem('fed197x_guide_hide','1')}catch{}$('#guideBanner')?.remove()}
+ if(directorOpen)renderDirectorDrawer()
  window.scrollTo(0,0);if(!$('#kind'))return
  function syncQuickPills(){
   const cur=val('kind'),isDis=cur==='自由讨论',isCri=cur==='应对危机'

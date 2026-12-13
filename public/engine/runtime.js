@@ -325,6 +325,7 @@
         chains: council.dossierChains(g),
         motion: g.motion,
         floorEvents: (g.floorEvents || []).slice(-10),
+        directorChat: (g.directorChat || []).slice(-20),
         lastAudience: codex?.LAST_AUDIENCES?.[g.i] || null,
         canUndo: Array.isArray(g._history) && g._history.length > 0,
         undoCount: Array.isArray(g._history) ? g._history.length : 0,
@@ -763,6 +764,94 @@
       return g
     }
 
+    async function directorChat(g, b, c) {
+      check(c && c.mode !== 'demo', '导演室元叙事对话需要接入外部大模型（请先在右上角「模型设置」选择单模型或多代理）')
+      council.ensure(g, names)
+      const msg = String(b.message || '').trim().slice(0, 1200)
+      check(msg, '请输入给导演的修改意见或元叙事问题')
+      const logIdx = Number.isInteger(b.logIndex) && b.logIndex >= 0 && b.logIndex < g.log.length ? b.logIndex : g.log.length - 1
+      const target = g.log[logIdx]
+      check(target, '未找到对应轮次记录')
+      const s = g.sd, h = s.主角, w = s.世界状态
+      const prevHistory = Array.isArray(g._history) ? g._history : []
+      const preEditSnapshot = snapshotOf(g)
+      const presence = council.presenceMap(g, names)
+      const stripCombatLines = text => text
+        .split('\n')
+        .filter(line => !/^(?:战斗定位|六维|血条|政治四维|技能[:：]?|- [^：:]+（(?:攻击|控制|恢复|战术))/.test(line.trim()))
+        .join('\n')
+      const personas = card.character_book.entries
+        .filter(a => a.enabled && a.id >= 901 && (!s.替位原名 || !a.comment.includes(s.替位原名)))
+        .map(a => a.comment + '\n' + stripCombatLines(strip(a.content)))
+      const chatHistory = (g.directorChat || []).slice(-8).map(x => ({ 角色: x.role === 'user' ? '玩家(OOC)' : '导演AI', 内容: x.text }))
+      const v = await llm(c, '你是《联邦真空：197X》的幕后叙事总编剧兼逻辑校对导演（OOC 元叙事窗口）。玩家正在场外直接与你沟通，指出当前轮次正文中的逻辑漏洞、人物地点穿帮、OOC 语气或文风问题。\n' +
+        '你的核心能力是通过返回结构化 JSON 工具指令直接修改游戏原文与状态摘要：\n' +
+        '输出格式：{ "reply": "给玩家的简洁元叙事回复（说明改了什么或解答逻辑）", "patch": null 或 { "title": "可选新标题", "body": "可选完整重写后的本轮正文", "options": ["可选4条新选项"], "location": "可选修正后的主角所在地点", "seatLocations": {"可选委员全名":"修正后的华盛顿合法地点"}, "memory": "可选修正后的800-1200字结构化长摘要" } }。\n' +
+        '严格规则：\n' +
+        '1. 若玩家要求修改、重写、删改或修正穿帮，必须在 patch.body 中输出**完整可直接替换原文的正文**（保留对白格式 {角色全名}：<头像代号|神态>台词</头像代号>，不要只给修改片段，也不要把元叙事解释混进 patch.body）。\n' +
+        '2. 若玩家只是单纯提问/讨论剧情且明确不改原文，则令 patch 为 null。\n' +
+        '3. 严格尊重已结算回执与各委员真实所在地点（未抵京者严禁闪现入室）；严禁在 patch.body 结尾让 NPC 转向玩家问“你选A还是B”。', {
+        正在校对的轮次索引: logIdx,
+        是否最新轮: logIdx === g.log.length - 1,
+        当前轮次原文: { title: target.title, time: target.time, location: target.location, action: target.action, receipts: target.receipts, body: target.body, options: target.options },
+        当前世界状态: { 天数: w.天数, 时刻: w.时刻, 倒计时小时: w.治丧倒计时小时, 主角地点: w.地点, 当前在场委员: presence.here, 不在场委员与真实所在地点: presence.away },
+        主角: { 姓名: h.姓名, 职务: h.职务, 派系: h.派系 },
+        主角与先主席最后一面: codex?.LAST_AUDIENCES?.[g.i] || null,
+        七席人设参考: personas,
+        人物代号: [...people, ...npc].map(a => [a.姓名 || a.name, a.id]),
+        客观事件编年: g.chronicle || [],
+        当前记忆摘要: g.memory || '',
+        导演室历史对话: chatHistory,
+        玩家本次要求: msg
+      })
+      const reply = String(v.reply || (v.patch?.body ? '已按你的要求直接修订本轮原文。' : '已收到你的意见。')).trim()
+      const patch = v.patch && typeof v.patch === 'object' ? v.patch : null
+      const applied = []
+      if (patch) {
+        if (typeof patch.body === 'string' && patch.body.trim().length >= 20) {
+          const parsed = parse(patch.body)
+          if (parsed.body) {
+            target.body = parsed.body
+            target.blocks = parsed.blocks
+            if (parsed.mood) target.mood = parsed.mood
+            if (parsed.dispatch?.length) target.dispatch = parsed.dispatch.slice(0, 2)
+            target.editedByDirector = true
+            applied.push('重写正文')
+          }
+        }
+        if (typeof patch.title === 'string' && patch.title.trim()) {
+          target.title = patch.title.trim().slice(0, 60)
+          applied.push('更新标题')
+        }
+        if (Array.isArray(patch.options) && patch.options.length) {
+          target.options = patch.options.slice(0, 4).map(String)
+          applied.push('更新选项')
+        }
+        if (typeof patch.location === 'string' && Object.hasOwn(SCENE_PLACES, patch.location)) {
+          target.location = patch.location
+          if (logIdx === g.log.length - 1) w.地点 = patch.location
+          applied.push('校对地点→' + patch.location)
+        }
+        if (patch.seatLocations && typeof patch.seatLocations === 'object') {
+          council.applyDirectorLocations(g, names, patch.seatLocations)
+          applied.push('同步席位行踪')
+        }
+        if (typeof patch.memory === 'string' && patch.memory.trim()) {
+          g.memory = patch.memory.trim().slice(0, 1800)
+          applied.push('校对记忆摘要')
+        }
+      }
+      g.directorChat = [
+        ...(g.directorChat || []),
+        { role: 'user', text: msg, logIndex: logIdx, ts: Date.now() },
+        { role: 'director', text: reply, logIndex: logIdx, applied, ts: Date.now() }
+      ].slice(-24)
+      if (applied.length) {
+        g._history = [...prevHistory, preEditSnapshot].slice(-MAX_HISTORY)
+      }
+      return g
+    }
+
     function normalizeSave(g) {
       if (!g) return null
       if (g.worldVersion === 3) return atlas.restore(g)
@@ -795,7 +884,7 @@
     }
 
     return {
-      start, view, preview, turn, undo, llm, listModels, check, normalizeSave, initPayload,
+      start, view, preview, turn, undo, directorChat, llm, listModels, check, normalizeSave, initPayload,
       ensureCommit: g => { council.ensure(g, names); g.worldVersion = 4; g.id = uuid(); return g },
       slotSummary: g => g ? g.sd.主角.姓名 + ' · 第' + g.sd.世界状态.天数 + '天 · ' + g.turn + '轮' : '空白'
     }
