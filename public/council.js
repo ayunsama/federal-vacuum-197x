@@ -66,6 +66,7 @@ function meeting(replay = false) {
   const displayClauses = isCustomVote ? (latest.clauses || []) : (motion.clauses || [])
   const displayBadge = isCustomVote ? '本轮表决议案' : (displayClauses.length ? '已附加 ' + displayClauses.length + ' 项条款' : '原始草案')
   if (!replay) flashTransition('书记处通知 · 主席团会议', '第 ' + g.sd.世界状态.天数 + ' 天 · 请核对议案条款与各席政治条件', 'gold')
+  if (window.FedBGM) FedBGM.setScene('council')
 
   const roomActions = g.end ? '' : `<div class="roomactions">
     <button id="callvote" class="red">主席团表决 · 1 AP</button>
@@ -529,6 +530,7 @@ function combatPanel(initialTarget = '') {
   const heroId = data.people[g.i]?.id || 'gregory'
   const idOf = name => data.people.find(p => p.姓名 === name)?.id || 'kane'
   const shortN = name => String(name || '').split('·').at(-1)
+  if (window.FedBGM) FedBGM.setScene('dispute')
 
   agency('1v1 战术交锋 · 权力短兵相接', `<div class="combat-wrap">
     <div class="combat-picker">
@@ -673,6 +675,7 @@ function wargamePanel(fromAction = false) {
   let zoom = 1, panX = 0, panY = 0
 
   if (!fromAction) flashTransition('首都戒严态势 · 1:25000 作战沙盘', martial ? '局势已进入武装戒严态 · 可直接夺取首都五大战区' : '紧张度未满 60 · 越权军推将引发剧烈政变反噬', martial ? 'red' : 'gold')
+  if (window.FedBGM) FedBGM.setScene('wargame')
 
   agency('华盛顿首都特区 · 1:25000 军事推演沙盘', `<div class="war-room">
     <div class="war-hud">

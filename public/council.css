@@ -296,9 +296,25 @@ dialog:has(.war-room){width:min(1100px,97%)}
 .tts-guide{margin-top:14px;padding:11px 13px;background:#10161a;border:1px dashed #d4b27433;font-size:12.5px;line-height:1.7;color:#c7bfb0}
 .tts-guide b{display:block;color:#e6cc98;margin-bottom:4px}
 .tts-guide p{margin:4px 0}
+/* 原创程序生成四轨冷战 BGM 试听台 */
+.bgm-deck{padding:13px 14px;margin-bottom:14px;background:#11171b;border:1px solid #d4b27438;border-left:3px solid #c9a566}
+.bgm-deck h3{margin:2px 0 0;font-size:16px;color:#f1e0bf}
+.bgm-ctrls{display:flex;gap:6px;flex-wrap:wrap}
+.bgm-ctrls button{font-size:12px;padding:5px 10px;background:#172025;border:1px solid #d4b27433;color:#c9c1b2}
+.bgm-ctrls button.active{background:#292219;border-color:#c9a566;color:#f2dfba}
+.bgm-track-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:10px 0}
+.bgm-track-btn{text-align:left;padding:10px 11px;background:#151d22;border:1px solid #d4b2742b;border-top:2px solid #736141;transition:border-color .15s,background .15s}
+.bgm-track-btn:hover{border-color:#c9a566;background:#1c262c}
+.bgm-track-btn.active{background:linear-gradient(145deg,#2a1d1b,#182025);border-color:#c9a566;border-top-color:#b84c3e}
+.bgm-track-btn b{display:block;font-size:13px;color:#efe3cc}
+.bgm-track-btn small{display:block;font-size:11px;color:#a89f8e;margin-top:3px;line-height:1.35}
+.bgm-track-btn.active b{color:#f8e2b5}
+.bgm-vol-row{display:grid;grid-template-columns:220px 1fr;gap:14px;align-items:center;padding-top:8px;border-top:1px dashed #ffffff14}
+.bgm-vol-row em{margin-left:6px;font-style:normal;color:#e0c38e;font-size:12px}
+.bgm-vol-row small{font-size:11.5px;color:#a89f8e;line-height:1.5}
 @media(max-width:650px){
 dialog:has(.office){padding:12px}.toolrow{grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}.toolrow button{font-size:12px;padding:8px 6px}
-.tts-grid,.tts-sliders{grid-template-columns:1fr}.tts-sample-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+.tts-grid,.tts-sliders,.bgm-vol-row{grid-template-columns:1fr}.tts-sample-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.bgm-track-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
 .schedule-row{grid-template-columns:1fr;gap:3px}
 .ap-grid,.chain-grid,.intel-grid,.prov-metrics,.columns,.ev-grid,.combat-arena,.war-hud,.war-forces,.skill-deck{grid-template-columns:1fr}
 .folders{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:12px;padding-bottom:8px}

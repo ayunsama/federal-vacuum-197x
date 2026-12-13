@@ -71,6 +71,7 @@
     if (root.speechSynthesis) {
       try { root.speechSynthesis.cancel() } catch {}
     }
+    if (root.FedBGM) root.FedBGM.setDucking(false)
     clearActiveHighlight()
     const playAllBtn = document.querySelector('#playAllDialogue')
     if (playAllBtn) playAllBtn.textContent = playAllBtn.dataset.idle || '连播本轮对白'
@@ -141,13 +142,14 @@
       const btn = el.querySelector('.tts-btn')
       if (btn) btn.textContent = '合成中…'
     }
+    if (root.FedBGM) root.FedBGM.setDucking(true)
 
     const useBrowserOnly = cfg.provider === 'browser' || (isStaticHost() && cfg.provider !== 'custom' && cfg.provider !== 'breeze')
     try {
       if (useBrowserOnly) {
         if (el) { const btn = el.querySelector('.tts-btn'); if (btn) btn.textContent = '停止' }
         const ok = await speakBrowser(clean, profile, token)
-        if (token === activeToken) clearActiveHighlight()
+        if (token === activeToken) { clearActiveHighlight(); if (root.FedBGM) root.FedBGM.setDucking(false) }
         return ok
       }
 
@@ -178,7 +180,7 @@
         if (token !== activeToken) return false
         if (el) { const btn = el.querySelector('.tts-btn'); if (btn) btn.textContent = '停止' }
         const ok = await playBlob(blob, token)
-        if (token === activeToken) clearActiveHighlight()
+        if (token === activeToken) { clearActiveHighlight(); if (root.FedBGM) root.FedBGM.setDucking(false) }
         return ok
       }
 
@@ -203,7 +205,7 @@
       if (token !== activeToken) return false
       if (el) { const btn = el.querySelector('.tts-btn'); if (btn) btn.textContent = '停止' }
       const ok = await playBlob(blob, token)
-      if (token === activeToken) clearActiveHighlight()
+      if (token === activeToken) { clearActiveHighlight(); if (root.FedBGM) root.FedBGM.setDucking(false) }
       return ok
     } catch (e) {
       // 后端失败时自动平滑回退到浏览器语音，绝不打断流程
@@ -211,7 +213,7 @@
       console.warn('[FedTTS] fallback to browser speech:', e?.message || e)
       if (el) { const btn = el.querySelector('.tts-btn'); if (btn) btn.textContent = '停止' }
       const ok = await speakBrowser(clean, profile, token)
-      if (token === activeToken) clearActiveHighlight()
+      if (token === activeToken) { clearActiveHighlight(); if (root.FedBGM) root.FedBGM.setDucking(false) }
       return ok
     }
   }
@@ -224,6 +226,7 @@
     stop()
     const myToken = activeToken
     queueRunning = true
+    if (root.FedBGM) root.FedBGM.setDucking(true)
     for (let i = 0; i < items.length; i++) {
       if (!queueRunning || myToken !== activeToken) break
       const item = items[i]
@@ -237,6 +240,7 @@
     }
     if (myToken === activeToken) {
       queueRunning = false
+      if (root.FedBGM) root.FedBGM.setDucking(false)
       clearActiveHighlight()
       if (typeof onDone === 'function') onDone()
     }
@@ -335,9 +339,29 @@
       ['stone', '帕维尔·斯通', '直率', '五大湖的钢厂和工人们等不了官僚扯皮，先给地方一个准话。']
     ]
 
+    const bgmCfg = root.FedBGM ? root.FedBGM.getConfig() : { enabled: true, volume: 0.42, autoSwitch: true }
+    const bgmCur = root.FedBGM ? root.FedBGM.getCurrent() : null
+    const bgmTracks = root.FedBGM ? Object.values(root.FedBGM.TRACKS) : []
+
     modal(`<div class="office tts-panel">
-      <div class="meta">中央广电与机要配音室 · Breeze TTS 2.0 / 多声源配置</div>
-      <h2>全角色语音与唱票配音设置</h2>
+      <div class="meta">中央广电与机要配音室 · Breeze TTS 2.0 / 原创程序合成冷战配乐</div>
+      <h2>全角色语音与原声配乐控制台</h2>
+      <div class="bgm-deck">
+        <div class="between">
+          <div><div class="meta">零版权程序实时合成原声 · 4 首冷战配乐（点击曲目立刻试听，人声念诵时自动压低闪避）</div><h3>场景背景音乐（BGM）</h3></div>
+          <div class="bgm-ctrls">
+            <button type="button" id="bgmStopBtn">停止配乐</button>
+            <button type="button" id="bgmAutoBtn" class="${bgmCfg.autoSwitch ? 'active' : ''}">${bgmCfg.autoSwitch ? '场景自动切歌：开' : '场景自动切歌：关'}</button>
+          </div>
+        </div>
+        <div class="bgm-track-grid">
+          ${bgmTracks.map(tr => `<button type="button" class="bgm-track-btn ${bgmCur === tr.id && bgmCfg.enabled ? 'active' : ''}" data-bgm-track="${tr.id}"><b>${e(tr.name)}</b><small>${e(tr.sub)}</small></button>`).join('')}
+        </div>
+        <div class="bgm-vol-row">
+          <label>配乐音量 <em id="bgmVolVal">${Math.round((bgmCfg.volume || 0.42) * 100)}%</em><input id="bgmVol" type="range" min="0" max="0.9" step="0.03" value="${bgmCfg.volume ?? 0.42}"></label>
+          <small>打开「主席团会议厅」「战术交锋」「首都军推」时会自动平滑交叉切歌；若你手动点选了某首试听，点击「恢复自动切歌」即可重新跟随场景。</small>
+        </div>
+      </div>
       <div class="tts-status-box" id="ttsStatusBox">正在检测本机 Breeze TTS 2.0 与语音引擎状态…</div>
       <div class="tts-grid">
         <label>语音引擎模式
@@ -393,6 +417,36 @@
       box.innerHTML = `<div><b>Breeze TTS 2.0：</b>${bTxt}</div><div><b>本机 Edge-TTS：</b>${eTxt}</div><div><b>自定义克隆声源：</b>${vTxt}</div>`
     }
 
+    document.querySelectorAll('.bgm-track-btn').forEach(btn => {
+      btn.onclick = () => {
+        if (!root.FedBGM) return
+        root.FedBGM.play(btn.dataset.bgmTrack, { manual: true })
+      }
+    })
+    if (document.querySelector('#bgmStopBtn')) {
+      document.querySelector('#bgmStopBtn').onclick = () => {
+        if (!root.FedBGM) return
+        root.FedBGM.saveConfig({ enabled: false })
+        root.FedBGM.stop()
+      }
+    }
+    if (document.querySelector('#bgmAutoBtn')) {
+      document.querySelector('#bgmAutoBtn').onclick = e => {
+        if (!root.FedBGM) return
+        const next = !root.FedBGM.getConfig().autoSwitch
+        root.FedBGM.saveConfig({ autoSwitch: next })
+        if (next) root.FedBGM.releaseManualLock()
+        e.target.classList.toggle('active', next)
+        e.target.textContent = next ? '场景自动切歌：开' : '场景自动切歌：关'
+      }
+    }
+    if (document.querySelector('#bgmVol')) {
+      document.querySelector('#bgmVol').oninput = e => {
+        const v = Number(e.target.value)
+        document.querySelector('#bgmVolVal').textContent = Math.round(v * 100) + '%'
+        if (root.FedBGM) root.FedBGM.saveConfig({ enabled: v > 0, volume: v })
+      }
+    }
     document.querySelector('#ttsSpeed').oninput = e => { document.querySelector('#ttsSpeedVal').textContent = Number(e.target.value).toFixed(2) + 'x' }
     document.querySelector('#ttsVol').oninput = e => { document.querySelector('#ttsVolVal').textContent = Math.round(Number(e.target.value) * 100) + '%' }
     document.querySelector('#ttsRefresh').onclick = () => {

@@ -35,7 +35,16 @@ async function task(fn){
  try{await fn()}catch(e){alert(e.message)}finally{busy=false;document.body.classList.remove('busy');$('#notice').hidden=true}
 }
 function modal(html){$('dialog section').innerHTML=html;$('dialog').showModal()}
-$('dialog').onclose=()=>{if(!$('dialog').open)$('dialog section').replaceChildren()}
+function syncSceneBgm(){
+ if(!window.FedBGM)return
+ if(!g||!document.body.classList.contains('reading')){FedBGM.setScene('ambient');return}
+ const w=g.sd?.世界状态||{},latest=g.log?.at(-1)||{}
+ if(latest.kind==='军推'||(Number(w.局势紧张度)||0)>=60){FedBGM.setScene('wargame');return}
+ if(g.sd?.待处理事件||['应对危机','先攻','技能','隔离审查','公开卷宗'].includes(latest.kind)){FedBGM.setScene('dispute');return}
+ if(g.pendingMotion||['主席团表决','表决政敌议案','全会表决','议场发言'].includes(latest.kind)){FedBGM.setScene('council');return}
+ FedBGM.setScene('ambient')
+}
+$('dialog').onclose=()=>{if(!$('dialog').open){$('dialog section').replaceChildren();syncSceneBgm()}}
 $('#close').onclick=()=>$('dialog').close()
 
 /**
@@ -1293,6 +1302,7 @@ function play(i=g.log.length-1){
  if($('#hideGuide'))$('#hideGuide').onclick=()=>{try{localStorage.setItem('fed197x_guide_hide','1')}catch{}$('#guideBanner')?.remove()}
  if(directorOpen)renderDirectorDrawer()
  if(window.FedTTS){FedTTS.stop();FedTTS.bindPageDialogues(!past)}
+ syncSceneBgm()
  window.scrollTo(0,0);if(!$('#kind'))return
  function syncQuickPills(){
   const cur=val('kind'),isDis=cur==='自由讨论',isCri=cur==='应对危机',isRm=cur==='表决政敌议案'

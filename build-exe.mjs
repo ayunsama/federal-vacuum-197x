@@ -289,7 +289,7 @@ http.createServer(async (req, res) => {
     }
     const f = pathname === '/' ? 'index.html' : pathname.slice(1);
     const assetKey = 'public/' + f;
-    check(/^(index\\.html|app\\.js|council\\.js|tts\\.js|council\\.css|style\\.css|web-host\\.js|engine\\/[a-z0-9-]+\\.js|img\\/[a-z_]+\\.png)$/.test(f) && ASSET_KEYS.has(assetKey), '未找到');
+    check(/^(index\\.html|app\\.js|council\\.js|tts\\.js|bgm\\.js|council\\.css|style\\.css|web-host\\.js|engine\\/[a-z0-9-]+\\.js|img\\/[a-z_]+\\.png)$/.test(f) && ASSET_KEYS.has(assetKey), '未找到');
     const ext = f.split('.').pop();
     res.setHeader('Content-Type', MIME[ext] || 'application/octet-stream');
     res.end(readBin(assetKey));
