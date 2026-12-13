@@ -68,6 +68,11 @@ async function api(b) {
     const slots = [1, 2, 3].map(idx => rt.slotSummary(read(idx)))
     return { ...rt.initPayload(slots, config()), hostMode: 'node-local' }
   }
+  if (b.op === 'models') {
+    const c = { ...cfg, ...b.cfg }
+    if (!c.key && !c.clear && new URL(c.url).origin === new URL(cfg.url).origin) c.key = cfg.key
+    return await rt.listModels(c)
+  }
   if (b.op === 'test') {
     const c = { ...cfg, ...b.cfg }
     if (!c.key && !c.clear && new URL(c.url).origin === new URL(cfg.url).origin) c.key = cfg.key

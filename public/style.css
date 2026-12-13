@@ -255,7 +255,12 @@ dialog:has(#archive) section{height:100%;display:flex;flex-direction:column}
 .tut-card p{margin:0;font-size:13px;line-height:1.65;color:#d6cfc1}
 .tut-foot{display:flex;justify-content:space-between;align-items:center;padding-top:10px;border-top:1px solid #ffffff16}
 .tut-foot span{font:12px Consolas,monospace;color:#9d9688}
+.model-url-row,.model-combo{display:grid;gap:8px;margin-top:4px}
+.model-url-row{grid-template-columns:1fr auto}
+.model-combo{grid-template-columns:minmax(180px,.9fr) 1.1fr}
+.model-url-row button{white-space:nowrap}
 @media(max-width:760px){
  .gb-steps{grid-template-columns:1fr}
  .qa-pill{flex:1 1 calc(50% - 6px)}
+ .model-url-row,.model-combo{grid-template-columns:1fr}
 }

@@ -291,20 +291,59 @@ function openArchive(){
 }
 $('#book').onclick=openArchive
 if($('#guide'))$('#guide').onclick=()=>openTutorial(0)
+const PRESET_MODELS=['gemini-2.5-pro','gemini-2.5-flash','deepseek-chat','deepseek-reasoner','gpt-4o','gpt-4.1','claude-sonnet-4-20250514','qwen-plus']
+
 $('#models').onclick=()=>{
  const c=data.config
- modal(`<h2>叙事与政敌</h2>${field('推演方式',sel('mode',modes,c.mode))}<small>多代理每轮最多 8 次请求。启用模型后，剧情、设定与行动会发往下方服务。密钥仅保留在本次服务进程。</small>${['url','model','agent','key'].map((k,i)=>field(['OpenAI 兼容接口根地址（含 /v1）','叙事模型','政敌及意图模型（留空复用）','API Key'][i],`<input id="${k}" type="${k==='key'?'password':'text'}" value="${esc(c[k])}" placeholder="${k==='key'&&c.hasKey?'已设置，留空沿用':''}">`)).join('')}<label><input id="clear" type="checkbox"> 清除此进程中的密钥</label>
+ let cachedModels=[]
+ try{const raw=JSON.parse(localStorage.getItem('fed197x_models_cache')||'[]');if(Array.isArray(raw))cachedModels=raw}catch{}
+ let modelList=[...new Set([c.model,c.agent,...cachedModels,...PRESET_MODELS].map(x=>String(x||'').trim()).filter(Boolean))]
+ const combo=(id,labelText,curVal,allowEmpty)=>`<label>${labelText}<div class="model-combo"><select id="${id}Pick">${allowEmpty?'<option value="">（留空复用叙事模型）</option>':'<option value="">-- 下拉选择模型 --</option>'}${modelList.map(m=>`<option value="${esc(m)}" ${m===curVal?'selected':''}>${esc(m)}</option>`).join('')}</select><input id="${id}" type="text" autocomplete="off" value="${esc(curVal)}" placeholder="${allowEmpty?'留空则复用叙事模型，或下拉/手填':'下拉选择或直接输入模型名称'}"></div></label>`
+ modal(`<h2>叙事与政敌</h2>${field('推演方式',sel('mode',modes,c.mode))}<small>多代理每轮最多 8 次请求。启用模型后，剧情、设定与行动会发往下方服务。密钥仅保留在本次服务进程。</small>
+ <label>OpenAI 兼容接口根地址（含 /v1）<div class="model-url-row"><input id="url" type="text" autocomplete="off" value="${esc(c.url)}"><button type="button" id="fetchModels">拉取模型列表</button></div></label>
+ ${combo('model','叙事模型',c.model,false)}
+ ${combo('agent','政敌及意图模型（留空复用）',c.agent,true)}
+ ${field('API Key',`<input id="key" type="password" autocomplete="new-password" value="${esc(c.key)}" placeholder="${c.hasKey?'已设置，留空沿用':''}">`)}
+ <label><input id="clear" type="checkbox"> 清除此进程中的密钥</label>
  <div class="row">${field('基调',sel('tone',[['realist','冷峻写实'],['thriller','铁幕悬疑'],['anime-ensemble','二次元群像']],c.tone))}${field('文风',sel('style',[['chronicle','政治实录'],['noir','密室谍战'],['epic','宏大群像']],c.style))}${field('视角',sel('pov',[['second','第二人称'],['third','第三人称']],c.pov))}${field('难度',sel('difficulty',[['normal','常轨'],['hard','高压'],['story','剧情']],c.difficulty))}</div><br><button id="apply" class="red">应用设置</button> <button id="test">测试叙事模型</button> <button id="testAgent">测试政敌模型</button><p id="feedback"></p>`)
+ function bindCombo(id,allowEmpty){
+  const pick=$('#'+id+'Pick'),inp=$('#'+id)
+  pick.onchange=()=>{inp.value=pick.value}
+  inp.oninput=()=>{const v=inp.value.trim();pick.value=modelList.includes(v)?v:''}
+  if(allowEmpty&&!inp.value)pick.value=''
+ }
+ function refillSelects(){
+  for(const [id,allowEmpty] of [['model',false],['agent',true]]){
+   const pick=$('#'+id+'Pick'),cur=$('#'+id).value.trim()
+   pick.innerHTML=(allowEmpty?'<option value="">（留空复用叙事模型）</option>':'<option value="">-- 下拉选择模型 --</option>')+modelList.map(m=>`<option value="${esc(m)}" ${m===cur?'selected':''}>${esc(m)}</option>`).join('')
+   if(cur&&modelList.includes(cur))pick.value=cur
+  }
+ }
+ bindCombo('model',false)
+ bindCombo('agent',true)
+ $('#fetchModels').onclick=()=>task(async()=>{
+  const cfg={url:val('url').trim()||c.url,key:val('key').trim(),clear:$('#clear').checked}
+  if(cfg.clear)cfg.key=''
+  $('#feedback').textContent='正在从接口拉取可用模型列表…'
+  try{
+   const res=await api('models',{cfg})
+   modelList=[...new Set([...res.models,...PRESET_MODELS].filter(Boolean))]
+   try{localStorage.setItem('fed197x_models_cache',JSON.stringify(res.models))}catch{}
+   refillSelects()
+   if(!val('model').trim()&&res.models.length){$('#model').value=res.models[0];$('#modelPick').value=res.models[0]}
+   $('#feedback').textContent='已拉取 '+res.models.length+' 个可用模型，请在下方下拉框选择'
+  }catch(e){$('#feedback').textContent=e.message}
+ })
  for(const id of ['test','testAgent'])$('#'+id).onclick=()=>task(async()=>{
  const cfg={url:val('url').trim()||c.url,model:val('model').trim(),agent:val('agent').trim(),key:val('key').trim(),clear:$('#clear').checked,testAgent:id==='testAgent'}
- if(!cfg.model)throw Error('请输入叙事模型')
+ if(!cfg.model)throw Error('请输入或选择叙事模型')
  if(cfg.clear)cfg.key=''
  $('#feedback').textContent='正在发送一条测试请求…'
  try{await api('test',{cfg});$('#feedback').textContent=(cfg.testAgent?'政敌':'叙事')+'模型已返回有效 JSON，请应用设置'}catch(e){$('#feedback').textContent=e.message}
  })
  $('#apply').onclick=()=>task(async()=>{
  let cfg=Object.fromEntries('url model agent key mode tone style difficulty pov'.split(' ').map(k=>[k,val(k).trim()]))
- if(cfg.mode!=='demo'&&!cfg.model)throw Error('请输入模型名称')
+ if(cfg.mode!=='demo'&&!cfg.model)throw Error('请输入或选择模型名称')
  if(!cfg.url)cfg.url=c.url
  if(new URL(cfg.url).origin!==new URL(c.url).origin&&!cfg.key)$('#clear').checked=true
  cfg.clear=$('#clear').checked;data.config=await api('config',{cfg});$('dialog').close();modeName();if($('#send'))$('#send').previousElementSibling.textContent=modes.find(x=>x[0]===cfg.mode)[1]+' · 自动存档'

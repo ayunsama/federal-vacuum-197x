@@ -97,6 +97,11 @@
       const slots = [1, 2, 3].map(idx => rt.slotSummary(readRawSlot(rt, idx)))
       return { ...rt.initPayload(slots, publicCfg()), hostMode: 'web-static' }
     }
+    if (op === 'models') {
+      const c = { ...cfg, ...args.cfg }
+      if (!c.key && !c.clear && new URL(c.url).origin === new URL(cfg.url).origin) c.key = cfg.key
+      return await rt.listModels(c)
+    }
     if (op === 'test') {
       const c = { ...cfg, ...args.cfg }
       if (!c.key && !c.clear && new URL(c.url).origin === new URL(cfg.url).origin) c.key = cfg.key

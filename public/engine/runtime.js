@@ -208,6 +208,28 @@
     const check = (ok, msg) => { if (!ok) throw Error(msg) }
     const strip = s => String(s || '').replace(/<%[\s\S]*?%>/g, '').replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]+>/g, '').replace(/[*>]/g, '').trim()
 
+    async function listModels(c) {
+      const url = new URL(c.url.replace(/\/+$/, '') + '/models')
+      check(url.protocol === 'https:' || ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname), '外部接口请使用 HTTPS')
+      let res
+      try {
+        res = await fetchFn(url, {
+          method: 'GET',
+          redirect: 'error',
+          signal: AbortSignal.timeout(20000),
+          headers: { ...(c.key ? { Authorization: 'Bearer ' + c.key } : {}) }
+        })
+      } catch (err) {
+        throw Error('拉取模型失败：' + (err?.message || '网络或跨域受阻') + (opts.isBrowser ? '（纯网页直链调用第三方 API 需服务商开启 CORS）' : ''))
+      }
+      check(res.ok, '模型列表接口 HTTP ' + res.status)
+      const body = await res.json()
+      const rawList = Array.isArray(body?.data) ? body.data : Array.isArray(body?.models) ? body.models : []
+      const models = [...new Set(rawList.map(x => (typeof x === 'string' ? x : x?.id || x?.name || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b))
+      check(models.length > 0, '接口未返回任何可用模型')
+      return { models }
+    }
+
     async function llm(c, system, payload, agent = false) {
       const url = new URL(c.url.replace(/\/+$/, '') + '/chat/completions')
       check(url.protocol === 'https:' || ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname), '外部接口请使用 HTTPS')
@@ -589,7 +611,7 @@
     }
 
     return {
-      start, view, preview, turn, undo, llm, check, normalizeSave, initPayload,
+      start, view, preview, turn, undo, llm, listModels, check, normalizeSave, initPayload,
       ensureCommit: g => { council.ensure(g, names); g.worldVersion = 4; g.id = uuid(); return g },
       slotSummary: g => g ? g.sd.主角.姓名 + ' · 第' + g.sd.世界状态.天数 + '天 · ' + g.turn + '轮' : '空白'
     }
