@@ -199,7 +199,17 @@
       name: raw.match(/名称\|([^\]]+)/)[1],
       id: raw.match(/头像\|([^\]]+)/)[1]
     }))
-    const actions = '自由讨论 自由行动 议场发言 游说委员 起草修正案 拉拢票仓 争取地方 地方稳控 缔结同盟 交易卷宗 核验卷宗 销毁卷宗 调查政敌 接触配角 公开卷宗 主席团表决 全会表决 隔离审查 缓和局势 西欧贷款 安抚工潮 技能 先攻 恢复 军推 休整'.split(' ')
+    const actions = '自由讨论 应对危机 自由行动 议场发言 游说委员 起草修正案 拉拢票仓 争取地方 地方稳控 缔结同盟 交易卷宗 核验卷宗 销毁卷宗 调查政敌 接触配角 公开卷宗 主席团表决 全会表决 隔离审查 缓和局势 西欧贷款 安抚工潮 技能 先攻 恢复 军推 休整'.split(' ')
+    const SCENE_PLACES = {
+      '一号官邸': 'werner_death',
+      '联邦大厦': 'federal_hall',
+      '灰楼': 'gray_house',
+      '中央广播塔': 'broadcast_tower',
+      '近卫军基地': 'guards_base',
+      '十月工厂': 'october_works',
+      '治丧大厅': 'werner_memorial',
+      '红星广场': 'red_star_square'
+    }
     const plots = '拉票串联 窃听挖料 军警布防 舆论放风 秘密交易'.split(' ')
     const bridge = bridgeLib.create(card, preset)
     const parse = raw => bridge.parse(raw, scenes, [...people, ...npc])
@@ -377,34 +387,107 @@
       let t = String(b.text || '').trim().slice(0, 1200), kind = b.kind, who = b.who, bloc = b.bloc, other = b.other, skill = b.skill
       check(actions.includes(kind) && Object.hasOwn(m, who) && blocs.includes(bloc), '行动参数无效')
       const demo = c.mode === 'demo', active = Object.keys(m).filter(n => m[n].状态 === '在任')
+      const dc = c.difficulty === 'hard' ? 15 : c.difficulty === 'story' ? 10 : 13
+      const makeRunner = (receipts, events) => raw => {
+        const a = E.rewriteMessage(s, '<检定结算>' + raw + '</检定结算>', { rng: () => rand(1000000) / 1000000 })
+        check(!a.error, a.error); receipts.push(strip(a.text)); events.push(...a.events); return a.events.at(-1)
+      }
+      if (kind === '应对危机') {
+        check(s.待处理事件, '当前没有待处理的突发危机')
+        const crisisText = s.待处理事件
+        const stat = ['意志', '威望', '手腕', '机密'].includes(b.stat) ? b.stat : '意志'
+        const receipts = [], events = []
+        const runCrisis = makeRunner(receipts, events)
+        const ev = runCrisis('@roll(主角,' + stat + ',DC=' + dc + ')')
+        const ok = ['成功', '大成功'].includes(ev.outcome)
+        const rival = active.find(n => crisisText.includes(n))
+        let apPenalty = false
+        if (ok) {
+          if (rival) m[rival].阴谋进度 = Math.min(m[rival].阴谋进度, 35)
+          receipts.push('【反应检定成功 · 0 AP】已化解突发危机「' + crisisText.slice(0, 40) + '」，保住本时段剩余行动点。')
+        } else {
+          if (rival) m[rival].阴谋进度 = Math.min(m[rival].阴谋进度, 60)
+          pr.合法性 = Math.max(0, pr.合法性 - 12)
+          if (pr.AP.当前 > 1) {
+            runCrisis('@cost(主角,AP=1)')
+            apPenalty = true
+          } else {
+            pr.合法性 = Math.max(0, pr.合法性 - 4)
+          }
+          receipts.push('【反应检定失败】危机处置受挫，合法性 ' + (apPenalty ? '−12，周旋耗费 1 AP' : '−16（未强制推进时段）') + '。')
+        }
+        s.待处理事件 = ''
+        guard(s); g.turn++; council.sync(g); council.brief(g, kind)
+        if (pr.合法性 <= 0 || h.身份状态 !== '在任') g.end = '失去执政资格'
+        const action = '应对危机（' + stat + '） ' + (t || '当场沉着应对突发局势')
+        let next = {
+          title: '危机应对 · ' + (ok ? '化险为夷' : '仓促受挫'),
+          body: '【突发危机反应检定】面对「' + crisisText + '」，你选择以' + stat + '迎难而上。' + (ok ? '检定过关，你稳住了局面并保住了本时段剩余行动点。' : '检定失利，对方的突袭令你在中枢威信受损。'),
+          options: [
+            '趁势追问在场委员的真实立场（讨论 · 0 AP）',
+            '立刻调查幕后主使的秘密往来（行动 · 1 AP）',
+            '前往主席团会议厅公开发言稳住局势（行动 · 1 AP）',
+            '暂缓锋芒，核验手头机密卷宗（行动 · 1 AP）'
+          ],
+          cg: ''
+        }
+        if (!demo) {
+          const scope = [action, crisisText, w.地点, g.log.at(-1).body.slice(-800)].join(' ')
+          const lore = card.character_book.entries.filter(a => a.enabled && ![3, 4, 5, 6, 7, 8, 30, 32, 33].includes(a.id) && (!s.替位原名 || !a.comment.includes(s.替位原名)) && (a.constant || a.id >= 901 || a.keys.some(k => scope.includes(k)))).map(a => a.comment + '\n' + strip(a.content))
+          const styles = bridge.styles(c, rand)
+          const v = await llm(c, '你是联邦真空叙事导演。当前为【突发危机反应轮（0 AP）】，玩家正在紧急应对突发审查或政敌突袭，时间不会推进。严格按检定回执的成功/失败结果写出 400 至 800 字紧张交锋，不修改变量、不额外推进时钟。输出 {title,body,options,cg,location,memory,mood,dispatch}。角色对白格式为{角色全名}：<头像代号|神态>台词</头像代号>。' + styles.join('\n'), {
+            突发危机: crisisText, 应对方式: stat, 玩家举措: t || '沉着反制', 检定结果: ok ? '成功化解' : '处置失利', 回执: receipts,
+            人物代号: [...people, ...npc].map(a => [a.姓名 || a.name, a.id]), 背景: lore, 身份: h, 公开局势: forecast(g, action),
+            近期: g.log.slice(-3).map(({ title, body, action }) => ({ title, body, action })), 摘要: g.memory, 场景键: scenes
+          })
+          check(typeof v.body === 'string' && v.body.length, '叙事为空')
+          g.memory = String(v.memory || g.memory).slice(0, 800)
+          const parsed = parse(v.body)
+          check(parsed.body, '未返回可见剧情，危机应对未保存')
+          next = { ...parsed, title: String(v.title || next.title), options: Array.isArray(v.options) && v.options.length ? v.options.slice(0, 4).map(String) : next.options, cg: scenes.includes(v.cg) ? v.cg : parsed.cg || '', mood: parsed.mood || String(v.mood || ''), dispatch: (parsed.dispatch.length ? parsed.dispatch : Array.isArray(v.dispatch) ? v.dispatch : []).slice(0, 2).map(String) }
+        }
+        const snapshot = resources(pr, w)
+        const changes = Object.entries(snapshot).filter(([k, v]) => v !== before[k]).map(([k, v]) => [k, v - before[k]])
+        const deltas = Object.entries(snapshot).filter(([k, v]) => v !== before[k]).map(([k, v]) => ({ label: k, from: before[k], to: v, delta: v - before[k], reason: '危机应对 · ' + stat, category: 'resource' }))
+        g.log.push({ ...next, kind, isReaction: true, action, location: w.地点, receipts, day: w.天数, time: w.时刻, changes, deltas })
+        g._history = [...prevHistory, preTurnSnapshot].slice(-MAX_HISTORY)
+        return g
+      }
       const isDiscuss = kind === '自由讨论'
       if (isDiscuss) {
-        check(t, '请输入想讨论或询问的内容')
+        const place = typeof b.place === 'string' && Object.hasOwn(SCENE_PLACES, b.place) ? b.place : ''
+        const moved = !!(place && place !== w.地点)
+        check(t || moved, '请输入想讨论的内容，或选择要前往的地点')
         check(active.includes(who), '请选在任讨论对象')
-        const receipts = ['【讨论轮 · 0 AP】本轮为议事交谈，不消耗行动点，不推进国丧时钟。']
-        const action = '自由讨论 ' + who + ' ' + t
+        const receipts = []
+        if (moved) {
+          w.地点 = place
+          receipts.push('【场景移动 · 0 AP】已动身前往「' + place + '」，不消耗行动点，不推进时钟。')
+        }
+        receipts.push('【讨论轮 · 0 AP】本轮为场景/议事交谈，不消耗行动点，不推进国丧时钟。')
+        const action = (moved ? '前往' + place + ' · ' : '') + '自由讨论 ' + who + (t ? ' ' + t : '')
         g.turn++
         council.brief(g, kind)
         const seat = g.seats?.[who] || {}
         const targetObj = people.find(p => p.姓名 === who)
         const targetId = targetObj?.id || ''
         let next = {
-          title: '议事交谈 · ' + who.split('·').at(-1),
-          body: `<content>{${who}}：<${targetId}|审视>“${seat.speech || '先把你的条件摆到桌面上，我们慢慢谈。'}”</${targetId}>\n\n对方神色沉静，目光在你与桌上的卷宗之间停留片刻。（当前对方公开口风：${seat.publicStance || m[who].状态}；政治压力：${seat.pressure || '暂无'}。你可以继续追问细节，或切换「行动轮」正式游说、起草修正案或调查。）</content>`,
+          title: (moved ? '抵达' + place + ' · ' : '议事交谈 · ') + who.split('·').at(-1),
+          body: `<content>${moved ? '你乘专车抵达' + place + '，穿过戒备森严的走廊。\n\n' : ''}{${who}}：<${targetId}|审视>“${seat.speech || '先把你的条件摆到桌面上，我们慢慢谈。'}”</${targetId}>\n\n对方神色沉静，目光在你与桌上的卷宗之间停留片刻。（当前地点：${w.地点}；对方公开口风：${seat.publicStance || m[who].状态}；政治压力：${seat.pressure || '暂无'}。你可以继续追问细节，或切换「行动轮」正式拍板。）</content>`,
           options: [
             '继续追问' + who.split('·').at(-1) + '对当前议案与政治条件的底线',
             '试探' + who.split('·').at(-1) + '对其他主席团成员近期动向的看法',
             '切换为「游说委员」，正式向' + who.split('·').at(-1) + '提出政治交换',
             '结束交谈，转而核验或调查其他政敌的底牌'
           ],
-          cg: ''
+          cg: moved ? SCENE_PLACES[place] : ''
         }
         if (!demo) {
           const scope = [action, w.地点, g.log.at(-1).body.slice(-800)].join(' ')
           const lore = card.character_book.entries.filter(a => a.enabled && ![3, 4, 5, 6, 7, 8, 30, 32, 33].includes(a.id) && (!s.替位原名 || !a.comment.includes(s.替位原名)) && (a.constant || a.id >= 901 || a.keys.some(k => scope.includes(k)))).map(a => a.comment + '\n' + strip(a.content))
           const styles = bridge.styles(c, rand)
-          const v = await llm(c, '你是联邦真空叙事导演。当前为【讨论轮（0 AP）】，玩家正在与指定主席团委员进行深入交谈或议论，时间不会推进、也不产生数值与票数结算。请根据角色人设、公开口风、私下关系与近期剧情，写出 350 至 700 字的细腻对话与神态交锋。严格不修改变量、不编造已发生的表决/抓捕/时间推进结果、不泄露未被发现的绝密。输出 {title,body,options,cg,location,memory,mood,dispatch}。角色对白格式为{角色全名}：<头像代号|神态>台词</头像代号>；options 为 4 条可继续追问或转入正式行动的建议。' + styles.join('\n'), {
-            讨论对象: who, 玩家发言: t, 对方公开状态: { 口风: seat.publicStance, 关系: seat.relation, 政治压力: seat.pressure, 近期发言: seat.speech },
+          const v = await llm(c, '你是联邦真空叙事导演。当前为【场景与讨论轮（0 AP）】，玩家正在' + (moved ? '动身前往「' + place + '」并' : '') + '与指定主席团委员进行深入交谈或议论，时间不会推进、也不产生数值与票数结算。请根据当前地点、角色人设、公开口风、私下关系与近期剧情，写出 350 至 700 字的细腻场景与对话交锋。严格不修改变量、不编造已发生的表决/抓捕/时间推进结果、不泄露未被发现的绝密。输出 {title,body,options,cg,location,memory,mood,dispatch}。角色对白格式为{角色全名}：<头像代号|神态>台词</头像代号>；options 为 4 条可继续追问或转入正式行动的建议。' + styles.join('\n'), {
+            当前地点: w.地点, 本轮是否移动: moved, 讨论对象: who, 玩家发言: t || '抵达现场并观察周围动静', 对方公开状态: { 口风: seat.publicStance, 关系: seat.relation, 政治压力: seat.pressure, 近期发言: seat.speech },
             人物代号: [...people, ...npc].map(a => [a.姓名 || a.name, a.id]), 背景: lore, 身份: h, 公开局势: forecast(g, action),
             近期: g.log.slice(-4).map(({ title, body, action }) => ({ title, body, action })), 摘要: g.memory, 场景键: scenes
           })
@@ -412,7 +495,7 @@
           g.memory = String(v.memory || g.memory).slice(0, 800)
           const parsed = parse(v.body)
           check(parsed.body, '未返回可见剧情，讨论未保存')
-          next = { ...parsed, title: String(v.title || next.title), options: Array.isArray(v.options) && v.options.length ? v.options.slice(0, 4).map(String) : next.options, cg: scenes.includes(v.cg) ? v.cg : parsed.cg || '', mood: parsed.mood || String(v.mood || ''), dispatch: (parsed.dispatch.length ? parsed.dispatch : Array.isArray(v.dispatch) ? v.dispatch : []).slice(0, 2).map(String) }
+          next = { ...parsed, title: String(v.title || next.title), options: Array.isArray(v.options) && v.options.length ? v.options.slice(0, 4).map(String) : next.options, cg: scenes.includes(v.cg) ? v.cg : parsed.cg || next.cg, mood: parsed.mood || String(v.mood || ''), dispatch: (parsed.dispatch.length ? parsed.dispatch : Array.isArray(v.dispatch) ? v.dispatch : []).slice(0, 2).map(String) }
         } else {
           const parsedDemo = parse(next.body)
           next = { ...next, ...parsedDemo }
@@ -450,12 +533,8 @@
       const focuses = ['议场发言', '起草修正案', '缔结同盟', '交易卷宗', '游说委员', '调查政敌', '隔离审查', '技能', '先攻']
       if (focuses.includes(kind)) check(active.includes(who), '请选在任对象')
       check(kind !== '全会表决' || (g.auth && w.天数 === 7), '须先取得主席团授权，并等到第七天')
-      const receipts = [], events = [], run = raw => {
-        const a = E.rewriteMessage(s, '<检定结算>' + raw + '</检定结算>', { rng: () => rand(1000000) / 1000000 })
-        check(!a.error, a.error); receipts.push(strip(a.text)); events.push(...a.events); return a.events.at(-1)
-      }
+      const receipts = [], events = [], run = makeRunner(receipts, events)
       const action = kind + ' ' + (['争取地方', '地方稳控'].includes(kind) ? b.region : ['公开卷宗', '交易卷宗', '核验卷宗', '销毁卷宗'].includes(kind) ? '《' + b.file + '》' : '') + (focuses.includes(kind) ? who : kind === '拉拢票仓' ? bloc : kind === '接触配角' ? other : '') + ' ' + t
-      const dc = c.difficulty === 'hard' ? 15 : c.difficulty === 'story' ? 10 : 13
       const roll = (k, n = dc) => ['成功', '大成功'].includes(run('@roll(主角,' + k + ',DC=' + n + ')').outcome)
       const tick = kind === '休整' || pr.AP.当前 === 1
       check(pr.AP.当前 > 0, '行动点耗尽')

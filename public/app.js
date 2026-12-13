@@ -80,15 +80,24 @@ const ARCHIVE_CATS=[
 ]
 
 const CORE_QUICK_ACTIONS=[
- ['自由讨论','讨论轮 · 0 AP','与同僚深入交谈试探，不耗 AP 不跳时间'],
+ ['自由讨论','场景/讨论 · 0 AP','赶路换场景或议论交谈，不耗 AP 不跳时间'],
  ['游说委员','行动 · 1 AP','私下谈话拉近态度'],
  ['调查政敌','行动 · 1 AP','查黑料并压制阴谋'],
  ['议场发言','行动 · 1 AP','当众表态试探各席'],
  ['休整','推进 · +6h','回满 3 AP 推进 6h']
 ]
 
+const SCENE_PLACE_LIST=['一号官邸','联邦大厦','灰楼','中央广播塔','近卫军基地','十月工厂','治丧大厅','红星广场']
+
+const CRISIS_STATS=[
+ ['意志','意志 · 援引党章规程沉着抗辩'],
+ ['威望','威望 · 以高位威望当场施压震慑'],
+ ['手腕','手腕 · 临场周旋借力打力脱身'],
+ ['机密','机密 · 亮出暗牌或程序漏洞反制']
+]
+
 const ACTION_GROUPS=[
- {label:'★ 核心常用（新手推荐）',items:['自由讨论','自由行动','游说委员','调查政敌','议场发言','休整']},
+ {label:'★ 核心常用（新手推荐）',items:['自由讨论','应对危机','自由行动','游说委员','调查政敌','议场发言','休整']},
  {label:'🏛 议会、结盟与票仓',items:['起草修正案','缔结同盟','主席团表决','拉拢票仓','全会表决']},
  {label:'🗂 卷宗与秘密情报',items:['核验卷宗','公开卷宗','交易卷宗','销毁卷宗','接触配角']},
  {label:'🗺 地方与国际局势',items:['争取地方','地方稳控','缓和局势','安抚工潮','西欧贷款']},
@@ -165,7 +174,8 @@ function renderKindSelect(selected='自由行动'){
  const hasFile=Object.values(h.机密档案库||{}).some(f=>!f.已使用&&!f.已销毁)
  const used=new Set()
  const labelFor=k=>{
-  if(k==='自由讨论')return '自由讨论（0 AP · 纯交谈不跳时间）'
+  if(k==='自由讨论')return '自由讨论（0 AP · 移动与交谈不跳时间）'
+  if(k==='应对危机')return g.sd.待处理事件?'🚨 应对危机（0 AP · 突发反应检定）':'应对危机（当前无突发危机）'
   if(k==='自由行动')return '自由行动（1 AP · 自然语言执行）'
   if(k==='全会表决'&&(!g.auth||w.天数!==7))return k+'（需主席团授权且第7天）'
   if(k==='军推'&&w.局势紧张度<60)return k+'（紧张度≥60解锁）'
@@ -506,10 +516,16 @@ function buildActionSpec(k){
  const chain=dossier?(g.chains||[]).find(c=>c.name===dossier.证据链):null
  const specs={
   '自由讨论':{
-   cost:'0 AP（纯讨论轮，不消耗行动点，不推进 6 小时时钟）',
-   ok:'与目标委员深入议论、追问细节或试探口风，可无限次来回交谈',
+   cost:'0 AP（场景与讨论轮，不消耗行动点，不推进 6 小时时钟）',
+   ok:'可免费动身前往华盛顿各权力地标，并与目标委员无限次议论交谈、试探口风',
    fail:'无检定失败惩罚，也不会触发政敌暗动',
-   risk:'不直接改写票数或数值；谈妥条件后请切回「行动轮」正式游说或起草修正案'
+   risk:'不直接改写票数或数值；赶到现场谈妥条件后，请切回「行动轮」正式拍板'
+  },
+  '应对危机':{
+   cost:'0 AP（突发危机独立反应检定，成功不耗 AP）',
+   ok:'化解突发审查或政敌突袭，压低幕后主使阴谋进度，保住本时段剩余行动点',
+   fail:'危机处置受挫，损失合法性（若剩余 AP > 1 则周旋耗费 1 AP，绝不意外跳时段）',
+   risk:'请根据你角色最高的核心四维（意志/威望/手腕/机密）选择最稳妥的应对方式'
   },
   '交易卷宗':{
    cost:apCost+'、1 份在库卷宗',
@@ -640,37 +656,47 @@ function play(i=g.log.length-1){
  document.body.dataset.day=String(w.天数||1)
  document.body.classList.toggle('crisis-alert',w.局势紧张度>=65||!!s.待处理事件)
  const undoBtn=`<button type="button" onclick="undoTurn()" ${g.canUndo?'':'disabled'} title="${g.canUndo?'撤销最近一轮并恢复行动前存档（可连续回退 '+g.undoCount+' 轮）':'当前已在最早可回退节点'}">↶ 回退上一轮${g.canUndo?' ('+g.undoCount+')':''}</button>`
+ const hasCrisis=!!s.待处理事件
+ const defaultKind=hasCrisis?'应对危机':'自由讨论'
+ const crisisBox=hasCrisis?`<div class="crisis-alert-box"><b>🚨 突发危机 · 需先进行反应检定（0 AP）</b><p>${esc(s.待处理事件)}</p><small>已自动切至「应对危机」：成功则化解危机并保住剩余 AP，失败才会承受合法性或时间代价。</small></div>`:''
  $('main').innerHTML=`<div class="between rail"><div class="meta">档案 0${slot}　/　${w.当前阶段}　/　${past?'回看第 '+i+' 轮 · 侧栏为当前局势':'第 '+g.turn+' 轮'}</div><div><button onclick="play()">最新进度 · 第 ${g.turn} 轮</button> ${undoBtn} ${past||g.end?'':'<button class="red" onclick="document.getElementById(\'choice\').scrollIntoView({behavior:\'smooth\'})">拟定指令 ↓</button>'}</div></div>${past?'':guideBanner()}${workbenchBar()}${politicalTools()}<div class="two"><div>${report(v)}
- ${past?'<button onclick="play()">返回最新进度</button>':g.end?`<section class="box"><div class="between"><h2>${esc(g.end)}</h2>${g.canUndo?'<button type="button" class="red" onclick="undoTurn()">↶ 回退上一轮重选</button>':''}</div></section>`:`<section id="choice" class="box"><div class="between"><h2>拟定书记处指令</h2><button type="button" class="link-btn" onclick="openTutorial(2)">看不懂选项？点此看分类说明</button></div><div class="turn-mode-bar"><button type="button" class="tm-btn" id="modeDiscuss"><b>💬 讨论轮</b><small>0 AP · 议论交谈不跳时间</small></button><button type="button" class="tm-btn" id="modeAction"><b>⚡ 行动轮</b><small>耗 1 AP · 结算局势（剩余 ${h.政治资源.AP.当前}/3 AP）</small></button></div><div class="choice-hint">${esc(nextStepHint())}</div>${v.options.map((o,k)=>`<button class="opt" data-k="${k}">0${k+1}　${esc(o)}</button>`).join('')}<textarea id="text" rows="3" placeholder="输入行动，或点选上方建议后修改。"></textarea><div class="quick-bar"><span class="qb-label">常用快捷</span>${CORE_QUICK_ACTIONS.map(([k,sub,tip])=>`<button type="button" class="qa-pill" data-kind="${esc(k)}" title="${esc(tip)}"><b>${esc(k)}</b><small>${esc(sub)}</small></button>`).join('')}</div><div class="row">${field('全部指令（已分组）',renderKindSelect('自由讨论'))}<div class="row" id="args"></div></div><div id="actionPreview"></div><div class="between"><small>${data.config.mode==='demo'?'本地演示仅提供结算，建议手选明确指令（如讨论/游说/调查）':'已选择模型叙事'} · 自动存档</small><button class="red" id="send">发起讨论（0 AP）→</button></div></section>`}</div>${status()}</div>
+ ${past?'<button onclick="play()">返回最新进度</button>':g.end?`<section class="box"><div class="between"><h2>${esc(g.end)}</h2>${g.canUndo?'<button type="button" class="red" onclick="undoTurn()">↶ 回退上一轮重选</button>':''}</div></section>`:`<section id="choice" class="box"><div class="between"><h2>拟定书记处指令</h2><button type="button" class="link-btn" onclick="openTutorial(2)">看不懂选项？点此看分类说明</button></div>${crisisBox}<div class="turn-mode-bar"><button type="button" class="tm-btn" id="modeDiscuss"><b>💬 场景 / 讨论轮</b><small>0 AP · 赶路移动或议论不跳时间</small></button><button type="button" class="tm-btn" id="modeAction"><b>⚡ 实质行动轮</b><small>耗 1 AP · 结算局势（剩余 ${h.政治资源.AP.当前}/3 AP）</small></button></div><div class="choice-hint">${esc(nextStepHint())}</div>${v.options.map((o,k)=>`<button class="opt" data-k="${k}">0${k+1}　${esc(o)}</button>`).join('')}<textarea id="text" rows="3" placeholder="输入行动，或点选上方建议后修改。"></textarea><div class="quick-bar"><span class="qb-label">常用快捷</span>${CORE_QUICK_ACTIONS.map(([k,sub,tip])=>`<button type="button" class="qa-pill" data-kind="${esc(k)}" title="${esc(tip)}"><b>${esc(k)}</b><small>${esc(sub)}</small></button>`).join('')}</div><div class="row">${field('全部指令（已分组）',renderKindSelect(defaultKind))}<div class="row" id="args"></div></div><div id="actionPreview"></div><div class="between"><small>${data.config.mode==='demo'?'本地演示仅提供结算，建议手选明确指令（如讨论/游说/调查）':'已选择模型叙事'} · 自动存档</small><button class="red" id="send">发起讨论（0 AP）→</button></div></section>`}</div>${status()}</div>
  ${past||g.end?'':`<div class="mobile-dock"><button onclick="meeting()">会议厅</button><button onclick="$('#map').click()">地图</button><button onclick="vault()">档案室</button><button onclick="bulletin()">简报</button><button class="red" onclick="document.getElementById('choice').scrollIntoView({behavior:'smooth'})">下达指令</button></div>`}`
  if($('#hideGuide'))$('#hideGuide').onclick=()=>{try{localStorage.setItem('fed197x_guide_hide','1')}catch{}$('#guideBanner')?.remove()}
  window.scrollTo(0,0);if(!$('#kind'))return
  function syncQuickPills(){
-  const cur=val('kind'),isDis=cur==='自由讨论'
+  const cur=val('kind'),isDis=cur==='自由讨论',isCri=cur==='应对危机'
   document.querySelectorAll('.qa-pill').forEach(b=>b.classList.toggle('active',b.dataset.kind===cur))
   $('#modeDiscuss')?.classList.toggle('active',isDis)
-  $('#modeAction')?.classList.toggle('active',!isDis)
+  $('#modeAction')?.classList.toggle('active',!isDis&&!isCri)
   const ap=h.政治资源.AP.当前
   const sendBtn=$('#send')
   if(sendBtn){
-   if(isDis)sendBtn.textContent='发起讨论（0 AP）→'
+   if(isCri)sendBtn.textContent='🚨 应对危机（0 AP 反应检定）→'
+   else if(isDis){
+    const pl=val('place')
+    sendBtn.textContent=pl&&pl!==w.地点?'动身前往'+pl+'并交谈（0 AP）→':'发起讨论（0 AP）→'
+   }
    else if(cur==='休整'||ap===1)sendBtn.textContent='⚠️ 执行行动（将推进 +6h）→'
    else sendBtn.textContent='执行行动（消耗 1 AP）→'
   }
  }
  function args(){
  const k=val('kind'),arg=(a,b,c)=>field(a,sel(b,c))
- syncQuickPills()
- $('#text').placeholder=k==='自由讨论'?'输入想与该委员讨论、质询或试探的话（0 AP，不跳时间）。':k==='议场发言'?'向选定的委员公开发言，所有在场委员都会听到并回应（耗 1 AP）。':k==='自由行动'?'直接用自然语言下达实质行动（耗 1 AP）。如只想聊天议论，请切回「讨论轮」。':'补充本轮行动的具体话术或要求（可选）。'
+ $('#text').placeholder=k==='应对危机'?'描述你如何反驳、周旋或亮出底牌化解眼前危机（可选，将按下方所选属性过 0 AP 反应检定）。':k==='自由讨论'?'输入想与该委员讨论、质询的话，或直接选右侧地点动身前往（0 AP，不跳时间）。':k==='议场发言'?'向选定的委员公开发言，所有在场委员都会听到并回应（耗 1 AP）。':k==='自由行动'?'直接用自然语言下达实质行动（耗 1 AP）。如只想赶路或聊天，请切回「场景 / 讨论轮」。':'补充本轮行动的具体话术或要求（可选）。'
  const unusedFiles=Object.keys(h.机密档案库).filter(x=>!h.机密档案库[x].已使用&&!h.机密档案库[x].已销毁)
+ const placeOpts=[['','保持原地（当前：'+(w.地点||'中央书记处')+'）'],...SCENE_PLACE_LIST.map(p=>[p,p+(p===w.地点?'（当前）':'')])]
  $('#args').innerHTML=
+  (k==='应对危机'?arg('应对属性（反应检定）','stat',CRISIS_STATS):'')+
   (['自由讨论','议场发言','起草修正案','缔结同盟','交易卷宗','技能','先攻','调查政敌','隔离审查','游说委员','自由行动'].includes(k)?arg('对象','who',Object.keys(s.主席团成员)):'')+
+  (k==='自由讨论'?arg('前往地点（0 AP 移动）','place',placeOpts):'')+
   (['拉拢票仓','自由行动'].includes(k)?arg('票仓','bloc',data.blocs):'')+
   (k==='接触配角'?arg('配角','other',data.npc.map(a=>a.name)):
    k==='技能'?arg('技能','skill',Object.keys(h.技能)):
    ['争取地方','地方稳控'].includes(k)?arg('代表团','region',g.provinces.map(p=>p.name)):
    ['交易卷宗','公开卷宗','核验卷宗','销毁卷宗'].includes(k)?arg('卷宗','file',unusedFiles.length?unusedFiles:['（无在库卷宗）']):
    k==='军推'?arg('节点','node',['联邦大厦','广播塔','电话总局','灰楼','三号桥'])+arg('方式','method',['强攻','断补','策反']):'')
+ syncQuickPills()
  }
  function previewAction(){
   const spec=buildActionSpec(val('kind'))
@@ -679,7 +705,7 @@ function play(i=g.log.length-1){
   <div class="ap-grid"><div><em>消耗</em>${esc(spec.cost)}</div><div><em>成功</em>${esc(spec.ok)}</div><div><em>失败</em>${esc(spec.fail)}</div><div class="${warnClass}"><em>风险</em>${esc(spec.risk)}</div></div>`
  }
  $('#kind').onchange=()=>{args();previewAction()}
- $('#args').onchange=previewAction
+ $('#args').onchange=()=>{syncQuickPills();previewAction()}
  if($('#modeDiscuss'))$('#modeDiscuss').onclick=()=>{$('#kind').value='自由讨论';args();previewAction()}
  if($('#modeAction'))$('#modeAction').onclick=()=>{if(val('kind')==='自由讨论')$('#kind').value='游说委员';args();previewAction()}
  document.querySelectorAll('.qa-pill').forEach(b=>b.onclick=()=>{$('#kind').value=b.dataset.kind;args();previewAction()})
@@ -692,7 +718,7 @@ function play(i=g.log.length-1){
  })
  $('#send').onclick=()=>task(async()=>{
  $('#notice').textContent='正在推演第 '+(g.turn+1)+' 轮…'
- const b=Object.fromEntries('kind text who bloc other skill file node method region'.split(' ').map(k=>[k,val(k)]))
+ const b=Object.fromEntries('kind text who bloc other skill file node method region place stat'.split(' ').map(k=>[k,val(k)]))
  const prevDay=g.sd.世界状态.天数
  g=await api('turn',{...b,id:g.id,turn:g.turn,who:b.who||Object.keys(s.主席团成员)[0],bloc:b.bloc||data.blocs[0]})
  const latest=g.log.at(-1)
