@@ -434,6 +434,7 @@
         const a = parse(raw)
         v.blocks = a.blocks; v.location = a.location || v.location; v.mood = a.mood
       }
+      council.sanitizeArchiveTitles(g)
       return {
         ...g,
         links: factions.publicLinks(g),

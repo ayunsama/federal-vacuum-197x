@@ -1014,10 +1014,43 @@
     return { motion, passed, yes, no, abstain, votes, reasons, receipts, effects, choice, lobbied }
   }
 
+  function sanitizeArchiveTitles(g) {
+    if (!g) return
+    const fixOne = (title, rawText) => {
+      const t = String(title || '').trim()
+      const src = String(rawText || t).trim()
+      // 仅对明显是旧版“口语对白硬截断”的历史标题进行规整（含引号/第一人称口语/22字以上生硬截断且未以决议/案/议案结尾）
+      const looksRaw = /[“”"？?]/.test(t) || /我冷声|我沉声|我当场|接着等|提议立即发起/.test(t) || (t.length >= 22 && !/(?:决议|议案|案|提案）|授权)$/.test(t))
+      if (!looksRaw) return t
+      if (/治丧委员会|代理主席|治丧主席/.test(src) && /七号清查令|接班序列|遗嘱/.test(src)) return '关于借清查令组建治丧委员会的决议'
+      if (/七号清查令|暗格|遗嘱|接班序列/.test(src)) return '关于启封核查遗嘱与七号清查令的决议'
+      if (/假冒军警|军警|封锁|警卫|武装|二楼/.test(src)) return '关于彻查官邸警卫与军警权限的决议'
+      if (/立案|双规|隔离审查|停职|罢免/.test(src)) return '关于启动中枢专案立案审查的决议'
+      if (/限制|约束|报批|审批|权限/.test(src)) return '关于规范中枢部门报批与权限约束的决议'
+      if (/治丧委员会|代理主席|治丧主席/.test(src)) return '关于推举治丧委员会临时代理主席的决议'
+      const stripped = src.replace(/[“"「][^”"」]*[”"」]/g, '').replace(/我(?:冷声|沉声|当场|立刻|抬手|拍桌|看着|盯着|说|道|提出|提议|要求)[^，。；！？]{0,8}/g, '').replace(/[()（）,，。！？：:;；=<>@\r\n]/g, '').trim()
+      return stripped.length >= 4 ? ('关于' + stripped.slice(0, 14) + '的临时议案') : '主席团紧急程序临时议案'
+    }
+    if (Array.isArray(g.sessions)) {
+      for (const s of g.sessions) {
+        if (s && s.isCustom && !s.isRival && s.motion) {
+          s.motion = fixOne(s.motion, s.motionText || s.motion)
+        }
+      }
+    }
+    if (Array.isArray(g.resolutions)) {
+      for (const r of g.resolutions) {
+        if (r && r.isCustom && r.title) {
+          r.title = fixOne(r.title, r.text || r.title)
+        }
+      }
+    }
+  }
+
   return {
     ensure, prepare, sync, privateView, finish, brief, relation, stance, publicStance,
     contact, voices, getSchedule, dossierChains, createInvestigationDossier, tickProvinces, ensureDossiers,
     ensureLocations, updateLocations, applyDirectorLocations, presenceMap, CAPITAL_LOCATIONS, deptName,
-    refillRivalAP, spendRivalAP, maybeProposeRivalMotion, resolveRivalMotion, checkPendingMotion
+    refillRivalAP, spendRivalAP, maybeProposeRivalMotion, resolveRivalMotion, checkPendingMotion, sanitizeArchiveTitles
   }
 })
