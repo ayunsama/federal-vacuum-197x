@@ -52,6 +52,11 @@ function meeting(replay = false) {
   const latest = g.sessions.filter(x => x.scope === '主席团').at(-1)
   const current = latest?.turn === g.turn
   const motion = g.motion || { title: '推举治丧主席', version: 1, text: '依例推举治丧主席并筹备中央全会。', clauses: [] }
+  const isCustomVote = current && latest?.motion && latest.motion !== motion.title
+  const displayTitle = isCustomVote ? latest.motion : (motion.title || '推举治丧主席')
+  const displayText = isCustomVote ? (latest.motionText || latest.motion) : (motion.text || '')
+  const displayClauses = isCustomVote ? (latest.clauses || []) : (motion.clauses || [])
+  const displayBadge = isCustomVote ? '本轮表决议案' : (displayClauses.length ? '已附加 ' + displayClauses.length + ' 项条款' : '原始草案')
   if (!replay) flashTransition('书记处通知 · 主席团会议', '第 ' + g.sd.世界状态.天数 + ' 天 · 请核对议案条款与各席政治条件', 'gold')
 
   const roomActions = g.end ? '' : `<div class="roomactions">
@@ -69,14 +74,14 @@ function meeting(replay = false) {
   </section>` : ''
 
   const motionBox = `<section class="motion-card">
-    <div class="between"><div><span class="meta">当前议案 · 版本 v${esc(motion.version || 1)}</span><h3>${esc(motion.title || '推举治丧主席')}</h3></div><span class="chip">${motion.clauses?.length ? '已附加 ' + motion.clauses.length + ' 项条款' : '原始草案'}</span></div>
-    <p>${esc(motion.text || '')}</p>
-    ${motion.clauses?.length ? `<div class="clause-list">${motion.clauses.map(c => `<span class="clause-tag">✓ ${esc(c.by.split('·').at(-1))}：${esc(c.condition)}</span>`).join('')}</div>` : ''}
+    <div class="between"><div><span class="meta">${isCustomVote ? '本轮表决议案 · 第 ' + g.turn + ' 轮' : '当前主线议案 · 版本 v' + esc(motion.version || 1)}</span><h3>${esc(displayTitle)}</h3></div><span class="chip">${displayBadge}</span></div>
+    <p>${esc(displayText)}</p>
+    ${displayClauses.length ? `<div class="clause-list">${displayClauses.map(c => `<span class="clause-tag">✓ ${esc(c.by.split('·').at(-1))}：${esc(c.condition)}</span>`).join('')}</div>` : ''}
   </section>${resBox}`
 
   agency('主席团会议厅', `${motionBox}
   <div class="floor">
-    <div class="oak"><div class="meta">议案　/　0${esc(motion.version || 1)}</div><b>${esc(motion.title || '推举治丧主席')}</b><div id="tally"></div></div>
+    <div class="oak"><div class="meta">${isCustomVote ? '本轮唱票' : '议案　/　0' + esc(motion.version || 1)}</div><b>${esc(displayTitle)}</b><div id="tally"></div></div>
     ${people.map(({ id, n }, i) => {
       const a = i * 2 * Math.PI / 7
       const seat = g.seats[n]
