@@ -249,18 +249,51 @@ dialog:has(#archive) section{height:100%;display:flex;flex-direction:column}
 .qa-pill.active{border-color:var(--red)!important;background:linear-gradient(135deg,#331614,#221211)!important;box-shadow:inset 0 0 0 1px #ad3b3066}
 .qa-pill.active b{color:#ffe6c8}
 .qa-pill.active small{color:#e6a99e}
-.tut-box{max-width:720px}
-.tut-top h2{margin:6px 0 8px;font-family:var(--serif);color:#f4e3c1}
-.tut-lead{margin:0 0 12px;font-size:13.5px;line-height:1.65;color:#cfc7b8}
-.tut-tabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px}
-.tut-tabs button{font-size:12px;padding:5px 10px;background:#13181c;border:1px solid #ffffff1a;color:#b8b0a1}
-.tut-tabs button.active{background:#321715;border-color:var(--red);color:#ffebd2}
-.tut-cards{display:grid;gap:10px;margin-bottom:16px}
-.tut-card{padding:11px 13px;background:#13191d;border:1px solid #d4b27433;border-left:3px solid var(--gold);border-radius:2px}
-.tut-card b{display:block;font:700 13.5px var(--serif);color:#f0d69f;margin-bottom:4px}
-.tut-card p{margin:0;font-size:13px;line-height:1.65;color:#d6cfc1}
-.tut-foot{display:flex;justify-content:space-between;align-items:center;padding-top:10px;border-top:1px solid #ffffff16}
+/* 完整玩法与界面指南（6 章双栏冷战档案手册） */
+dialog:has(.tut-shell){width:min(1020px,96%);height:min(86vh,780px);padding:0;overflow:hidden;border:1px solid #d4b2744d;border-top:3px solid var(--red);background:#12171b;box-shadow:0 22px 60px #000b}
+dialog:has(.tut-shell) #close{position:absolute;top:14px;right:16px;z-index:5;padding:6px 13px;background:#1a2126;border-color:#d4b27444}
+dialog:has(.tut-shell) section{height:100%;display:flex;flex-direction:column}
+.tut-shell{display:flex;flex-direction:column;height:100%;min-height:0}
+.tut-header{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;padding:15px 96px 13px 20px;background:linear-gradient(95deg,#251918,#141b20 55%,#192126);border-bottom:1px solid #d4b27433;flex-shrink:0}
+.tut-header h2{margin:2px 0 0;font:700 20px var(--serif);color:#f2dec0;letter-spacing:1.2px}
+#tutSearch{width:min(320px,100%);padding:8px 12px;font-size:13px;background:#0e1316;border:1px solid #d4b2743d;color:#f0e8da}
+.tut-layout{display:grid;grid-template-columns:255px minmax(0,1fr);flex:1;min-height:0}
+.tut-nav{overflow-y:auto;padding:12px 10px;background:#0f1519;border-right:1px solid var(--line);display:flex;flex-direction:column;gap:5px;scrollbar-width:thin;scrollbar-color:#514737 transparent}
+.tut-nav-btn{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:10px;background:transparent;border:1px solid transparent;border-radius:2px}
+.tut-nav-btn:hover{background:#182026;border-color:#d4b27428}
+.tut-nav-btn.active{background:linear-gradient(90deg,#2d1d1b,#192126);border-color:#d4b27455;border-left:3px solid var(--red)}
+.tut-code{flex:none;font:700 11.5px Consolas,monospace;padding:3px 6px;background:#161e23;border:1px solid #d4b27438;color:var(--gold)}
+.tut-nav-btn.active .tut-code{background:#3a1d1b;border-color:#c96152;color:#f4d5ab}
+.tut-nav-txt{min-width:0;display:flex;flex-direction:column;gap:2px}
+.tut-nav-txt b{font:700 13.5px var(--serif);color:#eee3ce;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tut-nav-txt small{font-size:11px;color:#999284;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tut-main{overflow-y:auto;padding:18px 22px 24px;background:#141b1f;scrollbar-width:thin;scrollbar-color:#514737 transparent}
+.tut-ch-head{padding-bottom:12px;margin-bottom:14px;border-bottom:1px solid #d4b2742c}
+.tut-ch-head h3{margin:6px 0 8px;font:700 20px var(--serif);color:#f3e1c0;letter-spacing:.5px}
+.tut-lead{margin:0;font-size:13.5px;line-height:1.7;color:#cfc7b8}
+.tut-sec{margin-bottom:16px}
+.tut-sec h4{margin:0 0 9px;font:700 14px var(--serif);color:#dec28a;letter-spacing:.6px;padding-left:8px;border-left:2px solid var(--red)}
+.tut-cards{display:grid;gap:9px}
+.tut-card{padding:11px 14px;background:#10161a;border:1px solid #d4b27428;border-left:3px solid #bfa068}
+.tut-card b{display:block;font:700 13.5px var(--serif);color:#efe0be;margin-bottom:5px}
+.tut-card p{margin:0;font-size:13px;line-height:1.72;color:#d2cabe}
+.tut-card-ch{font:11px Consolas,monospace;color:#b89c6a;margin-bottom:4px}
+.tut-search-meta{margin-bottom:12px;padding:8px 12px;background:#10161a;border-left:3px solid var(--gold);font-size:13px;color:#d6ccb8}
+.tut-empty{padding:24px;text-align:center;background:#10161a;border:1px dashed #d4b27433;color:#a89f8e;font-size:13.5px;line-height:1.7}
+.tut-foot{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:11px 20px;background:#0f1519;border-top:1px solid #d4b2742c;flex-shrink:0}
 .tut-foot span{font:12px Consolas,monospace;color:#9d9688}
+.tut-foot-r{display:flex;gap:8px}
+@media(max-width:760px){
+ dialog:has(.tut-shell){height:92vh}
+ .tut-header{padding:12px 76px 10px 14px}
+ .tut-header h2{font-size:17px}
+ .tut-layout{grid-template-columns:1fr;grid-template-rows:auto 1fr}
+ .tut-nav{flex-direction:row;overflow-x:auto;overflow-y:hidden;border-right:none;border-bottom:1px solid var(--line);padding:8px 10px}
+ .tut-nav-btn{flex:none;width:auto;padding:7px 10px}
+ .tut-nav-txt small{display:none}
+ .tut-main{padding:14px}
+ .tut-foot{padding:10px 14px}
+}
 .model-url-row,.model-combo{display:grid;gap:8px;margin-top:4px}
 .model-url-row{grid-template-columns:1fr auto}
 .model-combo{grid-template-columns:minmax(180px,.9fr) 1.1fr}
