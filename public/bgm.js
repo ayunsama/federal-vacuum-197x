@@ -11,7 +11,7 @@
   const TRACKS = {
     ambient: { id: 'ambient', name: '寻常 · 深夜政务', sub: '64 BPM · D小调弦乐与钟摆', bpm: 64 },
     dispute: { id: 'dispute', name: '争执 · 密室交锋', sub: '108 BPM · 紧绷小二度与心悸鼓', bpm: 108 },
-    council: { id: 'council', name: '主席团表决 · 唱票仪式', sub: '76 BPM · 庄严铜管与定音鼓', bpm: 76 },
+    council: { id: 'council', name: '主席团表决 · 激辩唱票', sub: '144 BPM · 弹丸式急促鼓点与交锋贝斯', bpm: 144, subdiv: 4 },
     wargame: { id: 'wargame', name: '首都军推 · 戒严沙盘', sub: '126 BPM · 冷战军鼓与电报短波', bpm: 126 }
   }
 
@@ -280,7 +280,37 @@
     osc.start(t); osc.stop(t + dur + 0.01)
   }
 
-  // ===== 4 首冷战原声步进编曲（每步 = 1/2 拍，16 步 = 2 小节，64 步 = 8 小节完整乐段） =====
+  // 8. 凌厉电子合成主音（用于弹丸论破风急促交锋旋律与断奏）
+  function playLead(bus, midi, t, dur = 0.16, gainVal = 0.13, cutoff = 2600, type = 'square') {
+    const f = midiToFreq(midi)
+    const osc = ctx.createOscillator()
+    const osc2 = ctx.createOscillator()
+    const filt = ctx.createBiquadFilter()
+    const g = ctx.createGain()
+    osc.type = type
+    osc.frequency.setValueAtTime(f, t)
+    osc2.type = 'sawtooth'
+    osc2.frequency.setValueAtTime(f, t)
+    osc2.detune.setValueAtTime(8, t)
+    filt.type = 'lowpass'
+    filt.frequency.setValueAtTime(cutoff, t)
+    filt.frequency.exponentialRampToValueAtTime(Math.max(480, cutoff * 0.35), t + dur)
+    filt.Q.value = 3.2
+    g.gain.setValueAtTime(0.0001, t)
+    g.gain.linearRampToValueAtTime(gainVal, t + 0.008)
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur)
+    osc.connect(filt); osc2.connect(filt); filt.connect(g); g.connect(bus)
+    osc.start(t); osc2.start(t)
+    osc.stop(t + dur + 0.02); osc2.stop(t + dur + 0.02)
+  }
+
+  // 9. 紧绷电子军鼓（带高频响弦脆响 + 瞬态鼓腔）
+  function playTightSnare(bus, t, gainVal = 0.24) {
+    playDrum(bus, t, 220, 115, 0.09, gainVal * 0.72)
+    playNoiseHit(bus, t, 2600, 1.1, 0.12, gainVal)
+  }
+
+  // ===== 4 首冷战原声步进编曲 =====
 
   function scheduleStep(trackId, bus, step, t, stepDur) {
     const s = step % 64
@@ -350,42 +380,63 @@
     }
 
     if (trackId === 'council') {
-      // 【主席团表决 · 庄严唱票仪式】G 小调管风琴铜管 + 定音鼓落槌 + 历史政权号角
-      const chords = [
-        [43, 50, 55, 58], // Gm
-        [39, 46, 51, 55], // Eb
-        [48, 55, 60, 63], // Cm
-        [50, 54, 57, 62], // D
-        [43, 50, 55, 62], // Gm
-        [41, 48, 53, 57], // F
-        [39, 46, 51, 58], // Eb
-        [50, 54, 57, 60]  // D7
-      ]
-      if (beatInBar === 0) {
-        playPad(bus, chords[bar], t, stepDur * 8.3, 0.17, 1050, 'sawtooth')
-        // 管风琴纯低八度底座
-        playPad(bus, [chords[bar][0] - 12], t, stepDur * 8.1, 0.13, 340, 'triangle')
+      // 【主席团表决 · 弹丸论破式学级裁判激辩】144 BPM · 16分音符步进（每小节 16 步，4 小节 = 64 步，8 小节 = 128 步）
+      const s16 = step % 128
+      const bar = Math.floor(s16 / 16) // 0..7
+      const pos = s16 % 16             // 0..15（16 分音符）
+      const climax = bar >= 4          // 后 4 小节能量加码，鼓点更密、主音抬高
+
+      // 1. 刺激高速电子摇滚鼓组（Breakbeat 切分 + 轮换加花滚鼓）
+      const isKick = pos === 0 || pos === 6 || pos === 8 || (pos === 10 && bar % 2 === 1) || (pos === 14 && climax)
+      if (isKick) playDrum(bus, t, 148, 44, 0.16, pos === 0 || pos === 8 ? 0.36 : 0.26)
+
+      const isSnare = pos === 4 || pos === 12
+      if (isSnare) playTightSnare(bus, t, 0.24)
+
+      // 每 2 小节末尾（bar=1,3,5,7）刺激的轮换连击滚鼓加花（表达投票/抢话激烈切换）
+      if (bar % 2 === 1 && pos >= 12) {
+        if (pos === 13 || pos === 14 || pos === 15) {
+          playTightSnare(bus, t, pos === 15 ? 0.26 : 0.17)
+          if (pos === 15) playDrum(bus, t + stepDur * 0.5, 130, 52, 0.12, 0.22)
+        }
+      } else if (pos === 15 && climax) {
+        playTightSnare(bus, t, 0.15)
       }
-      // 仪式定音鼓（每小节第一拍与第五拍沉重落槌，尾小节双连滚奏）
-      if (beatInBar === 0) playDrum(bus, t, 98, 46, 0.52, 0.34)
-      if (beatInBar === 4) playDrum(bus, t, 88, 44, 0.42, 0.22)
-      if ((bar === 3 || bar === 7) && (beatInBar === 6 || beatInBar === 7)) {
-        playDrum(bus, t, 92, 46, 0.24, 0.2)
+
+      // 高速十六分踩镲（Hi-Hat 切分冲刺感）
+      if (pos % 2 === 0 || (climax && pos % 4 === 3)) {
+        const openHat = pos === 2 || pos === 10
+        playNoiseHit(bus, t, openHat ? 6200 : 8400, openHat ? 2.2 : 3.8, openHat ? 0.085 : 0.032, openHat ? 0.085 : 0.05)
       }
-      // 庄严黄铜号角主题
-      const horn = {
-        0: [67, 3.5], 4: [70, 2], 6: [69, 2],
-        8: [67, 3.5], 12: [62, 3.5],
-        16: [63, 3], 20: [67, 2], 22: [65, 2],
-        24: [66, 6],
-        32: [74, 3.5], 36: [70, 2], 38: [72, 2],
-        40: [69, 3.5], 44: [65, 3.5],
-        48: [67, 3], 52: [63, 2], 54: [62, 2],
-        56: [66, 6]
+
+      // 2. 弹丸风格弹性 A 小调 Acid / Synth-Rock 贝斯线（带蓝调降五度 Eb 与小二度紧张推进）
+      const rootSeq = [45, 45, 41, 43, 45, 48, 41, 40] // A, A, F, G, A, C, F, E
+      const bRoot = rootSeq[bar]
+      const bassOffset = [0, null, 0, 12, null, 0, 3, null, 5, null, 6, 5, 3, null, 0, -2]
+      const off = bassOffset[pos]
+      if (off !== null) {
+        const accent = pos === 0 || pos === 3 || pos === 10
+        playPulseBass(bus, bRoot + off, t, stepDur * (accent ? 1.35 : 0.95), accent ? 0.23 : 0.16, accent ? 1350 : 780)
       }
-      if (horn[s]) {
-        const [note, lenSteps] = horn[s]
-        playBrass(bus, note, t, stepDur * lenSteps, 0.14, 1380)
+
+      // 3. 正反两派“轮换交锋”切分和弦断奏（Stab，像委员在长桌上拍桌反驳）
+      if (pos === 0 || pos === 6 || pos === 11) {
+        const chordBank = [
+          [57, 60, 64], [57, 60, 64], [53, 57, 60], [55, 59, 62],
+          [57, 60, 64], [60, 64, 67], [53, 57, 60], [52, 56, 59]
+        ]
+        const ch = chordBank[bar]
+        for (const n of ch) playPiano(bus, n + (climax ? 12 : 0), t, stepDur * 1.4, 0.085)
+      }
+
+      // 4. 急促交锋主音合成器（偶数小节质询、奇数小节反驳，形成强烈辩论轮换感）
+      const leadPatternA = { 0: 69, 2: 72, 3: 74, 6: 75, 8: 74, 10: 72, 12: 69, 14: 67 }
+      const leadPatternB = { 0: 76, 3: 75, 4: 74, 6: 72, 8: 69, 10: 72, 12: 74, 14: 71 }
+      const leadPatternC = { 0: 81, 2: 79, 4: 76, 6: 75, 8: 74, 10: 72, 12: 74, 14: 76 }
+      const pat = bar === 7 ? leadPatternB : (climax && bar % 2 === 0) ? leadPatternC : (bar % 2 === 0 ? leadPatternA : leadPatternB)
+      if (pat[pos] !== undefined) {
+        const type = bar % 2 === 0 ? 'square' : 'sawtooth'
+        playLead(bus, pat[pos], t, stepDur * 1.5, climax ? 0.125 : 0.105, climax ? 3000 : 2300, type)
       }
       return
     }
@@ -441,7 +492,8 @@
     stepIndex = 0
     nextStepTime = ctx.currentTime + 0.06
     const bpm = TRACKS[trackId]?.bpm || 72
-    const stepDur = 60 / bpm / 2 // 半拍（八分音符）时长
+    const subdiv = TRACKS[trackId]?.subdiv || 2
+    const stepDur = 60 / bpm / subdiv // 默认八分音符，高速轨支持十六分音符
 
     schedulerTimer = setInterval(() => {
       if (!ctx || ctx.state !== 'running' || !cfg.enabled) return
