@@ -306,6 +306,15 @@ dialog:has(#archive) section{height:100%;display:flex;flex-direction:column}
 .dir-input{padding:8px 14px 12px;background:#11161a;display:flex;flex-direction:column;gap:7px}
 .dir-input textarea{width:100%;resize:vertical;min-height:60px;font-size:13px}
 .dir-input button{align-self:flex-end}
+/* 中枢配角与副手对话气泡区分样式 */
+.talk.npc{border-left:3px solid #486b8a;background:#edf1f5}
+.talk.npc b{color:#264966}
+.talk.aide{border-left:3px solid #6b7268;background:#efefea}
+.talk.aide b{color:#3c433a}
+.talk-head{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:3px}
+.talk-tier{font:700 10.5px/1.4 var(--serif);padding:1px 6px;border-radius:2px;letter-spacing:.3px}
+.talk-tier.npc{background:#2649661a;border:1px solid #26496644;color:#264966}
+.talk-tier.aide{background:#3c433a18;border:1px solid #3c433a44;color:#4a5148}
 @media(max-width:760px){
  .gb-steps,.turn-mode-bar{grid-template-columns:1fr}
  .qa-pill{flex:1 1 calc(50% - 6px)}

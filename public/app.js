@@ -477,7 +477,12 @@ function report(v){
  const t=esc(b.text)
  if(b.type==='bio')return b===bios[0]?info('履历与筹码　/　展开个人档案',bios.map(x=>'<p>'+esc(x.text)+'</p>').join('')):''
  if(b.type==='lead')return '<p class="lead">'+t+'</p>'
- if(b.type==='speech')return `<div class="talk">${b.id?img(b.id):'<span class="anon">'+esc(b.name[0])+'</span>'}<div><b>${esc(b.name)}</b> <small>${esc(b.mood)}</small><div>${t}</div></div></div>`
+ if(b.type==='speech'){
+  const tier=b.tier||(['gregory','kane','horn','lambert','moro','klaus','stone'].includes(b.id)?'presidium':b.id&&!['aide','guard','doctor','worker'].includes(b.id)?'npc':'aide')
+  const badge=tier==='npc'?'<span class="talk-tier npc">中枢配角</span>':tier==='aide'?'<span class="talk-tier aide">副手 / 幕僚</span>':''
+  const avatarHtml=b.id?`<img class="portrait" src="img/${esc(b.id)}.png" alt="${esc(b.name)}" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'anon',textContent:this.alt?.[0]||'?'}))">`:`<span class="anon">${esc(b.name[0])}</span>`
+  return `<div class="talk ${tier}">${avatarHtml}<div><div class="talk-head"><b>${esc(b.name)}</b>${badge}${b.mood?` <small>${esc(b.mood)}</small>`:''}</div><div>${t}</div></div></div>`
+ }
  if(b.type==='cg')return `<figure>${img(b.id,'')}<figcaption>${t}</figcaption></figure>`
  if(b.type==='person')return `<div class="persondata"><b>${esc(b.label)}</b>${t.split('[').filter(Boolean).map(a=>'<div>'+a.replace(/\]/g,'').replace('|','　·　')+'</div>').join('')}</div>`
  return '<p>'+t+'</p>'

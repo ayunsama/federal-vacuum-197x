@@ -39,9 +39,28 @@
         })
         .replace(/<cg\|(\w+)(?:\|([^<>]*?))?\/?>|<cg\s+key="(\w+)"(?:\s+caption="([^"]*)")?\s*\/?>/gi, (_, a, b, c, d) => scenes.includes(a || c) ? token({ type: 'cg', id: a || c, text: b || d || '' }) : '')
         .replace(/<\/?content\b[^>]*>/gi, '')
+      const EXTRA_IDS = ['aide', 'guard', 'doctor']
+      const PRESIDIUM_IDS = new Set(['gregory', 'kane', 'horn', 'lambert', 'moro', 'klaus', 'stone'])
+      function inferExtraId(name, rawId) {
+        const s = String(rawId || '') + ' ' + String(name || '')
+        if (/guard|officer|soldier|上尉|少校|上校|中尉|军官|警卫|内卫|哨兵|连长|团长|营长|宪兵|警察|保安|特种/i.test(s)) return 'guard'
+        if (/doctor|medic|tech|医生|大夫|主治|保健|护士|工程师|技术|总机|接线|电报员|专家/i.test(s)) return 'doctor'
+        if (/worker|union|press|journalist|工人|工会|记者|编辑|主编|代表|矿工|船厂|厂长|司炉|市民/i.test(s)) return 'miller'
+        return 'aide'
+      }
       function speech(name, id, mood, text) {
-        const p = actors.find(a => a.id === id) || actors.find(a => (a.姓名 || a.name) === name || a.别名?.includes(name))
-        return token({ type: 'speech', name, id: p?.id, mood, text: clean(text) })
+        const cleanId = String(id || '').trim().toLowerCase()
+        const cleanName = String(name || '').trim()
+        const p = actors.find(a => a.id === cleanId)
+          || actors.find(a => (a.姓名 || a.name) === cleanName || a.别名?.includes(cleanName))
+          || actors.find(a => {
+            const full = String(a.姓名 || a.name || '')
+            const short = full.split('·').at(-1)
+            return short && short.length >= 2 && cleanName.includes(short)
+          })
+        const resolvedId = p?.id || (EXTRA_IDS.includes(cleanId) ? cleanId : inferExtraId(cleanName, cleanId))
+        const tier = PRESIDIUM_IDS.has(resolvedId) ? 'presidium' : p ? 'npc' : 'aide'
+        return token({ type: 'speech', name: cleanName, id: resolvedId, tier, mood: clean(mood), text: clean(text) })
       }
       for (let i = 8; i <= 12; i++) s = s.replace(rules[i], (_, name, id, mood, text) => speech(name, id, mood, text))
       s = s.replace(/\{([^{}\n|]{1,30})\}\s*[：:]\s*\{([^{}\n]+)\}：/g, '{$2}：')
