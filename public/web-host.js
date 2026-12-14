@@ -171,7 +171,7 @@
       return outView
     }
 
-    check(['turn', 'start', 'undo', 'director', 'privateChat'].includes(op), '未知操作')
+    check(['turn', 'start', 'undo', 'director', 'privateChat', 'dispatch'].includes(op), '未知操作')
     check(!busy, '本轮尚未结束')
     busy = true
     try {
@@ -194,6 +194,9 @@
       } else if (op === 'privateChat') {
         check(old && old.turn === args.turn && old.id === args.id, '进度已变，请重新读档')
         g = await rt.privateChat(old, args, cfg)
+      } else if (op === 'dispatch') {
+        check(old && old.turn === args.turn && old.id === args.id, '进度已变，请重新读档')
+        g = await rt.signDispatch(old, args, cfg)
       } else {
         check(old && old.turn === args.turn && old.id === args.id, '进度已变，请重新读档')
         g = await rt.turn(old, args, cfg)

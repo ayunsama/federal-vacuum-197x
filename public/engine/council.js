@@ -1621,11 +1621,391 @@
     return ending
   }
 
+  const DISPATCH_LIBRARY = {
+    // 0: 格雷戈里（中央书记处）
+    role_0: [
+      {
+        id: 'doc_greg_01', category: '部门呈批', stamp: '书记处 · 特急',
+        sender: '中央组织部干部考察局', code: 'SEC-1974-01',
+        title: '中央全会 120 席代表资格复核异常急报',
+        body: '组织部连夜核对中央全会出席名单时发现，有 7 名来自地方工业与政务院系统的替补代表履历签章不全，疑有派系趁国丧期间突击塞人。距名单封存仅剩数小时，请书记处立即示下。',
+        options: [
+          { id: 'A', label: '严守党章，冻结存疑资格并追查签发人', hint: '立住组织法统：合法性 +6、党务票仓 +8，但会得罪兰伯特与斯通', fx: { legality: 6, bloc: ['中央党务系统', 8], att: { '兰伯特': -8, '斯通': -8 } } },
+          { id: 'B', label: '暂予放行，以此换取政务院与地方的私下配合', hint: '务实交易：政资 +6、兰伯特/斯通态度 +9，但微损法理正统（合法性 −4）', fx: { capital: 6, legality: -4, att: { '兰伯特': 9, '斯通': 9 } } },
+          { id: 'C', label: '暗中影印存疑原件归档，留作关键表决前的把柄', hint: '稳妥蓄力：合法性 +3、政资 +4、压制对手阴谋 −6，紧张度 +2', fx: { legality: 3, capital: 4, tension: 2, schemeAll: -6 } }
+        ]
+      },
+      {
+        id: 'doc_greg_02', category: '部门呈批', stamp: '机要 · 亲启',
+        sender: '全国计算统筹局筹备组', code: 'SEC-1974-02',
+        title: '全国计算统筹一期机房紧急外汇批件',
+        body: '1967 年被迫搁置的全国计算统筹网络现已具备重启条件，但政务院计委卡住了晶体管与专线交换机的紧急预算。筹备组请示是否动用书记处特批通道强推落地。',
+        options: [
+          { id: 'A', label: '以书记处名义特批启动，重树中央统筹威信', hint: '党务票仓 +8、合法性 +4，耗 5 政资且惹恼兰伯特', fx: { legality: 4, capital: -5, bloc: ['中央党务系统', 8], att: { '兰伯特': -7 } } },
+          { id: 'B', label: '暂缓机房拨款，将资金转补冬季民生配给', hint: '拉拢政务院：兰伯特态度 +10、政资 +5、紧张度 −4', fx: { capital: 5, tension: -4, att: { '兰伯特': 10 } } },
+          { id: 'C', label: '改与国防军工口合建加密算力节点，拉军方入局', hint: '跨派结好：军方票仓 +7、霍恩态度 +8，紧张度 +3', fx: { tension: 3, bloc: ['军方代表团', 7], att: { '霍恩': 8 } } }
+        ]
+      }
+    ],
+    // 1: 凯恩（国家保卫部）
+    role_1: [
+      {
+        id: 'doc_kane_01', category: '部门密报', stamp: '绝密 · 灰楼',
+        sender: '国家保卫部技术侦听局', code: 'SSB-1974-01',
+        title: '一号官邸 02:45–03:17 加密总机记录空白密报',
+        body: '技术局复核维尔纳猝逝当夜的一号官邸红机磁带时，发现凌晨两点四十五分至三点十七分存在三十二分钟人为切断痕迹，值班接线员已被扣在灰楼地下室。请部长裁示处置口径。',
+        options: [
+          { id: 'A', label: '立即封存磁带原件、彻底封口并控制值班链条', hint: '死保暗牌：政资 +6、内务票仓 +8，但紧张度 +5、克劳斯猜忌加深', fx: { capital: 6, tension: 5, bloc: ['内务安全系统', 8], att: { '克劳斯': -8 } } },
+          { id: 'B', label: '摘录部分线索密送书记处，换取党务系统背书', hint: '以情换权：格雷戈里态度 +10、合法性 +5，内务票仓 −4', fx: { legality: 5, bloc: ['内务安全系统', -4], att: { '格雷戈里': 10 } } },
+          { id: 'C', label: '借彻查总机之名，全面加挂其余五席专线监听', hint: '强硬反制：全员对手阴谋 −7、政资 +4，但合法性 −5、紧张度 +6', fx: { capital: 4, legality: -5, tension: 6, schemeAll: -7 } }
+        ]
+      },
+      {
+        id: 'doc_kane_02', category: '部门密报', stamp: '特急 · 反间谍',
+        sender: '国家保卫部反间谍司', code: 'SSB-1974-02',
+        title: '西海岸「白鹰局」短波间谍网收网请示',
+        body: '太平洋沿岸反间谍小组锁定一处境外加密发报点，截获的资金账本却意外牵出新奥尔良外贸试点的一名政务院副司长。若当场抓捕必将震动部长会议。',
+        options: [
+          { id: 'A', label: '雷霆收网连根拔起，借反间谍大案立威中枢', hint: '西欧渗透 −12、合法性 +6、内务票仓 +6，兰伯特态度 −10', fx: { legality: 6, foreign: ['西欧金融渗透', -12], bloc: ['内务安全系统', 6], att: { '兰伯特': -10 } } },
+          { id: 'B', label: '放长线留存外贸牵连铁证，暂不打草惊蛇', hint: '捏住把柄：政资 +7、兰伯特阴谋 −8，但西欧渗透 +4', fx: { capital: 7, foreign: ['西欧金融渗透', 4], scheme: { '兰伯特': -8 } } },
+          { id: 'C', label: '私下向兰伯特通气换取表决筹码，仅抓捕外围人员', hint: '幕后交易：兰伯特态度 +12、政资 +5，合法性 −4', fx: { capital: 5, legality: -4, foreign: ['西欧金融渗透', -4], att: { '兰伯特': 12 } } }
+        ]
+      }
+    ],
+    // 2: 霍恩（武装力量 / 近卫装甲一师）
+    role_2: [
+      {
+        id: 'doc_horn_01', category: '军务呈批', stamp: '急件 · 近卫师',
+        sender: '近卫装甲一师参谋部', code: 'MIL-1974-01',
+        title: '冬季战备油料缺口与三号桥重装通行批文',
+        body: '近卫装甲一师冬季战备油料仅余五日，政务院财计司却以“国丧期间避免惊扰市民”为由扣押了油料专列批条。师部请示是否直接启封战备油库并提升戒备。',
+        options: [
+          { id: 'A', label: '强令启封战备油库、全师二级战备展示军威', hint: '军方票仓 +9、合法性 +4，但紧张度 +6、兰伯特态度 −9', fx: { legality: 4, tension: 6, bloc: ['军方代表团', 9], att: { '兰伯特': -9 } } },
+          { id: 'B', label: '暂缓重装调动，按程序与政务院协商换取拨款', hint: '缓和文武关系：兰伯特态度 +10、政资 +6、紧张度 −4', fx: { capital: 6, tension: -4, att: { '兰伯特': 10 } } },
+          { id: 'C', label: '请克劳斯元帅联署军令，以国防法理压过文官', hint: '巩固军方同盟：克劳斯态度 +10、军方票仓 +7、合法性 +5', fx: { legality: 5, bloc: ['军方代表团', 7], att: { '克劳斯': 10 } } }
+        ]
+      },
+      {
+        id: 'doc_horn_02', category: '军务呈批', stamp: '特急 · 边防',
+        sender: '白令海防空军前沿司令部', code: 'MIL-1974-02',
+        title: '白令海峡不明侦察机群贴近防空线请示',
+        body: '罗斯拉维亚两架远程电子侦察机于拂晓贴近白令海防空识别区试探国丧期间我军反应。前线截击机大队已挂弹待命，请司令决定应对尺度。',
+        options: [
+          { id: 'A', label: '实弹升空强势驱离，一雪 1962 年撤弹前耻', hint: '军方票仓 +10、合法性 +6，但白令海战备 +8、紧张度 +5', fx: { legality: 6, tension: 5, foreign: ['罗斯拉维亚战备', 8], bloc: ['军方代表团', 10] } },
+          { id: 'B', label: '保持雷达锁定但严禁越线开火，稳控边疆', hint: '白令海战备 −10、克劳斯态度 +8、紧张度 −4', fx: { tension: -4, foreign: ['罗斯拉维亚战备', -10], att: { '克劳斯': 8 } } },
+          { id: 'C', label: '将前线急报直送主席团，借外患逼批军费预算', hint: '政资 +7、紧张度 +4，但文官派格雷戈里/兰伯特不满', fx: { capital: 7, tension: 4, att: { '格雷戈里': -6, '兰伯特': -6 } } }
+        ]
+      }
+    ],
+    // 3: 兰伯特（部长会议 / 政务院）
+    role_3: [
+      {
+        id: 'doc_lamb_01', category: '政务呈批', stamp: '政务院 · 特急',
+        sender: '国家计划委员会与物资总局', code: 'CAB-1974-01',
+        title: '全国冬季粮食与钢煤配给缺口紧急调拨',
+        body: '受国丧交通管制与北方矿区怠工影响，首都与五大湖配给站库存仅够维持十日。计委呈报三套应急调拨方案，必须今日拍板否则下周即现断供。',
+        options: [
+          { id: 'A', label: '暂缓部分军工非急需拨款，全力补齐民生与工矿配给', hint: '瓦尔登工潮 −10、政务院票仓 +8、斯通态度 +9，霍恩态度 −10', fx: { foreign: ['瓦尔登工潮', -10], bloc: ['政务院官僚团', 8], att: { '斯通': 9, '霍恩': -10 } } },
+          { id: 'B', label: '启封战略储备粮兜底，暂不动军方与地方份额', hint: '四平八稳：合法性 +6、紧张度 −5、克劳斯态度 +6，耗 5 政资', fx: { legality: 6, capital: -5, tension: -5, att: { '克劳斯': 6 } } },
+          { id: 'C', label: '严查高干白票特供与黑市倒卖，拿特权经费补窟窿', hint: '合法性 +8、莫罗态度 +10，但政务院内部官僚不满（票仓 −5）', fx: { legality: 8, tension: 3, bloc: ['政务院官僚团', -5], att: { '莫罗': 10 } } }
+        ]
+      },
+      {
+        id: 'doc_lamb_02', category: '政务呈批', stamp: '绝密 · 外汇',
+        sender: '对外贸易部新奥尔良试点办公室', code: 'CAB-1974-02',
+        title: '西欧银行团低息设备信贷秘密试探电报',
+        body: '西欧金融财团趁国丧发来加密试探：愿提供两亿美元工业设备紧急信贷缓解我方外汇枯竭，但要求扩大新奥尔良港自由结算权限。',
+        options: [
+          { id: 'A', label: '秘密签署初步备忘录，先把救命外汇拿到手', hint: '政资 +10、政务院票仓 +7，但通敌留痕 +8、保守派态度 −8', fx: { capital: 10, foreign: ['通敌留痕', 8], bloc: ['政务院官僚团', 7], att: { '莫罗': -8, '格雷戈里': -8 } } },
+          { id: 'B', label: '严词回绝苛刻条款，通令捍卫联邦金融主权', hint: '西欧渗透 −12、合法性 +7、莫罗/克劳斯态度 +8，耗 4 政资', fx: { legality: 7, capital: -4, foreign: ['西欧金融渗透', -12], att: { '莫罗': 8, '克劳斯': 8 } } },
+          { id: 'C', label: '拉上斯通与四大加盟共和国共审，分摊政治风险', hint: '斯通态度 +10、地方工业票仓 +7、政资 +5，西欧渗透 +3', fx: { capital: 5, foreign: ['西欧金融渗透', 3], bloc: ['地方工业诸侯', 7], att: { '斯通': 10 } } }
+        ]
+      }
+    ],
+    // 4: 莫罗（中央宣传部）
+    role_4: [
+      {
+        id: 'doc_moro_01', category: '宣传终审', stamp: '中宣部 · 急件',
+        sender: '《真理灯塔报》总编室', code: 'PRP-1974-01',
+        title: '国丧头版核心社论清样最终审定',
+        body: '距凌晨制版仅剩两小时，总编室送来两份截然不同的头版社论清样：一份重申「集体领导、稳定大局」，另一份则承袭维尔纳晚年口吻，矛头直指「特权膨胀与党内修正主义」。',
+        options: [
+          { id: 'A', label: '签发反修整风版，直斥高干特供与官僚蜕化', hint: '合法性 +7、党务票仓 +8，但紧张度 +6、兰伯特/凯恩态度 −10', fx: { legality: 7, tension: 6, bloc: ['中央党务系统', 8], att: { '兰伯特': -10, '凯恩': -10 } } },
+          { id: 'B', label: '签发团结治丧版，稳住元老与书记处观感', hint: '克劳斯/格雷戈里态度 +9、紧张度 −5、合法性 +4', fx: { legality: 4, tension: -5, att: { '克劳斯': 9, '格雷戈里': 9 } } },
+          { id: 'C', label: '头版求稳，但在三版刊发十月重工工人来信试探风向', hint: '政资 +6、地方票仓 +6、紧张度 +3', fx: { capital: 6, tension: 3, bloc: ['地方工业诸侯', 6] } }
+        ]
+      },
+      {
+        id: 'doc_moro_02', category: '宣传终审', stamp: '内参 · 亲启',
+        sender: '中宣部工运调研室', code: 'PRP-1974-02',
+        title: '十月重工夜班工人联名上书与特供质疑内参',
+        body: '十月重工联合厂三千名产业工人联名上书，质问配给缩水与中枢特供清单膨胀。厂党委不敢擅动，请示宣传部是压下封口，还是印成《中枢内参》直送全会。',
+        options: [
+          { id: 'A', label: '编成《中枢内参》直送中央委员，以民意倒逼官僚', hint: '合法性 +6、瓦尔登工潮 −8、党务票仓 +6，兰伯特态度 −9', fx: { legality: 6, tension: 4, foreign: ['瓦尔登工潮', -8], bloc: ['中央党务系统', 6], att: { '兰伯特': -9 } } },
+          { id: 'B', label: '先压下内参稳住工厂，私下向兰伯特换取政治筹码', hint: '兰伯特态度 +10、政资 +6、紧张度 −4，但工潮 +4', fx: { capital: 6, tension: -4, foreign: ['瓦尔登工潮', 4], att: { '兰伯特': 10 } } },
+          { id: 'C', label: '将舆论火力精准引向灰楼特权经费，重击保卫部', hint: '凯恩威信 −7、阴谋 −8、合法性 +5，凯恩态度 −12', fx: { legality: 5, prestige: { '凯恩': -7 }, scheme: { '凯恩': -8 }, att: { '凯恩': -12 } } }
+        ]
+      }
+    ],
+    // 5: 克劳斯（军委元老）
+    role_5: [
+      {
+        id: 'doc_klau_01', category: '军委呈阅', stamp: '元帅亲启',
+        sender: '1945 战时老兵代表团办公处', code: 'CMC-1974-01',
+        title: '三十位战时老将军联名呼吁整肃特权与监听',
+        body: '一批曾与你并肩血战匹兹堡的老将联名致信军委，痛斥保卫部越权监听元老电话、高干特供腐化党风，恳请老元帅在国丧期间站出来重振 1933 年法度。',
+        options: [
+          { id: 'A', label: '亲笔回信公开支持老将诉求，立起军委正统大旗', hint: '合法性 +8、军方票仓 +8、凯恩阴谋 −7，凯恩态度 −10', fx: { legality: 8, bloc: ['军方代表团', 8], scheme: { '凯恩': -7 }, att: { '凯恩': -10 } } },
+          { id: 'B', label: '派副官逐一安抚老战友暂勿串联，以大局稳定为重', hint: '紧张度 −6、格雷戈里/兰伯特态度 +8、合法性 +4', fx: { legality: 4, tension: -6, att: { '格雷戈里': 8, '兰伯特': 8 } } },
+          { id: 'C', label: '将联名信抄送主席团作为筹码，要求规范强力部门权限', hint: '政资 +6、军方票仓 +6、紧张度 +3，凯恩态度 −8', fx: { capital: 6, tension: 3, bloc: ['军方代表团', 6], att: { '凯恩': -8 } } }
+        ]
+      },
+      {
+        id: 'doc_klau_02', category: '军委呈阅', stamp: '特急 · 首都防务',
+        sender: '总参作战部首都警备值班室', code: 'CMC-1974-02',
+        title: '三号桥防务摩擦：保卫部内卫旅试图单方接管',
+        body: '拂晓前，保卫部内卫旅一个连未经军委核准便开赴三号桥北端要求接管检查站。守桥装甲团已拉响警报与对方对峙，请元帅立刻下达手令。',
+        options: [
+          { id: 'A', label: '下令装甲团死守桥头，严禁内卫部队越界半步', hint: '军方票仓 +9、霍恩态度 +10、凯恩阴谋 −10，紧张度 +5', fx: { tension: 5, bloc: ['军方代表团', 9], scheme: { '凯恩': -10 }, att: { '霍恩': 10, '凯恩': -10 } } },
+          { id: 'B', label: '命令两军联合设卡执勤，避免首都桥面擦枪走火', hint: '紧张度 −5、合法性 +5、凯恩态度 +6', fx: { legality: 5, tension: -5, att: { '凯恩': 6 } } },
+          { id: 'C', label: '留存越界记录并向书记处与政务院通电告状', hint: '格雷戈里/兰伯特态度 +8、合法性 +6、凯恩威信 −7', fx: { legality: 6, prestige: { '凯恩': -7 }, att: { '格雷戈里': 8, '兰伯特': 8 } } }
+        ]
+      }
+    ],
+    // 6: 斯通（五大湖 / 地方工业系统）
+    role_6: [
+      {
+        id: 'doc_ston_01', category: '地方急电', stamp: '五大湖 · 特急',
+        sender: '五大湖共和国重工业总局', code: 'REG-1974-01',
+        title: '匹兹堡十月钢厂三号高炉夜班怠工急电',
+        body: '因肉蛋与冬季取暖配给连续拖欠，匹兹堡十月钢厂夜班工人情绪激化，扬言明晨停炉。厂长急电请示是先动用地方留成垫发津贴，还是直接向华盛顿施压要拨款。',
+        options: [
+          { id: 'A', label: '拍板用地方留成立刻补发津贴，死保高炉不停', hint: '五大湖铁路/工人与倾向大涨 +10，耗 4 政资、兰伯特微有不满', fx: { capital: -4, province: ['五大湖共和国', 10], att: { '兰伯特': -6 } } },
+          { id: 'B', label: '携四大共和国联名急电逼华盛顿即刻拨付补贴车皮', hint: '政资 +6、地方票仓 +8、紧张度 +4，兰伯特态度 −8', fx: { capital: 6, tension: 4, bloc: ['地方工业诸侯', 8], att: { '兰伯特': -8 } } },
+          { id: 'C', label: '与兰伯特私下谈妥保供换留成，联手压住工潮', hint: '兰伯特态度 +10、合法性 +5、政资 +5，地方工人短期微降', fx: { legality: 5, capital: 5, att: { '兰伯特': 10 } } }
+        ]
+      },
+      {
+        id: 'doc_ston_02', category: '地方急电', stamp: '调度 · 加急',
+        sender: '联邦东北铁路联合调度局', code: 'REG-1974-02',
+        title: '地方代表赴华盛顿专列与煤粮货运运力冲突',
+        body: '国丧期间各加盟共和国代表急需专列赶赴联邦大厦出席全会，但临时加开专列将严重挤压五大湖煤炭与南方粮食干线运力。调度局请示优先放行哪一路。',
+        options: [
+          { id: 'A', label: '全线绿灯优先放行四大共和国代表专列赴首都', hint: '地方票仓 +10、合法性 +6、五大湖铁路 +8', fx: { legality: 6, bloc: ['地方工业诸侯', 10], province: ['五大湖共和国', 8] } },
+          { id: 'B', label: '优先保证全国煤粮货运，稳住工潮与首都供应', hint: '瓦尔登工潮 −10、兰伯特/克劳斯态度 +8、紧张度 −4', fx: { tension: -4, foreign: ['瓦尔登工潮', -10], att: { '兰伯特': 8, '克劳斯': 8 } } },
+          { id: 'C', label: '卡住车皮配额，向华盛顿各派系待价而沽换取筹码', hint: '政资 +9，但合法性 −3、格雷戈里/霍恩态度 −6', fx: { capital: 9, legality: -3, att: { '格雷戈里': -6, '霍恩': -6 } } }
+        ]
+      }
+    ],
+    // 通用全国/外部突发急件
+    external: [
+      {
+        id: 'ext_bering', cond: g => (g.sd.境外态势?.罗斯拉维亚战备 || 0) >= 38,
+        category: '境外急电', stamp: '特急 · 边疆',
+        sender: '外交部与边疆作战联合值班室', code: 'EXT-1974-B1',
+        title: '白令海峡防区急电：罗斯拉维亚舰队越线巡航',
+        body: '据白令海前哨站加密急报，罗斯拉维亚太平洋舰队两艘巡洋舰趁我联邦国丧之际逼近海上中线，试探华盛顿是否因最高主席猝逝而指挥瘫痪。前线请示中枢即刻定调。',
+        options: [
+          { id: 'A', label: '强硬示威：批准边防部队提升战备并派航空兵前出驱离', hint: '军方票仓 +8、霍恩/克劳斯态度 +8，但战备 +6、紧张度 +5', fx: { tension: 5, foreign: ['罗斯拉维亚战备', 6], bloc: ['军方代表团', 8], att: { '霍恩': 8, '克劳斯': 8 } } },
+          { id: 'B', label: '暗线降温：启用秘密外交信道通报克制，避免擦枪走火', hint: '白令海战备 −16、紧张度 −5，但可能被鹰派指责软弱（霍恩态度 −8、通敌留痕 +5）', fx: { tension: -5, foreign: ['罗斯拉维亚战备', -16], foreign2: ['通敌留痕', 5], att: { '霍恩': -8, '兰伯特': 6 } } },
+          { id: 'C', label: '批转军委限期处置，自己专心主持华盛顿政治大局', hint: '省心稳妥：合法性 +3、白令海战备 −8，但克劳斯/霍恩借机涨威信 +5', fx: { legality: 3, foreign: ['罗斯拉维亚战备', -8], prestige: { '克劳斯': 5, '霍恩': 5 } } }
+        ]
+      },
+      {
+        id: 'ext_walden', cond: g => (g.sd.境外态势?.瓦尔登工潮 || 0) >= 38,
+        category: '全国急报', stamp: '特急 · 工运',
+        sender: '中央总工会与瓦尔登工业区党委', code: 'EXT-1974-W2',
+        title: '瓦尔登造船厂三万工人罢工蔓延急报',
+        body: '瓦尔登造船厂因加班配给被克扣爆发大规模静坐罢工，周边港口与机修厂已出现声援迹象，境外短波正借机煽动。地方请示华盛顿是派钱安抚还是派兵清场。',
+        options: [
+          { id: 'A', label: '紧急调粮补发津贴，公开查处克扣配给的基层官僚', hint: '瓦尔登工潮 −18、合法性 +6、莫罗/斯通态度 +7，耗 5 政资', fx: { legality: 6, capital: -5, foreign: ['瓦尔登工潮', -18], att: { '莫罗': 7, '斯通': 7 } } },
+          { id: 'B', label: '授权保卫部与当地警备队连夜清场，严禁串联扩散', hint: '瓦尔登工潮 −14、凯恩态度 +8，但合法性 −6、紧张度 +7、莫罗态度 −10', fx: { legality: -6, tension: 7, foreign: ['瓦尔登工潮', -14], att: { '凯恩': 8, '莫罗': -10 } } },
+          { id: 'C', label: '将急件批转政务院与宣传部联合善后，自己抽身观望', hint: '保住自身资源：政资 +3，工潮 −6，但兰伯特/莫罗各涨威信 +4', fx: { capital: 3, foreign: ['瓦尔登工潮', -6], prestige: { '兰伯特': 4, '莫罗': 4 } } }
+        ]
+      },
+      {
+        id: 'ext_finance', cond: g => (g.sd.境外态势?.西欧金融渗透 || 0) >= 38,
+        category: '外情密电', stamp: '绝密 · 金融',
+        sender: '联邦央行与外贸监管局', code: 'EXT-1974-F3',
+        title: '西欧财团暗市抛售与外汇结算异常密电',
+        body: '国丧消息传出后，西欧多家商业银行突然收紧对我方信用证，黑市汇价一夜暴跌，新奥尔良口岸数批紧缺机床面临违约扣押。央行请示应对方针。',
+        options: [
+          { id: 'A', label: '全面封锁黑市外汇并严查涉外掮客，强硬稳住币值', hint: '西欧金融渗透 −16、合法性 +5、格雷戈里/凯恩态度 +7，耗 4 政资', fx: { legality: 5, capital: -4, foreign: ['西欧金融渗透', -16], att: { '格雷戈里': 7, '凯恩': 7 } } },
+          { id: 'B', label: '授权政务院与西欧银行团紧急谈判续约，保住设备进口', hint: '政资 +8、政务院票仓 +6、兰伯特态度 +9，但西欧渗透 +6、通敌留痕 +5', fx: { capital: 8, foreign: ['西欧金融渗透', 6], foreign2: ['通敌留痕', 5], bloc: ['政务院官僚团', 6], att: { '兰伯特': 9 } } },
+          { id: 'C', label: '动用部分黄金储备平稳接盘，低调化解金融风波', hint: '西欧渗透 −10、紧张度 −4、合法性 +3，耗 6 政资', fx: { legality: 3, capital: -6, tension: -4, foreign: ['西欧金融渗透', -10] } }
+        ]
+      },
+      {
+        id: 'ext_rail', cond: g => (g.provinces || []).some(p => (p.rail ?? 70) < 58 || (p.labor ?? 60) < 52),
+        category: '地方急报', stamp: '加急 · 铁路',
+        sender: '四大加盟共和国联合铁道调度中心', code: 'EXT-1974-R4',
+        title: '地方工业区干线货运积压与铁路梗阻告急',
+        body: '北部与中部两条核心工业铁路因恶劣天气与地方截留车皮出现大面积积压，若四十八小时内无法疏通，不仅钢煤断供，地方全会代表团也将延误抵达华盛顿。',
+        options: [
+          { id: 'A', label: '特批铁路抢修专款并让利地方留成，立刻疏通干线', hint: '地方铁路与倾向大幅回升 +12、斯通态度 +9、紧张度 −4，耗 5 政资', fx: { capital: -5, tension: -4, provinceAll: 10, att: { '斯通': 9 } } },
+          { id: 'B', label: '以中枢铁道军管令强行征调地方车皮，立保华盛顿供应', hint: '合法性 +4、军方票仓 +5，但地方倾向 −8、斯通态度 −10、紧张度 +5', fx: { legality: 4, tension: 5, bloc: ['军方代表团', 5], provinceAll: -8, att: { '斯通': -10 } } },
+          { id: 'C', label: '责成四大共和国第一书记自行统筹，中枢仅发通令督办', hint: '零耗费：政资 +3，但地方代表团略有怨言（地方倾向 −4、斯通威信 +5）', fx: { capital: 3, provinceAll: -4, prestige: { '斯通': 5 } } }
+        ]
+      }
+    ]
+  }
+
+  function maybeGenerateDispatch(g, names, rand, tick = false) {
+    const w = g.sd.世界状态
+    if (g.end || g.pendingDispatch || g.pendingMotion) return null
+    if (g.dispatchPeriod === w.治丧倒计时小时) return null
+    g.handledDispatches ??= []
+    const handled = new Set(g.handledDispatches)
+    const roleDocs = (DISPATCH_LIBRARY['role_' + g.i] || []).filter(d => !handled.has(d.id))
+    const extDocs = DISPATCH_LIBRARY.external.filter(d => !handled.has(d.id) && (!d.cond || d.cond(g)))
+
+    // 第 1 次行动后优先送来一份专属本职公文，之后跨时段或危机升温时交替送来本职公文与外部急电
+    let picked = null
+    if (g.handledDispatches.length === 0 && g.turn >= 1 && roleDocs.length) {
+      picked = roleDocs[0]
+    } else if (tick || (extDocs.length && rand(100) < 42)) {
+      const wantRole = roleDocs.length && (!extDocs.length || g.handledDispatches.length % 2 === 0)
+      picked = wantRole ? roleDocs[0] : (extDocs[0] || roleDocs[0] || null)
+    }
+    if (!picked) return null
+
+    g.dispatchPeriod = w.治丧倒计时小时
+    const doc = {
+      id: picked.id,
+      category: picked.category,
+      stamp: picked.stamp,
+      sender: picked.sender,
+      code: picked.code,
+      title: picked.title,
+      body: picked.body,
+      options: picked.options.map(o => ({ id: o.id, label: o.label, hint: o.hint })),
+      day: w.天数,
+      time: w.时刻,
+      turn: g.turn
+    }
+    g.pendingDispatch = doc
+    return doc
+  }
+
+  function resolveDispatch(g, names, choiceId, customNote = '', customFx = null) {
+    const doc = g.pendingDispatch
+    if (!doc) throw Error('当前案头没有待签批的公文')
+    const s = g.sd, h = s.主角, w = s.世界状态, m = s.主席团成员, money = h.政治资源, blocs = s.地方与部门票仓 || {}, ext = s.境外态势 || {}
+    const pool = [...(DISPATCH_LIBRARY['role_' + g.i] || []), ...DISPATCH_LIBRARY.external]
+    const tpl = pool.find(d => d.id === doc.id)
+    let chosenLabel = '', fx = null
+    if (choiceId === 'custom') {
+      const note = String(customNote || '').trim().slice(0, 200)
+      if (!note) throw Error('请输入你的手写批示内容')
+      chosenLabel = '亲笔批示：「' + note + '」'
+      fx = customFx && typeof customFx === 'object' ? customFx : { legality: 4, capital: 2 }
+    } else {
+      const opt = tpl?.options?.find(o => o.id === choiceId) || tpl?.options?.[0]
+      if (!opt) throw Error('批示选项无效')
+      chosenLabel = opt.label
+      fx = opt.fx || {}
+    }
+
+    const notes = []
+    if (fx.legality) {
+      money.合法性 = Math.max(0, Math.min(100, money.合法性 + fx.legality))
+      notes.push('合法性 ' + (fx.legality > 0 ? '+' : '') + fx.legality)
+    }
+    if (fx.capital) {
+      money.政治资本 = Math.max(0, Math.min(100, money.政治资本 + fx.capital))
+      notes.push('政治资本 ' + (fx.capital > 0 ? '+' : '') + fx.capital)
+    }
+    if (fx.tension) {
+      w.局势紧张度 = clamp0100(w.局势紧张度 + fx.tension)
+      notes.push('紧张度 ' + (fx.tension > 0 ? '+' : '') + fx.tension)
+    }
+    for (const fEntry of [fx.foreign, fx.foreign2].filter(Array.isArray)) {
+      const [fk, fv] = fEntry
+      if (fk && Number.isFinite(fv)) {
+        ext[fk] = clamp0100((ext[fk] || 0) + fv)
+        notes.push(fk + ' ' + (fv > 0 ? '+' : '') + fv)
+      }
+    }
+    if (Array.isArray(fx.bloc)) {
+      const [bk, bv] = fx.bloc
+      if (bk && blocs[bk] && Number.isFinite(bv)) {
+        blocs[bk].倾向 = limit(blocs[bk].倾向 + bv)
+        if (bk === local && Array.isArray(g.provinces)) {
+          for (const pv of g.provinces) pv.score = limit(pv.score + bv)
+        }
+        notes.push(bk + '倾向 ' + (bv > 0 ? '+' : '') + bv)
+      }
+    }
+    if (Array.isArray(fx.province)) {
+      const [pn, pvDelta] = fx.province
+      const pv = (g.provinces || []).find(p => p.name === pn)
+      if (pv && Number.isFinite(pvDelta)) {
+        pv.score = limit(pv.score + pvDelta)
+        pv.rail = clamp0100((pv.rail ?? 65) + pvDelta)
+        pv.labor = clamp0100((pv.labor ?? 60) + Math.round(pvDelta * 0.7))
+        notes.push(pn + '稳控 ' + (pvDelta > 0 ? '+' : '') + pvDelta)
+      }
+    }
+    if (Number.isFinite(fx.provinceAll) && fx.provinceAll !== 0 && Array.isArray(g.provinces)) {
+      for (const pv of g.provinces) {
+        pv.score = limit(pv.score + fx.provinceAll)
+        if (fx.provinceAll > 0) pv.rail = clamp0100((pv.rail ?? 65) + fx.provinceAll)
+      }
+      notes.push('四大共和国倾向 ' + (fx.provinceAll > 0 ? '+' : '') + fx.provinceAll)
+    }
+    if (fx.att && typeof fx.att === 'object') {
+      for (const [sn, dv] of Object.entries(fx.att)) {
+        const hit = findSeatBySurname(m, [sn])
+        if (hit && m[hit]?.状态 === '在任' && Number.isFinite(dv)) {
+          m[hit].对玩家态度 = limit(m[hit].对玩家态度 + dv)
+          notes.push(hit.split('·').at(-1) + '态度 ' + (dv > 0 ? '+' : '') + dv)
+        }
+      }
+    }
+    if (fx.prestige && typeof fx.prestige === 'object') {
+      for (const [sn, dv] of Object.entries(fx.prestige)) {
+        const hit = findSeatBySurname(m, [sn])
+        if (hit && m[hit]?.状态 === '在任' && Number.isFinite(dv)) {
+          m[hit].威信 = clamp0100((m[hit].威信 || 50) + dv)
+          notes.push(hit.split('·').at(-1) + '威信 ' + (dv > 0 ? '+' : '') + dv)
+        }
+      }
+    }
+    if (fx.scheme && typeof fx.scheme === 'object') {
+      for (const [sn, dv] of Object.entries(fx.scheme)) {
+        const hit = findSeatBySurname(m, [sn])
+        if (hit && m[hit]?.状态 === '在任' && Number.isFinite(dv)) {
+          m[hit].阴谋进度 = clamp0100((m[hit].阴谋进度 || 0) + dv)
+          notes.push(hit.split('·').at(-1) + '阴谋 ' + (dv > 0 ? '+' : '') + dv)
+        }
+      }
+    }
+    if (Number.isFinite(fx.schemeAll) && fx.schemeAll !== 0) {
+      for (const a of Object.values(m)) {
+        if (a.状态 === '在任') a.阴谋进度 = clamp0100((a.阴谋进度 || 0) + fx.schemeAll)
+      }
+      notes.push('诸席暗动阴谋 ' + (fx.schemeAll > 0 ? '+' : '') + fx.schemeAll)
+    }
+
+    g.handledDispatches ??= []
+    if (!g.handledDispatches.includes(doc.id)) g.handledDispatches.push(doc.id)
+    const record = {
+      id: doc.id, code: doc.code, category: doc.category, title: doc.title,
+      choice: chosenLabel, effects: notes, day: w.天数, time: w.时刻, turn: g.turn
+    }
+    g.dispatchArchive = [...(g.dispatchArchive || []), record].slice(-14)
+    g.chronicle = [...(g.chronicle || []), '第' + w.天数 + '天 ' + w.时刻 + '｜签批公文《' + doc.title + '》｜' + chosenLabel.slice(0, 42) + (notes.length ? '（' + notes.slice(0, 3).join('，') + '）' : '')].slice(-28)
+    g.pendingDispatch = null
+    sync(g)
+    return { record, notes }
+  }
+
   return {
     ensure, prepare, sync, privateView, finish, brief, relation, stance, publicStance,
     contact, voices, getSchedule, dossierChains, createInvestigationDossier, tickProvinces, ensureDossiers,
     ensureLocations, updateLocations, applyDirectorLocations, presenceMap, CAPITAL_LOCATIONS, deptName,
     refillRivalAP, spendRivalAP, createAllyMotion, maybeProposeRivalMotion, resolveRivalMotion, checkPendingMotion, sanitizeArchiveTitles,
-    checkEndgameCoup, evaluateEnding, detectActiveCrisis, runCrisisFirefighting
+    checkEndgameCoup, evaluateEnding, detectActiveCrisis, runCrisisFirefighting,
+    maybeGenerateDispatch, resolveDispatch
   }
 })

@@ -449,6 +449,9 @@
         chains: council.dossierChains(g),
         motion: g.motion,
         pendingMotion: g.pendingMotion || null,
+        pendingDispatch: g.pendingDispatch || null,
+        dispatchArchive: (g.dispatchArchive || []).slice(-10),
+        lastDispatchResult: g.lastDispatchResult || null,
         ending: g.ending || null,
         endgameCoup: g.endgameCoup || null,
         resolutions: g.resolutions || [],
@@ -1324,6 +1327,10 @@
           ? '【同盟联名动议 · 耗 1 AP】' + rivalMotion.sponsor + ' 主动发起联名议案《' + rivalMotion.title + '》，请立刻进入 0 AP 即时唱票！'
           : '【政敌拍桌动议 · 耗 1 AP】' + rivalMotion.sponsor + ' 正式提交议案《' + rivalMotion.title + '》，请立刻进入 0 AP 即时表决！')
       }
+      const newDoc = council.maybeGenerateDispatch(g, names, rand, tick)
+      if (newDoc) {
+        receipts.push('【案头急件 · 0 AP】' + newDoc.sender + '呈送《' + newDoc.title + '》，请随时批阅落印。')
+      }
       // 跨 6 小时时段结束本时段结算后，再统一为新时段回满政敌 AP
       if (tick) council.refillRivalAP(g)
       const tier = [30, 60, 85].filter(k => w.局势紧张度 >= k).length, stage = w.当前阶段 === '丧期第一夜' ? 0 : w.当前阶段 === '主席团拉锯' ? 1 : 2
@@ -1352,7 +1359,7 @@
         const v = await llm(c, '你是联邦真空叙事导演，仅负责小说叙事。以已结算回执为准，不修改变量，不打印数值、幕后推演或宏，不泄漏未被发现的密谋。不要代玩家决定。' + LOCATION_IRON_RULE + RESOLUTION_IRON_RULE + NPC_SPEECH_RULE + NO_CHOICE_ENDING + MEMORY_RULE + '输出 {title,body,options,cg,location,seatLocations,memory,mood,dispatch}。mood为场景氛围。dispatch是可选数组，最多两条“地点|同步发生的公开事件”，不可泄露秘密。body 600至1200字，分段，角色对白格式为{角色全名}：<头像代号|神态>台词</头像代号>，未执行的意图不能写成事实。只在证据充分后揭露死亡真相；options 为4条可点击的具体行动字符串；cg 只能从场景键选或留空，location为本轮落点。' + styles.join('\n'), {
           当前地点: w.地点, 当前在场委员: presence.here, 不在场委员与真实所在地点: presence.away,
           已生效的主席团决议: g.resolutions || [], 受程序约束的委员与禁令: g.restraints || {},
-          终局午夜政变状态: g.endgameCoup || null, 结构化结局档案: g.ending || null,
+          终局午夜政变状态: g.endgameCoup || null, 结构化结局档案: g.ending || null, 近期已签批的部门公文: (g.dispatchArchive || []).slice(-3),
           政敌间往来仅导演可见_只有known为真才可公开: contacts, 各委员与主角的独立私聊记忆_仅对应当事委员知情_其余人不可得知: g.privateMemories || {}, 每日日程: council.getSchedule(g), 当前议案: g.motion, 证据链进度: council.dossierChains(g), 地方局势: g.provinces, 议场发言: g.speeches, 同盟: g.pacts, 本日简报: g.bulletins.at(-1), 主角与先主席最后一面: codex?.LAST_AUDIENCES?.[g.i] || null, 人物与副手代号: actorDirectory, 背景: lore, 身份: h, 实际局势: forecast(g, action), 境外: s.境外态势, 战区: s.战区, 配角: kind === '接触配角' ? (npc.find(v => v.name === other)?.raw || null) : null, 已替位: s.替位原名, 幕后情报仅供导演: decisions.map(v => ({ 角色: v.n, 所在地点: g.locations?.[v.n] || '联邦大厦', 受约束: !!g.restraints?.[v.n], 意图: g.minds[v.n], 行动: v.action, 票仓: v.bloc, 执行: !!v.executed, 成功: v.success, 暴露: v.leaked })), 客观事件编年_不可篡改: g.chronicle || [], 近期: compactRecent(g.log.slice(-3)), 摘要: g.memory, 行动: action, 回执: receipts, 时段事件候选: tick ? crisis : null, 待处理: s.待处理事件, 结局: g.end, 场景键: scenes
         })
         check(typeof v.body === 'string' && v.body.length, '叙事为空')
@@ -1938,8 +1945,62 @@
       }
     }
 
+    async function signDispatch(g, b, c) {
+      check(!g.end, '本局已结束')
+      council.ensure(g, names)
+      check(g.pendingDispatch, '当前案头没有待签批的公文')
+      const choiceId = String(b.choiceId || 'A').trim()
+      const customNote = String(b.customNote || '').trim().slice(0, 200)
+      const prevHistory = Array.isArray(g._history) ? g._history : []
+      const preSnap = snapshotOf(g)
+      const s = g.sd, h = s.主角, w = s.世界状态, m = s.主席团成员, pr = h.政治资源
+      const before = resources(pr, w)
+      const beforeAtt = Object.fromEntries(Object.entries(m).map(([n, v]) => [n, v.对玩家态度]))
+      const beforeBlocs = Object.fromEntries(Object.entries(s.地方与部门票仓).map(([k, v]) => [k, v.倾向]))
+
+      let customFx = null
+      if (choiceId === 'custom') {
+        check(customNote, '请输入你的亲笔批示')
+        if (c && c.mode !== 'demo') {
+          try {
+            const evalOut = await llm(c,
+              '你是《联邦真空：197X》的政务公文裁定官。主角以「' + h.职务 + '」身份对以下机要公文写下了亲笔批示。请根据批示的政治倾向与实际得失，返回合理的有界数值影响 JSON：{ legality: -8到8, capital: -8到8, tension: -8到8, att: {"姓氏如兰伯特/凯恩/霍恩/克劳斯/格雷戈里/莫罗/斯通": -12到12}, bloc: ["五大票仓之一", -10到10] 或 null, foreign: ["罗斯拉维亚战备/瓦尔登工潮/西欧金融渗透/通敌留痕", -16到12] 或 null }。只填确实受影响的项，其余省略或 null。',
+              { 公文标题: g.pendingDispatch.title, 公文正文: g.pendingDispatch.body, 主角职务: h.职务, 亲笔批示: customNote },
+              true
+            )
+            if (evalOut && typeof evalOut === 'object') {
+              const clampN = (v, lo, hi) => Number.isFinite(Number(v)) ? Math.max(lo, Math.min(hi, Math.round(Number(v)))) : 0
+              customFx = {
+                legality: clampN(evalOut.legality, -8, 8),
+                capital: clampN(evalOut.capital, -8, 8),
+                tension: clampN(evalOut.tension, -8, 8),
+                att: evalOut.att && typeof evalOut.att === 'object' ? Object.fromEntries(Object.entries(evalOut.att).map(([k, v]) => [k, clampN(v, -12, 12)]).filter(([, v]) => v)) : undefined,
+                bloc: Array.isArray(evalOut.bloc) && blocs.includes(evalOut.bloc[0]) ? [evalOut.bloc[0], clampN(evalOut.bloc[1], -10, 10)] : undefined,
+                foreign: Array.isArray(evalOut.foreign) && ['罗斯拉维亚战备', '瓦尔登工潮', '西欧金融渗透', '通敌留痕'].includes(evalOut.foreign[0]) ? [evalOut.foreign[0], clampN(evalOut.foreign[1], -16, 12)] : undefined
+              }
+            }
+          } catch {
+            // 兜底由 council.resolveDispatch 给予温和基准收益
+          }
+        }
+      }
+
+      const res = council.resolveDispatch(g, names, choiceId, customNote, customFx)
+      guard(s)
+      council.brief(g, '公文签批')
+      const snapshot = resources(pr, w)
+      const deltas = []
+      const reason = '公文批复 · ' + res.record.title.slice(0, 14)
+      for (const [k, v] of Object.entries(snapshot)) if (v !== before[k]) deltas.push({ label: k, from: before[k], to: v, delta: v - before[k], reason, category: 'resource' })
+      for (const [n, v] of Object.entries(m)) if (v.对玩家态度 !== beforeAtt[n]) deltas.push({ label: n.split('·').at(-1) + '态度', from: beforeAtt[n], to: v.对玩家态度, delta: v.对玩家态度 - beforeAtt[n], reason, category: 'attitude' })
+      for (const [k, v] of Object.entries(s.地方与部门票仓)) if (v.倾向 !== beforeBlocs[k]) deltas.push({ label: k + '倾向', from: beforeBlocs[k], to: v.倾向, delta: v.倾向 - beforeBlocs[k], reason, category: 'bloc' })
+      g.lastDispatchResult = { title: res.record.title, choice: res.record.choice, notes: res.notes, deltas: deltas.slice(0, 8), ts: Date.now() }
+      g._history = [...prevHistory, preSnap].slice(-MAX_HISTORY)
+      return g
+    }
+
     return {
-      start, view, preview, turn, undo, directorChat, privateChat, llm, listModels, check, normalizeSave, initPayload,
+      start, view, preview, turn, undo, directorChat, privateChat, signDispatch, llm, listModels, check, normalizeSave, initPayload,
       ensureCommit: g => { council.ensure(g, names); g.worldVersion = 4; g.id = uuid(); return g },
       slotSummary: g => g ? g.sd.主角.姓名 + ' · 第' + g.sd.世界状态.天数 + '天 · ' + g.turn + '轮' : '空白'
     }

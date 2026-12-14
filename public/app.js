@@ -2,7 +2,7 @@ const $=q=>document.querySelector(q),esc=s=>String(s??'').replaceAll('&','&amp;'
 const img=(id,cl='portrait')=>`<img class="${cl}" src="img/${esc(id)}.png" alt="" onerror="this.style.display='none'">`
 const sel=(id,a,v)=>`<select id="${id}">${a.map(x=>{let [k,n]=Array.isArray(x)?x:[x,x];return `<option value="${esc(k)}" ${k===v?'selected':''}>${esc(n)}</option>`}).join('')}</select>`
 const field=(name,t)=>`<label>${name}${t}</label>`,info=(title,t,helpKey='')=>`<details><summary><span class="sum-row"><span>${esc(title)}</span>${helpKey?helpBtn(helpKey):''}</span></summary>${t}</details>`
-let data,g,slot=1,index=0,busy=false,currentLogIndex=0,directorOpen=false,privateChatOpen=false,privateChatTarget=''
+let data,g,slot=1,index=0,busy=false,currentLogIndex=0,directorOpen=false,privateChatOpen=false,privateChatTarget='',lastShownDispatchKey=''
 let useStaticHost=location.protocol==='file:'||location.hostname.endsWith('.github.io')||location.hostname.endsWith('.pages.dev')||location.hostname.endsWith('.vercel.app')
 const modes=[['demo','本地演示 · 无模型'],['single','单模型 · 规则政敌'],['multi','多代理 · 独立政敌']]
 
@@ -228,6 +228,17 @@ const HELP_TOPICS={
    '面对同盟或友善委员（态度 ≥ 25），可以直接请他出面在主席团发起联名提案（如推举你当代理主席）。'
   ],
   tip:'聊到对方心坎上能直接涨态度，聊崩了也会扣态度，出言试探时注意分寸。'
+ },
+ dispatch_desk:{
+  title:'案头机要公文宗卷（0 AP）',
+  tag:'本职政务 · 外部急电',
+  what:'根据你当前扮演的实权职务（书记处/保卫部/军方/政务院/宣传部/地方工业）及全国外部危机，机要处会定期将需要你亲自拍板的急件公文送到案头。',
+  steps:[
+   '签批公文完全不消耗行动点（0 AP），也不推进 6 小时时钟。',
+   '你可以直接点选三套拟办批示之一，也可以在下方手写亲笔批示，点击落印立刻生效。',
+   '如果不确定该偏袒哪一派，可以先点「先放案头，稍后签批」，去右侧栏看清各方态度与票仓后再回来签字。'
+  ],
+  tip:'你的每一次签批都会写入联邦编年与后续剧情，既能体现你的本职作为，也会直接改变同僚态度与外部危机！'
  },
  director_studio:{
   title:'导演室（0 AP）',
@@ -1594,6 +1605,54 @@ function renderDirectorDrawer(){
  $('#dirText').onkeydown=e=>{if((e.ctrlKey||e.metaKey)&&e.key==='Enter'){e.preventDefault();if(!isDemo)sendDir()}}
 }
 
+function openDispatchModal(){
+ const doc=g?.pendingDispatch
+ if(!doc)return
+ const h=g.sd.主角
+ modal(`<div class="dispatch-folio">
+  <div class="df-redhead">
+   <div>
+    <div class="df-org">新大陆联邦中枢机要公文 · ${esc(doc.sender)}</div>
+    <div class="df-code">文号 ${esc(doc.code||'URG-1974')}　｜　第 ${esc(doc.day)} 天 ${esc(doc.time)}　｜　0 AP 签批 ${helpBtn('dispatch_desk')}</div>
+   </div>
+   <span class="df-stamp">${esc(doc.stamp||'特急 · 亲启')}</span>
+  </div>
+  <div class="df-meta-grid">
+   <span><b>主送：</b>${esc(h.姓名)}（${esc(h.职务)}）</span>
+   <span><b>类别：</b>${esc(doc.category||'机要急件')}</span>
+  </div>
+  <div class="df-paper">
+   <h3 class="df-title">《${esc(doc.title)}》</h3>
+   <p class="df-body">${esc(doc.body)}</p>
+  </div>
+  <div class="df-sec-title">拟办批示意见（点击即落印生效 · 0 AP）</div>
+  <div class="df-opts">
+   ${(doc.options||[]).map(o=>`<button type="button" class="df-opt" data-dc="${esc(o.id)}"><span class="df-opt-id">${esc(o.id)}</span><div><b>${esc(o.label)}</b><small>${esc(o.hint||'')}</small></div></button>`).join('')}
+  </div>
+  <div class="df-custom">
+   <input id="dispatchCustom" placeholder="或亲笔手写你的专属批示（例如：责成副手连夜密查并封锁消息，暂不惊动主席团）">
+   <button type="button" class="red" id="dispatchCustomSend">落印亲笔批示（0 AP）</button>
+  </div>
+  <div class="df-foot">
+   <small>签批后将写入编年并影响后续局势，可随时「回退上一轮」撤销</small>
+   <button type="button" onclick="$('dialog').close()">先放案头，稍后签批</button>
+  </div>
+ </div>`)
+ const submitChoice=(choiceId,customNote='')=>task(async()=>{
+  $('#notice').textContent='正在落印归档公文批示…'
+  g=await api('dispatch',{id:g.id,turn:g.turn,choiceId,customNote})
+  const res=g.lastDispatchResult
+  $('dialog').close()
+  play()
+  if(res){
+   flashTransition('公文已落印签批 · 0 AP','《'+res.title+'》：'+(res.notes?.slice(0,3).join('，')||'已批复归档'),'gold')
+   if(res.deltas?.length)showDeltaToasts(res.deltas)
+  }
+ })
+ $('dialog').querySelectorAll('[data-dc]').forEach(btn=>btn.onclick=()=>submitChoice(btn.dataset.dc))
+ const cs=$('#dispatchCustomSend')
+ if(cs)cs.onclick=()=>submitChoice('custom',val('dispatchCustom'))
+}
 function play(i=g.log.length-1){
  currentLogIndex=i
  const s=g.sd,h=s.主角,w=s.世界状态,v=g.log[i],past=i!==g.log.length-1
@@ -1605,6 +1664,8 @@ function play(i=g.log.length-1){
  const privBtn=`<button type="button" onclick="togglePrivateChat()" title="开启与中央委员的一对一红机密谈小窗（0 AP，独立人物档案与私人记忆）">红机私聊</button>`
  const hasCrisis=!!s.待处理事件
  const pm=g.pendingMotion||null
+ const pd=g.pendingDispatch||null
+ const pdStrip=pd?`<div class="dispatch-strip"><div><span class="ds-stamp">${esc(pd.stamp||'特急')}</span><b>案头待批公文（0 AP）：《${esc(pd.title)}》</b><small>${esc(pd.sender)} · 需以「${esc(h.职务)}」身份签署批示</small></div><button type="button" class="red" id="openDispatchBtn">展开宗卷签批 →</button></div>`:''
  const coup=g.endgameCoup?.active?g.endgameCoup:null
  const canPlenum=!!(g.auth&&w.天数>=5&&!g.ratified)
  const defaultKind=pm?'表决政敌议案':hasCrisis?'应对危机':coup?'军推':'自由讨论'
@@ -1640,9 +1701,17 @@ function play(i=g.log.length-1){
   </section>`
  }
  $('main').innerHTML=`<div class="between rail"><div class="meta">档案 0${slot}　/　${esc(w.当前阶段)}　/　${past?'回看第 '+i+' 轮 · 侧栏为当前局势':'第 '+esc(g.turn)+' 轮'}</div><div><button onclick="play()">最新进度 · 第 ${esc(g.turn)} 轮</button> ${undoBtn} ${privBtn} ${dirBtn} ${past||g.end?'':'<button class="red" onclick="document.getElementById(\'choice\').scrollIntoView({behavior:\'smooth\'})">拟定指令 ↓</button>'}</div></div>${past?'':guideBanner()}${politicalTools()}<div class="two"><div>${report(v)}
- ${past?'<button onclick="play()">返回最新进度</button>':g.end?renderEndingCard():`<section id="choice" class="box"><div class="between"><h2 class="inline-title">拟定${esc(deptLabel(h))}指令 ${helpBtn('turn_flow')}</h2><span class="ap-pill-badge">剩余 ${h.政治资源.AP.当前}/3 AP</span></div>${coupBox}${pmBox}${crisisBox}<div class="choice-hint">${esc(nextStepHint())}</div>${v.options.map((o,k)=>`<button class="opt" data-k="${k}">0${k+1}　${esc(o)}</button>`).join('')}<div class="core-grid">${specialBtns}${CORE_QUICK_ACTIONS.map(([k,label,sub,tip])=>`<button type="button" class="qa-pill" data-kind="${esc(k)}" title="${esc(tip)}">${HELP_TOPICS['action_'+k]?helpBtn('action_'+k,'qa-q'):''}<b>${esc(label)}</b><small>${esc(sub)}</small></button>`).join('')}</div><textarea id="text" rows="3" placeholder="输入行动，或点选上方建议后修改。"></textarea><div class="row" id="args"></div><details id="advActions" class="adv-drawer"><summary>展开专业 / 掀桌指令（卷宗 · 地方 · 外交 · 军推 · 1v1 技能）</summary><div class="adv-inner">${field('全部 28 项指令（已分组）',renderKindSelect(defaultKind))}</div></details><div id="actionPreview"></div><div class="between"><small>${data.config.mode==='demo'?'离线演示模式':'实时推演'} · 自动存档</small><button class="red" id="send">发起讨论（0 AP）→</button></div></section>`}</div>${status()}</div>
+ ${past?'<button onclick="play()">返回最新进度</button>':g.end?renderEndingCard():`<section id="choice" class="box"><div class="between"><h2 class="inline-title">拟定${esc(deptLabel(h))}指令 ${helpBtn('turn_flow')}</h2><span class="ap-pill-badge">剩余 ${h.政治资源.AP.当前}/3 AP</span></div>${pdStrip}${coupBox}${pmBox}${crisisBox}<div class="choice-hint">${esc(nextStepHint())}</div>${v.options.map((o,k)=>`<button class="opt" data-k="${k}">0${k+1}　${esc(o)}</button>`).join('')}<div class="core-grid">${specialBtns}${CORE_QUICK_ACTIONS.map(([k,label,sub,tip])=>`<button type="button" class="qa-pill" data-kind="${esc(k)}" title="${esc(tip)}">${HELP_TOPICS['action_'+k]?helpBtn('action_'+k,'qa-q'):''}<b>${esc(label)}</b><small>${esc(sub)}</small></button>`).join('')}</div><textarea id="text" rows="3" placeholder="输入行动，或点选上方建议后修改。"></textarea><div class="row" id="args"></div><details id="advActions" class="adv-drawer"><summary>展开专业 / 掀桌指令（卷宗 · 地方 · 外交 · 军推 · 1v1 技能）</summary><div class="adv-inner">${field('全部 28 项指令（已分组）',renderKindSelect(defaultKind))}</div></details><div id="actionPreview"></div><div class="between"><small>${data.config.mode==='demo'?'离线演示模式':'实时推演'} · 自动存档</small><button class="red" id="send">发起讨论（0 AP）→</button></div></section>`}</div>${status()}</div>
  ${past||g.end?'':`<div class="mobile-dock"><button onclick="meeting()">会议厅</button><button onclick="$('#map').click()">地图</button><button onclick="vault()">档案室</button><button onclick="bulletin()">简报</button><button class="red" onclick="document.getElementById('choice').scrollIntoView({behavior:'smooth'})">下达指令</button></div>`}`
  if($('#hideGuide'))$('#hideGuide').onclick=()=>{try{localStorage.setItem('fed197x_guide_hide','1')}catch{}$('#guideBanner')?.remove()}
+ if($('#openDispatchBtn'))$('#openDispatchBtn').onclick=()=>openDispatchModal()
+ if(!past&&!g.end&&pd){
+  const dKey=g.id+'::'+pd.id+'::'+pd.turn
+  if(lastShownDispatchKey!==dKey&&!$('dialog').open){
+   lastShownDispatchKey=dKey
+   setTimeout(()=>{if(g?.pendingDispatch?.id===pd.id&&!$('dialog').open)openDispatchModal()},260)
+  }
+ }
  if(directorOpen)renderDirectorDrawer()
  if(privateChatOpen)renderPrivateChatDrawer()
  if(window.FedTTS){FedTTS.stop();FedTTS.bindPageDialogues(!past)}

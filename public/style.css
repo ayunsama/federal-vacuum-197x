@@ -536,3 +536,31 @@ dialog:has(.tut-shell) section{height:100%;display:flex;flex-direction:column}
 .hs-tip{padding:10px 13px;background:linear-gradient(135deg,#241f14,#15181b);border:1px solid #d4a24c55;border-left:3px solid #e5b961;border-radius:3px;font-size:13px;line-height:1.65;color:#f1dfba}
 .hs-tip b{color:#ffe09c}
 .hs-foot{display:flex;justify-content:flex-end;gap:8px;padding-top:4px}
+
+/* 红头机要公文宗卷弹窗 & 案头待批条 (1974 Official Red-Header Dispatch Folio) */
+.dispatch-strip{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:8px 0 10px;padding:10px 13px;background:linear-gradient(135deg,#2c1614,#181514);border:1px solid #d9524477;border-left:4px solid #e05245;border-radius:3px}
+.dispatch-strip b{display:block;font:700 13.5px/1.4 var(--serif);color:#fde4c8;margin:2px 0}
+.dispatch-strip small{display:block;font-size:11.5px;color:#cbb69d}
+.ds-stamp{display:inline-block;padding:1px 7px;font:700 10.5px/1.35 Consolas,monospace;letter-spacing:.06em;color:#ff9e94;border:1px solid #e0524599;border-radius:2px;background:#3a1412;margin-bottom:3px}
+.dispatch-folio{display:flex;flex-direction:column;gap:12px;color:#e9dfd0}
+.df-redhead{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding-bottom:10px;border-bottom:2px solid #c9463b}
+.df-org{font:700 15px/1.35 var(--serif);color:#f37265;letter-spacing:.06em}
+.df-code{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:4px;font:11.5px/1.4 Consolas,monospace;color:#aba292}
+.df-stamp{flex-shrink:0;padding:4px 10px;font:700 12px/1.2 var(--serif);letter-spacing:.12em;color:#ff867a;border:2px solid #d94e41;border-radius:3px;transform:rotate(-4deg);background:#2d1110;box-shadow:0 2px 8px #00000044}
+.df-meta-grid{display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:7px 11px;background:#11161a;border:1px solid #ffffff12;border-radius:3px;font-size:12.5px;color:#cfc6b6}
+.df-meta-grid b{color:#ebd29f}
+.df-paper{padding:14px 16px;background:linear-gradient(180deg,#1c1b18,#151615);border:1px solid #d4a24c44;border-left:3px solid #d4a24c;border-radius:3px}
+.df-title{margin:0 0 8px;font:700 16px/1.4 var(--serif);color:#faf0db}
+.df-body{margin:0;font-size:13.8px;line-height:1.8;color:#e5dccb;text-indent:2em}
+.df-sec-title{font:700 12px/1.3 var(--serif);color:#e2c488;letter-spacing:.05em}
+.df-opts{display:flex;flex-direction:column;gap:8px}
+.df-opt{display:flex!important;align-items:flex-start;gap:10px;text-align:left!important;width:100%;padding:10px 12px!important;background:#13191e!important;border:1px solid #ffffff1f!important;border-radius:3px!important;cursor:pointer;transition:all .16s ease}
+.df-opt:hover{background:#211c15!important;border-color:#d4a24c99!important}
+.df-opt-id{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:2px;background:#292216;border:1px solid #d4a24c77;color:#f3cf80;font:700 12px Consolas,monospace;flex-shrink:0;margin-top:1px}
+.df-opt b{display:block;font:700 13.5px/1.4 var(--serif);color:#f4ead6;margin-bottom:3px}
+.df-opt small{display:block;font-size:12px;line-height:1.5;color:#b8ae9e}
+.df-custom{display:flex;gap:8px;align-items:center;padding-top:4px}
+.df-custom input{flex:1;min-width:0}
+.df-foot{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;padding-top:6px;border-top:1px dashed #ffffff1a}
+.df-foot small{font-size:11.5px;color:#9d9587}
+@media(max-width:760px){.df-custom{flex-direction:column;align-items:stretch}}
