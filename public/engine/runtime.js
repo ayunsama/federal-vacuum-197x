@@ -585,16 +585,37 @@
           const lore = card.character_book.entries.filter(a => a.enabled && ![3, 4, 5, 6, 7, 8, 30, 32, 33].includes(a.id) && (!s.替位原名 || !a.comment.includes(s.替位原名)) && (a.constant || a.id >= 901 || a.keys.some(k => scope.includes(k)))).map(a => a.comment + '\n' + strip(a.content))
           const styles = bridge.styles(c, rand)
           const presence = council.presenceMap(g, names)
-          const v = await llm(c, '你是联邦真空叙事导演。当前为【' + (isAllyMotion ? '同盟联名提案' : '政敌提案') + '即时表决（0 AP）】，' + res.motion.sponsor + '向主席团提出了《' + res.motion.title + '》，并已完成逐席唱票。严格按唱票与回执结果写出 450 至 800 字的红木长桌交锋，不修改变量、不推进时钟。' + LOCATION_IRON_RULE + RESOLUTION_IRON_RULE + NPC_SPEECH_RULE + NO_CHOICE_ENDING + MEMORY_RULE + '输出 {title,body,options,cg,location,seatLocations,memory,mood,dispatch}。' + styles.join('\n'), {
+          const voteContext = Object.fromEntries(Object.entries(m).map(([n, a]) => [n, {
+            投票: res.votes[n] || '缺席',
+            身份: n === res.motion.sponsor ? '本案提案人' : n === res.motion.target ? '本案针对目标' : (g.pacts?.[n] ? '我方同盟' : '主席团委员'),
+            会前被我方紧急拉拢: res.lobbied === n,
+            对玩家态度: a.对玩家态度,
+            公开口风: g.seats?.[n]?.publicStance || a.状态,
+            核心诉求: g.seats?.[n]?.pressure || ''
+          }]))
+          const v = await llm(c, '你是联邦真空叙事导演。当前为【' + (isCrisisTruce || isCrisisPoison ? '主席团紧急提案' : isAllyMotion ? '同盟联名提案' : '政敌提案') + '即时表决（0 AP）】，' + res.motion.sponsor + '向主席团提出了《' + res.motion.title + '》，并已完成逐席唱票。严格按唱票结果与回执写出 450 至 800 字的红木长桌交锋，不修改变量、不推进时钟。' +
+            '【唱票表态原创铁律】各席的「赞成 / 反对 / 弃权」票型已锁定，但**每位委员的发言与表态理由必须由你结合其人设、派系利益、与主角关系以及本案具体条款完全原创**，严禁使用「此议符合稳定大局」「此事争议过大」「这项联名提案过于激进」「既然条件谈妥」等机械模板套话！并在 JSON 中返回 voteReasons 对象（键为在任委员全名，值为该委员 18 至 50 字贴合人设与本案条款的真实唱票表态原话，将直接录入会议唱票档案）。' +
+            LOCATION_IRON_RULE + RESOLUTION_IRON_RULE + NPC_SPEECH_RULE + NO_CHOICE_ENDING + MEMORY_RULE + '输出 {title,body,options,voteReasons,cg,location,seatLocations,memory,mood,dispatch}。' + styles.join('\n'), {
             当前地点: w.地点, 当前在场委员: presence.here, 不在场委员与真实所在地点: presence.away,
             当前提案: res.motion, 是否为同盟联名提案: isAllyMotion, 玩家表态: res.choice, 玩家发言: t || '', 紧急拉票对象: res.lobbied || null,
-            唱票结果: { 通过: res.passed, 赞成: res.yes, 反对: res.no, 弃权: res.abstain, 明细: res.votes, 理由: res.reasons },
+            唱票结果: { 通过: res.passed, 赞成: res.yes, 反对: res.no, 弃权: res.abstain, 各席票型与背景: voteContext },
             已生效的主席团决议: g.resolutions || [], 回执: res.receipts,
             人物与副手代号: actorDirectory, 背景: lore, 身份: h, 公开局势: forecast(g, action),
             客观事件编年_不可篡改: g.chronicle || [], 近期: compactRecent(g.log.slice(-3)), 摘要: g.memory, 场景键: scenes
           })
           check(typeof v.body === 'string' && v.body.length, '叙事为空')
           council.applyDirectorLocations(g, names, v.seatLocations)
+          // 用 AI 原创的贴合人设唱票表态覆盖规则引擎预设模板，写入唱票档案与会议厅台词
+          if (v.voteReasons && typeof v.voteReasons === 'object') {
+            const lastSes = g.sessions?.at(-1)
+            for (const [kName, rawReason] of Object.entries(v.voteReasons)) {
+              if (!Object.hasOwn(m, kName) && kName !== h.姓名) continue
+              const cleanR = String(rawReason || '').replace(/^[「“"]|[」”"]$/g, '').trim().slice(0, 90)
+              if (!cleanR) continue
+              if (lastSes?.reasons) lastSes.reasons[kName] = '「' + cleanR + '」'
+              if (kName !== h.姓名 && g.speeches) g.speeches[kName] = cleanR
+            }
+          }
           g.memory = String(v.memory || g.memory).slice(0, 1800)
           const parsed = parse(v.body)
           check(parsed.body, '未返回可见剧情，表决未保存')
@@ -1175,6 +1196,7 @@
         lore.push(strip(W[3].match(/<阶段规则_[^>]+>[\s\S]*?<\/阶段规则_[^>]+>/g)[stage]))
         const styles = bridge.styles(c, rand)
         if (c.mode === 'single' && kind === '议场发言') styles.push('本轮是公开讨论。另返回 speeches 对象，以在任委员全名为键，逐人写一句回应玩家发言的公开台词。不得公开密谋。')
+        if (kind === '主席团表决') styles.push('【唱票表态原创铁律】本轮刚完成主席团唱票表决，请结合每位委员人设、利益与本案条款，原创他们各自的赞成/反对/弃权表态，严禁复读机械模板句！另返回 voteReasons 对象（键为在任委员全名，值为 18 至 50 字真实唱票表态原话，将直接录入唱票档案）。')
         if (coupState === 'coup_started') styles.push('【终局高潮】中央全会刚刚追认主角任命，但未清算的强力政敌 ' + g.endgameCoup.leader + ' 悍然发动午夜政变！请以极具压迫感的政变现场收束本轮，明确指出危机已爆发。')
         if (g.ending) styles.push('【终局后日谈要求】本局已触发结局《' + g.ending.title + '》（' + g.ending.badge + '）：' + g.ending.summary + '。请严格按结构化结局档案与六席去向，写出极具历史厚重感的冷战政治实录终章与后日谈。')
         const presence = council.presenceMap(g, names)
@@ -1191,6 +1213,16 @@
         g.memory = String(v.memory || g.memory).slice(0, 1800)
         if (c.mode === 'single' && kind === '议场发言' && v.speeches) {
           for (const n of active) if (typeof v.speeches[n] === 'string' && v.speeches[n].trim()) g.speeches[n] = v.speeches[n].slice(0, 140)
+        }
+        if (kind === '主席团表决' && v.voteReasons && typeof v.voteReasons === 'object') {
+          const lastSes = g.sessions?.at(-1)
+          for (const [kName, rawReason] of Object.entries(v.voteReasons)) {
+            if (!Object.hasOwn(m, kName)) continue
+            const cleanR = String(rawReason || '').replace(/^[「“"]|[」”"]$/g, '').trim().slice(0, 90)
+            if (!cleanR) continue
+            if (lastSes?.reasons) lastSes.reasons[kName] = '「' + cleanR + '」'
+            if (g.speeches) g.speeches[kName] = cleanR
+          }
         }
         const parsed = parse(v.body)
         check(parsed.body, '未返回可见剧情，行动未保存')
