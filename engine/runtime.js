@@ -522,6 +522,8 @@
         unreadPrivate: g.unreadPrivate || {},
         privateWhispers: council.computePrivateWhispers(g, names),
         mapAlerts: council.computeMapAlerts(g),
+        pawnSpecs: council.PAWN_SPECS,
+        recruitedPawns: g.recruitedPawns || {},
         lastAudience: codex?.LAST_AUDIENCES?.[g.i] || null,
         canUndo: Array.isArray(g._history) && g._history.length > 0,
         undoCount: Array.isArray(g._history) ? g._history.length : 0,
@@ -1084,9 +1086,7 @@
           check(a, '请选择配角')
           E.rewriteMessage(s, a.raw)
           if (roll('手腕', Number(a.raw.match(/收买DC\s*(\d+)/)?.[1] || dc))) {
-            h.密谋承诺[other] = a.raw.match(/筹码\|([^\]]+)/)?.[1] || '暗中协助'
-            pr.政治资本 = Math.min(100, pr.政治资本 + 5)
-            receipts.push('获得协助，政治资本 +5')
+            council.activatePawn(g, other, a.raw, receipts)
           }
           break
         }
@@ -1193,7 +1193,11 @@
             }
             receipts.push('【先发制人越权军推】在局势未达 60 警戒线时强行调兵夺点，构成公然政变冲击：紧张度 +18，合法性 −15，未结盟委员态度 −10！')
           }
-          run('@wargame(节点=' + nodeInfo.name + ',方式=' + b.method + ',攻力=' + Math.round(9 + pr.军警控制 / 12) + ',守力=' + nodeInfo.def + ',地形=' + nodeInfo.terrain + ')')
+          const pawnWar = council.computeWargamePawnBonus(g, nodeInfo.name)
+          if (pawnWar.bonus > 0) {
+            receipts.push('【中枢棋子内应支援】' + pawnWar.notes.join('，') + '（本轮军推攻力额外 +' + pawnWar.bonus + '）！')
+          }
+          run('@wargame(节点=' + nodeInfo.name + ',方式=' + b.method + ',攻力=' + Math.round(9 + pr.军警控制 / 12 + pawnWar.bonus) + ',守力=' + nodeInfo.def + ',地形=' + nodeInfo.terrain + ')')
           break
         }
         case '自由行动': {
@@ -1333,6 +1337,7 @@
         run('@tick(小时=6)')
         const provAlerts = council.tickProvinces(g, rand)
         for (const alertText of provAlerts) receipts.push('地方急报 · ' + alertText)
+        council.applyPawnTickAuras(g, receipts)
       }
       const pmCheckMsg = council.checkPendingMotion(g, tick)
       if (pmCheckMsg) receipts.push(pmCheckMsg)
@@ -1417,6 +1422,10 @@
           v.leaked = true
           m[v.n].阴谋进度 = Math.max(0, m[v.n].阴谋进度 - 10)
           receipts.push('【违背主席团决议截获】' + v.n + ' 违反《' + restraint.title + '》擅自暗动「' + v.action + '」，已被程序监督机制当场截获曝光，阴谋进度 −10！')
+        } else if (!ev.leaked && g.recruitedPawns?.['沃尔特·芬奇'] && rand(100) < 55) {
+          v.leaked = true
+          m[v.n].阴谋进度 = Math.max(0, m[v.n].阴谋进度 - 8)
+          receipts.push('【总机物理监听截获 · 芬奇】电话总局局长芬奇截获 ' + v.n + ' 的加密专线暗动「' + v.action + '」，对方阴谋进度 −8！')
         } else if (!ev.leaked) {
           receipts.pop()
           if (events.at(-1)?.type === 'plot') events.pop()

@@ -386,6 +386,13 @@
     g.chronicle ??= []
     g.resolutions ??= []
     g.restraints ??= {}
+    g.recruitedPawns ??= {}
+    // 兼容老存档：若密谋承诺中已收编过 12 枚棋子，自动纳入实权棋子档案激活光环
+    for (const pName of Object.keys(PAWN_SPECS)) {
+      if (g.sd.主角?.密谋承诺?.[pName] && !g.recruitedPawns[pName]) {
+        g.recruitedPawns[pName] = { since: g.turn || 0, active: true }
+      }
+    }
     g.actionTurn ??= g.turn || 0
     g.rivalAP ??= {}
     for (const [n, a] of Object.entries(m)) {
@@ -574,8 +581,16 @@
     const hasResolution = !!(g.restraints?.[targetName] || (g.resolutions || []).some(r => String((r.title || '') + (r.text || '')).includes(targetName.split('·').at(-1))))
     if (g.auth) bonusMil += 12
     if (hasResolution) bonusMil += 18
-    const effectiveMil = Math.min(82, Math.max(baseMil, baseMil + bonusMil))
-    return { baseMil, effectiveMil, bonusMil, supporters, hasResolution }
+    // 叠加已收编军警/情报实权棋子的内应执行支援
+    const pawnSupporters = []
+    for (const [pName, spec] of Object.entries(PAWN_SPECS)) {
+      if (g.recruitedPawns?.[pName] && spec.purgeBonus > 0) {
+        bonusMil += spec.purgeBonus
+        pawnSupporters.push(pName.split('·').at(-1))
+      }
+    }
+    const effectiveMil = Math.min(88, Math.max(baseMil, baseMil + bonusMil))
+    return { baseMil, effectiveMil, bonusMil, supporters, pawnSupporters, hasResolution }
   }
 
   function executeAssistedPurge(g, targetName, modeLabel, run, receipts, opts = {}) {
@@ -589,7 +604,8 @@
     if (usedAssist) {
       pr.军警控制 = support.effectiveMil
       const namesStr = support.supporters.slice(0, 3).map(x => x.short).join('、')
-      receipts.push('【联署执行支援】依托' + (namesStr ? namesStr + '副署协同' : '主席团多数授权') + (support.hasResolution ? '及正式决议手令' : '') + '，本次审查执行军警力临时托举至 ' + support.effectiveMil + '（抵消个人军警短板）。')
+      const pawnStr = support.pawnSupporters?.length ? ('（内应棋子 ' + support.pawnSupporters.join('、') + ' 协同执行）') : ''
+      receipts.push('【联署执行支援】依托' + (namesStr ? namesStr + '副署协同' : '主席团多数授权') + (support.hasResolution ? '及正式决议手令' : '') + pawnStr + '，本次审查执行军警力临时托举至 ' + support.effectiveMil + '（抵消个人军警短板）。')
     }
     let ev = null
     try {
@@ -808,15 +824,17 @@
     if (kind === '核验卷宗') {
       const f = h.机密档案库[b.file]
       check(Object.hasOwn(h.机密档案库, b.file) && !f.已使用 && !f.已销毁, '请选择在库卷宗')
-      const ok = roll('机密')
+      const hasWinston = !!g.recruitedPawns?.['克莱尔·温斯顿']
+      const ok = hasWinston ? true : roll('机密')
       if (ok) {
         f.已核验 = true
+        const winstonNote = hasWinston ? '（机要处长温斯顿暗中调出原始底档直接核实）' : ''
         if (f.可能伪造) {
           f.可信度 = Math.min(45, Number(f.可信度 || 45)); f.伪造确认 = true
-          receipts.push('档案核验【成功】查明《' + b.file + '》存在伪造破绽（可信度 ' + f.可信度 + '%），请勿公开以免反噬，建议销毁。')
+          receipts.push('档案核验【成功】' + winstonNote + '查明《' + b.file + '》存在伪造破绽（可信度 ' + f.可信度 + '%），请勿公开以免反噬，建议销毁。')
         } else {
           f.可信度 = Math.min(98, Number(f.可信度 || 75) + 14)
-          receipts.push('档案核验【成功】《' + b.file + '》已交叉核实，可信度升至 ' + f.可信度 + '%。')
+          receipts.push('档案核验【成功】' + winstonNote + '《' + b.file + '》已交叉核实，可信度升至 ' + f.可信度 + '%。')
         }
       } else {
         receipts.push('档案核验【失败】未能调出原始底档，《' + b.file + '》可信度维持 ' + f.可信度 + '%。')
@@ -2837,6 +2855,232 @@
     return /警卫逼宫|武装/.test(text) ? 'capital_martial_law' : 'council_clash'
   }
 
+  /**
+   * 12 枚中枢实权棋子完整机制表（即时实权 + 持续光环 + 军推内应 + 双规支援）
+   */
+  const PAWN_SPECS = {
+    '亚瑟·霍普金斯': {
+      role: '中央保健局长·主治医',
+      instant: '直接交付已核验 92%《03:17 原始抢救记录》进证据链，压制凯恩阴谋 −8',
+      passive: '调查政敌获取的死亡疑云证据链可信度额外 +10%',
+      purgeBonus: 0, warNode: '', warBonus: 0, globalWarBonus: 0
+    },
+    '沃尔特·芬奇': {
+      role: '中央电话总局局长',
+      instant: '切入红色总机立刻截获 2 条政敌秘密往来并曝光暗流',
+      passive: '总机物理监听网（政敌暗动 55% 概率遭当场截获）；军推「电话总局」内应攻力 +6',
+      purgeBonus: 0, warNode: '电话总局', warBonus: 6, globalWarBonus: 0
+    },
+    '理查德·曼宁': {
+      role: '联邦总参谋长',
+      instant: '军警控制 +15、白令海战备 −14、军方代表团倾向 +10',
+      passive: '总参指挥链加持：双规支援 +18、首都军推全节点攻力 +3',
+      purgeBonus: 18, warNode: '', warBonus: 0, globalWarBonus: 3
+    },
+    '雷蒙德·道尔': {
+      role: '首都警察总局局长',
+      instant: '军警控制 +10、局势紧张度 −6',
+      passive: '首都巡警协同：双规支援 +14、军推「三号桥」内应开桥攻力 +5',
+      purgeBonus: 14, warNode: '三号桥', warBonus: 5, globalWarBonus: 0
+    },
+    '克莱尔·温斯顿': {
+      role: '书记处机要处长',
+      instant: '直接交付已核验 90%《1967 计算机试点密档》（指向格雷戈里）',
+      passive: '书记处原始底档直通：后续所有「核验卷宗」自动成功识破真伪',
+      purgeBonus: 0, warNode: '', warBonus: 0, globalWarBonus: 0
+    },
+    '马丁·克鲁格': {
+      role: '内卫旅一团团长',
+      instant: '军警控制 +12、压制凯恩阴谋 −15',
+      passive: '内卫团内应：双规支援 +15、军推「灰楼」内应破门攻力 +6',
+      purgeBonus: 15, warNode: '灰楼', warBonus: 6, globalWarBonus: 0
+    },
+    '弗兰克·哈特曼': {
+      role: '近卫装甲一师参谋长',
+      instant: '军警控制 +12、压制霍恩阴谋 −15',
+      passive: '装甲师油弹调度：双规支援 +15、首都军推全节点攻力 +4',
+      purgeBonus: 15, warNode: '', warBonus: 0, globalWarBonus: 4
+    },
+    '爱德华·斯特林': {
+      role: '财政部常务副部长',
+      instant: '秘密资金 +14、西欧金融渗透 −10，交付已核验《西欧银行接触暗账》',
+      passive: '国库闸门守护：每 6h 跨时段自动抵御西欧金融渗透 −3',
+      purgeBonus: 0, warNode: '', warBonus: 0, globalWarBonus: 0
+    },
+    '卡门·瓦尔德斯': {
+      role: '墨西哥湾第一书记',
+      instant: '墨西哥湾共和国（6 席）倾向 +24、忠诚 +12，直接解除河港粮运危机',
+      passive: '每 6h 跨时段自动稳固墨西哥湾忠诚度 +2、防票仓流失',
+      purgeBonus: 0, warNode: '', warBonus: 0, globalWarBonus: 0
+    },
+    '乔治·米勒': {
+      role: '十月重工工会主席',
+      instant: '五大湖共和国（10 席）工人 +16 / 倾向 +14、合法性 +6，缓和钢厂怠工',
+      passive: '三万工人纠察队：军推「广播塔」攻力 +5、持续缓冲五大湖工潮',
+      purgeBonus: 0, warNode: '广播塔', warBonus: 5, globalWarBonus: 0
+    },
+    '亨利·范德堡': {
+      role: '西欧银行团特使',
+      instant: '秘密资金 +24、政治资本 +8（代价：西欧金融渗透 +5、通敌留痕 +4）',
+      passive: '境外应急通道：再次联络可紧急融资补充秘密资金',
+      purgeBonus: 0, warNode: '', warBonus: 0, globalWarBonus: 0
+    },
+    '扬·科瓦尔斯基': {
+      role: '瓦尔登工人代表',
+      instant: '瓦尔登工潮 −22、合法性 +5',
+      passive: '每 6h 跨时段持续缓和跨海瓦尔登工潮 −3',
+      purgeBonus: 0, warNode: '', warBonus: 0, globalWarBonus: 0
+    }
+  }
+
+  function grantVerifiedDossier(g, key, targetSurname, summary, source, chain, order, cred = 90) {
+    const vault = g.sd.主角.机密档案库
+    if (!vault || vault[key]) return false
+    const target = findSeatBySurname(g.sd.主席团成员, [targetSurname]) || Object.keys(g.sd.主席团成员)[0]
+    vault[key] = {
+      目标: target, 摘要: summary, 可信度: cred, 已使用: false, 已销毁: false, 状态: '在库',
+      来源: source, 时间: '第' + g.sd.世界状态.天数 + '天 · ' + g.sd.世界状态.时刻,
+      关联人物: [target], 证据链: chain, 链序: order, 已核验: true, 可能伪造: false,
+      阵营解读: buildDynamicCampNotes(key, target, summary, chain)
+    }
+    return true
+  }
+
+  function activatePawn(g, otherName, rawCard, receipts = []) {
+    const s = g.sd, h = s.主角, pr = h.政治资源, w = s.世界状态, m = s.主席团成员, ext = s.境外态势 || {}
+    g.recruitedPawns ??= {}
+    const spec = PAWN_SPECS[otherName]
+    const chip = rawCard?.match(/筹码\|([^\]]+)/)?.[1] || spec?.instant || '暗中协助'
+    h.密谋承诺[otherName] = chip
+    const firstTime = !g.recruitedPawns[otherName]
+    if (!firstTime) {
+      pr.政治资本 = Math.min(100, (pr.政治资本 || 0) + 3)
+      if (otherName === '亨利·范德堡') {
+        pr.秘密资金 = Math.min(100, (pr.秘密资金 || 0) + 10)
+        ext.通敌留痕 = clamp0100((ext.通敌留痕 || 0) + 4)
+        receipts.push('【动用暗线·范德堡】再次启用境外秘密账户应急融通：秘密资金 +10、政治资本 +3（通敌留痕 +4）。')
+      } else {
+        receipts.push('【巩固暗线·' + otherName.split('·').at(-1) + '】维持机密联络并核对最新动向：政治资本 +3（持续光环生效中：' + (spec?.passive || '暗中配合') + '）。')
+      }
+      return { firstTime: false, spec }
+    }
+
+    g.recruitedPawns[otherName] = { since: g.turn || 0, active: true }
+    pr.政治资本 = Math.min(100, (pr.政治资本 || 0) + 5)
+    const effects = ['政治资本 +5']
+
+    if (otherName === '亚瑟·霍普金斯') {
+      const added = grantVerifiedDossier(g, '03:17 原始抢救记录', '凯恩', '保健局长霍普金斯亲笔移交：03:17 发出首次急救呼叫，但医疗车被二楼门禁硬生生拦停 19 分钟。', '保健局长霍普金斯亲交', '维尔纳死亡延误疑云', 1, 92)
+      const kane = findSeatBySurname(m, ['凯恩'])
+      if (kane && m[kane].状态 === '在任') m[kane].阴谋进度 = Math.max(0, (m[kane].阴谋进度 || 0) - 8)
+      effects.push(added ? '获已核验 92% 铁证《03:17 原始抢救记录》' : '深化死亡时间线证词', '凯恩阴谋 −8')
+    } else if (otherName === '沃尔特·芬奇') {
+      let revealed = 0
+      for (const e of g.links || []) {
+        if (!e.known && revealed < 2) { e.known = true; revealed++ }
+      }
+      effects.push('总机窃听揭露 ' + revealed + ' 条绝密往来', '开启「总机监听网」与电话总局内应光环')
+    } else if (otherName === '理查德·曼宁') {
+      pr.军警控制 = Math.min(100, (pr.军警控制 || 0) + 15)
+      ext.罗斯拉维亚战备 = clamp0100((ext.罗斯拉维亚战备 || 0) - 14)
+      if (s.地方与部门票仓?.['军方代表团']) s.地方与部门票仓['军方代表团'].倾向 = limit(s.地方与部门票仓['军方代表团'].倾向 + 10)
+      effects.push('军警控制 +15', '白令海战备 −14', '军方票仓 +10')
+    } else if (otherName === '雷蒙德·道尔') {
+      pr.军警控制 = Math.min(100, (pr.军警控制 || 0) + 10)
+      w.局势紧张度 = clamp0100((w.局势紧张度 || 0) - 6)
+      effects.push('军警控制 +10', '紧张度 −6', '激活三号桥内应与双规支援')
+    } else if (otherName === '克莱尔·温斯顿') {
+      const added = grantVerifiedDossier(g, '1967 计算机试点失败密档', '格雷戈里', '机要处长温斯顿调出的书记处封存底档：详载 1967 年统筹试点重大失误与责任签字。', '书记处机要处长温斯顿', '权力越界与密谋链', 2, 90)
+      effects.push(added ? '获已核验 90%《1967 计算机试点失败密档》' : '接管机要履历核查通道', '后续「核验卷宗」必定成功')
+    } else if (otherName === '马丁·克鲁格') {
+      pr.军警控制 = Math.min(100, (pr.军警控制 || 0) + 12)
+      const kane = findSeatBySurname(m, ['凯恩'])
+      if (kane && m[kane].状态 === '在任') m[kane].阴谋进度 = Math.max(0, (m[kane].阴谋进度 || 0) - 15)
+      effects.push('军警控制 +12', '凯恩阴谋 −15', '激活灰楼内应破门与双规支援')
+    } else if (otherName === '弗兰克·哈特曼') {
+      pr.军警控制 = Math.min(100, (pr.军警控制 || 0) + 12)
+      const horn = findSeatBySurname(m, ['霍恩'])
+      if (horn && m[horn].状态 === '在任') m[horn].阴谋进度 = Math.max(0, (m[horn].阴谋进度 || 0) - 15)
+      effects.push('军警控制 +12', '霍恩阴谋 −15', '激活装甲师全节点军推支援')
+    } else if (otherName === '爱德华·斯特林') {
+      pr.秘密资金 = Math.min(100, (pr.秘密资金 || 0) + 14)
+      ext.西欧金融渗透 = clamp0100((ext.西欧金融渗透 || 0) - 10)
+      const added = grantVerifiedDossier(g, '西欧银行接触暗账', '兰伯特', '财政副部长斯特林提供的审计退件复印件：记录了政务院绕过常规审批向西欧银行团转出的外汇暗账。', '财政副部长斯特林', '权力越界与密谋链', 3, 88)
+      effects.push('秘密资金 +14', '西欧金融渗透 −10', added ? '获已核验《西欧银行接触暗账》' : '掌握国库拨款闸门')
+    } else if (otherName === '卡门·瓦尔德斯') {
+      const p = (g.provinces || []).find(x => x.name.includes('墨西哥湾'))
+      if (p) {
+        p.score = limit((p.score || 0) + 24)
+        p.loyalty = clamp0100((p.loyalty || 45) + 12)
+        p.crisis = '局势暂稳'
+        p.routeStatus = '新奥尔良代表团已倒向我方并加急赴华盛顿'
+        p.visits = (p.visits || 0) + 1
+        g.sd.地方与部门票仓[local].倾向 = weighted(g)
+      }
+      effects.push('墨西哥湾共和国（6 席）倾向 +24、忠诚 +12', '解除河港粮运危机')
+    } else if (otherName === '乔治·米勒') {
+      pr.合法性 = Math.min(100, (pr.合法性 || 0) + 6)
+      const p = (g.provinces || []).find(x => x.name.includes('五大湖'))
+      if (p) {
+        p.labor = clamp0100((p.labor || 50) + 16)
+        p.score = limit((p.score || 0) + 14)
+        if (p.crisis && p.crisis.includes('钢厂')) p.crisis = '局势暂稳'
+        p.visits = (p.visits || 0) + 1
+        g.sd.地方与部门票仓[local].倾向 = weighted(g)
+      }
+      effects.push('五大湖（10 席）工人 +16 / 倾向 +14', '合法性 +6', '激活广播塔纠察队支援')
+    } else if (otherName === '亨利·范德堡') {
+      pr.秘密资金 = Math.min(100, (pr.秘密资金 || 0) + 24)
+      pr.政治资本 = Math.min(100, (pr.政治资本 || 0) + 8)
+      ext.西欧金融渗透 = clamp0100((ext.西欧金融渗透 || 0) + 5)
+      ext.通敌留痕 = clamp0100((ext.通敌留痕 || 0) + 4)
+      effects.push('秘密资金 +24', '政治资本额外 +8', '副作用：西欧渗透 +5 / 通敌留痕 +4')
+    } else if (otherName === '扬·科瓦尔斯基') {
+      ext.瓦尔登工潮 = clamp0100((ext.瓦尔登工潮 || 0) - 22)
+      pr.合法性 = Math.min(100, (pr.合法性 || 0) + 5)
+      effects.push('瓦尔登工潮 −22', '合法性 +5', '激活跨海工潮持续缓冲光环')
+    }
+
+    sync(g)
+    receipts.push('【实权棋子收编成功 · ' + otherName + '】' + effects.join('，') + '！持续光环：' + (spec?.passive || chip) + '。')
+    return { firstTime: true, spec, effects }
+  }
+
+  function computeWargamePawnBonus(g, nodeName) {
+    let bonus = 0
+    const notes = []
+    for (const [pName, spec] of Object.entries(PAWN_SPECS)) {
+      if (!g.recruitedPawns?.[pName]) continue
+      if (spec.warNode && spec.warNode === nodeName && spec.warBonus > 0) {
+        bonus += spec.warBonus
+        notes.push(pName.split('·').at(-1) + '内应开门 +' + spec.warBonus)
+      }
+      if (spec.globalWarBonus > 0) {
+        bonus += spec.globalWarBonus
+        notes.push(pName.split('·').at(-1) + '重装/总参支援 +' + spec.globalWarBonus)
+      }
+    }
+    return { bonus, notes }
+  }
+
+  function applyPawnTickAuras(g, receipts = []) {
+    const ext = g.sd.境外态势 || {}
+    const notes = []
+    if (g.recruitedPawns?.['爱德华·斯特林'] && (ext.西欧金融渗透 || 0) > 0) {
+      ext.西欧金融渗透 = clamp0100(ext.西欧金融渗透 - 3)
+      notes.push('斯特林守住国库闸门（西欧渗透 −3）')
+    }
+    if (g.recruitedPawns?.['扬·科瓦尔斯基'] && (ext.瓦尔登工潮 || 0) > 0) {
+      ext.瓦尔登工潮 = clamp0100(ext.瓦尔登工潮 - 3)
+      notes.push('科瓦尔斯基安抚欧陆工运（瓦尔登工潮 −3）')
+    }
+    if (g.recruitedPawns?.['卡门·瓦尔德斯']) {
+      const p = (g.provinces || []).find(x => x.name.includes('墨西哥湾'))
+      if (p) { p.loyalty = clamp0100((p.loyalty || 45) + 2); notes.push('瓦尔德斯稳控墨西哥湾（忠诚 +2）') }
+    }
+    if (notes.length) receipts.push('【暗线棋子持续生效】' + notes.join('；') + '。')
+  }
+
   return {
     ensure, prepare, sync, privateView, finish, brief, relation, stance, publicStance,
     contact, voices, getSchedule, dossierChains, createInvestigationDossier, tickProvinces, ensureDossiers,
@@ -2846,6 +3090,7 @@
     shouldTriggerDispatch, maybeGenerateDispatch, resolveDispatch,
     syncWorldNarrativeState, adjustFear, computePurgeSupport, executeAssistedPurge,
     computePrivateWhispers, computeMapAlerts, pickProactiveCaller, acceptPrivatePact,
-    checkCrisisEscalation, resolveEscalatedCrisis
+    checkCrisisEscalation, resolveEscalatedCrisis,
+    PAWN_SPECS, activatePawn, computeWargamePawnBonus, applyPawnTickAuras
   }
 })

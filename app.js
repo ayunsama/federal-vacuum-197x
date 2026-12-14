@@ -843,8 +843,11 @@ function renderDossiersPanel(lib,pacts,lastAudience){
   return `<div class="sb-doc ${cls}"><div class="sb-doc-head"><b>${esc(k)}</b><div><span class="sb-pill ${cls}">${esc(st)}</span><span class="sb-pill cred">${esc(v.可信度??60)}%</span></div></div><p>${esc(v.摘要||'')}</p></div>`
  }).join(''):'<div class="sb-empty">暂无在库机密卷宗</div>'
  const pactList=Object.entries(pacts||{})
- const pactHtml=pactList.length?`<div class="sb-pacts"><div class="sb-subhead">密室承诺</div>${pactList.map(([k,v])=>`<div class="sb-pact"><b>${esc(k.split('·').at(-1))}</b><span>${esc(v)}</span></div>`).join('')}</div>`:''
- return info('机密档案与承诺',memHtml+docHtml+pactHtml,'dossiers_panel')
+ const recruitedMap=g?.recruitedPawns||{},pawnSpecs=g?.pawnSpecs||{}
+ const pawnHtml=Object.keys(recruitedMap).length?`<div class="sb-pacts"><div class="sb-subhead">已收编中枢实权棋子（${Object.keys(recruitedMap).length}/12 · 光环生效中）</div>${Object.keys(recruitedMap).map(n=>{const sp=pawnSpecs[n];return `<div class="sb-pact"><b>✓ ${esc(n.split('·').at(-1))} · ${esc(sp?.role||'暗线')}</b><span>${esc(sp?.passive||pacts?.[n]||'暗中配合')}</span></div>`}).join('')}</div>`:''
+ const nonPawnPacts=pactList.filter(([k])=>!recruitedMap[k])
+ const pactHtml=nonPawnPacts.length?`<div class="sb-pacts"><div class="sb-subhead">密室承诺</div>${nonPawnPacts.map(([k,v])=>`<div class="sb-pact"><b>${esc(k.split('·').at(-1))}</b><span>${esc(v)}</span></div>`).join('')}</div>`:''
+ return info('机密档案与承诺',memHtml+docHtml+pawnHtml+pactHtml,'dossiers_panel')
 }
 
 function renderForeignPanel(foreign,warzone){
@@ -1368,10 +1371,23 @@ function buildActionSpec(k){
   },
   '隔离审查':{
    cost:apCost,
-   ok:'依主席团授权或已核验实证可合法双规对手（自动借力在场盟友与军委副署执行修正，不再受文官个人军警短板拖累）；无授权也可强行越权抓捕',
+   ok:'依主席团授权或已核验实证可合法双规对手（自动借力在场盟友、军委副署与已收编军警棋子修正，不再受文官个人军警短板拖累）；无授权也可强行越权抓捕',
    fail:'行动受阻未能立刻押走目标（若已通过停职决议则维持法定停职与程序约束）',
    risk:'无授权且无实证越权抓人将引发中枢哗然：合法性 −14、紧张度 +14、未结盟委员态度 −12'
   },
+  '接触配角':(()=>{
+   const selOther=val('other')||data.npc?.[0]?.name||''
+   const sp=g.pawnSpecs?.[selOther]
+   const recruited=!!g.recruitedPawns?.[selOther]
+   const npcObj=data.npc?.find(a=>a.name===selOther)
+   const dcNum=npcObj?.raw?.match(/收买DC\s*(\d+)/)?.[1]||'13'
+   return {
+    cost:apCost+' · 手腕检定 DC '+dcNum+(recruited?'（已收编·巩固联络）':''),
+    ok:sp?(recruited?'已收编：巩固暗线政治资本 +3；持续光环生效中 → '+sp.passive:'收编即效：'+sp.instant+'；持续光环：'+sp.passive):'联络中枢关键配角获取暗线助力与政治资本 +5',
+    fail:'对方有所顾忌暂未松口，空耗 1 AP',
+    risk:'不同中枢棋子握有截然不同的实权（直接掉铁证、降外患、稳票仓、总机监听或军推内应开门）'
+   }
+  })(),
   '白令海威慑':{
    cost:apCost,
    ok:'对白令海峡/罗斯拉维亚提升战备姿态，转移国内焦点并拉升军方代表团倾向 +8',
@@ -1847,7 +1863,7 @@ function play(i=g.log.length-1){
   allyToggle+
   (k==='自由讨论'?arg('前往地点（0 AP 移动）','place',placeOpts)+privShortcut:'')+
   (['拉拢票仓'].includes(k)?arg('票仓','bloc',data.blocs):'')+
-  (k==='接触配角'?arg('配角','other',data.npc.map(a=>a.name)):
+  (k==='接触配角'?arg('配角（12 枚实权棋子）','other',data.npc.map(a=>[a.name,(g.recruitedPawns?.[a.name]?'✓[已收编] ':'')+(a.name)+'（'+(g.pawnSpecs?.[a.name]?.role||a.role)+'）'])):
    k==='技能'?arg('技能','skill',Object.keys(h.技能)):
    ['争取地方','地方稳控'].includes(k)?arg('代表团','region',g.provinces.map(p=>p.name)):
    ['交易卷宗','公开卷宗','核验卷宗','销毁卷宗'].includes(k)?arg('卷宗','file',unusedFiles.length?unusedFiles:['（无在库卷宗）']):
