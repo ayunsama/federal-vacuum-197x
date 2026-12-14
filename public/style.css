@@ -604,3 +604,24 @@ dialog:has(.tut-shell) section{height:100%;display:flex;flex-direction:column}
 .chairseat.suspended-seat small{color:#ff988c!important;font-weight:700}
 .press-ev-major{padding:3px 0;color:#2c241b;font-weight:600}
 .press-ev-muted{margin-top:6px;padding-top:5px;border-top:1px dashed #8a7c6655;font-size:12px;color:#635847}
+
+/* AI 主动红机来电串联 & 私聊当场立约卡片 */
+.has-incoming-call{border-color:#e05648!important;background:linear-gradient(135deg,#331614,#1a1414)!important;color:#ffdfd6!important}
+.nav-badge-dot.ringing{background:#e04436;animation:pulseDot 1.1s infinite}
+.pc-tab .dot.incoming{background:#ff4b3e!important;box-shadow:0 0 10px #ff4b3e;animation:pulseDot 1s infinite}
+.incoming-call-strip{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:8px 0 10px;padding:10px 13px;background:linear-gradient(135deg,#301614,#181414);border:1px solid #e05a4b88;border-left:4px solid #e54e3e;border-radius:3px;box-shadow:0 4px 16px #00000038}
+.ic-left{display:flex;align-items:flex-start;gap:10px;flex:1;min-width:220px}
+.ic-left img{width:40px;height:40px;border-radius:3px;object-fit:cover;border:1px solid #d4a24c77;flex-shrink:0}
+.ic-left b{color:#ffe4be;font:700 13.5px/1.3 var(--serif)}
+.ic-left small{color:#bfa996;font-size:11.5px}
+.ic-left p{margin:4px 0 0;font-size:12.5px;line-height:1.55;color:#edd8ca}
+.ic-tag{display:inline-block;padding:1px 7px;margin-right:6px;border-radius:2px;background:#471612;border:1px solid #e85d4f99;color:#ffaba2;font:700 10.5px/1.35 Consolas,monospace;letter-spacing:.04em}
+.pc-pro-tag{display:inline-block;padding:1px 6px;margin:0 4px;border-radius:2px;background:#3a1916;border:1px solid #e05b4d77;color:#ffa79e;font:700 10.5px/1.35 Consolas,monospace}
+.pc-msg.proactive{border-left:3px solid #e05b4d!important;background:linear-gradient(135deg,#221616,#15181c)!important}
+.pc-pact-card{margin-top:8px;padding:9px 11px;background:linear-gradient(135deg,#241e14,#15181c);border:1px solid #d4a24c77;border-left:3px solid #e5b75a;border-radius:3px;display:flex;flex-direction:column;gap:7px}
+.pc-pact-card b{display:block;color:#fae0a2;font:700 12.8px/1.35 var(--serif)}
+.pc-pact-card small{display:block;color:#cfc2aa;font-size:11.8px;line-height:1.5}
+.pc-pact-btns{display:flex;gap:7px;flex-wrap:wrap}
+.pc-pact-card.signed{border-color:#5bb88a77;border-left-color:#6ed19c;background:#13211b}
+.pc-pact-card.signed b{color:#8be4b3}
+.pc-pact-card.declined{border-color:#ffffff22;border-left-color:#888;background:#16191d;opacity:.82}
