@@ -915,10 +915,176 @@
     return motion
   }
 
+  function findSeatBySurname(m, surnames) {
+    const keys = Object.keys(m || {})
+    for (const s of surnames) {
+      const hit = keys.find(k => k.includes(s))
+      if (hit) return hit
+    }
+    return ''
+  }
+
+  function detectActiveCrisis(g) {
+    const s = g.sd, w = s.世界状态, ext = s.境外态势 || {}
+    const provs = Array.isArray(g.provinces) ? g.provinces : []
+    const badProv = provs
+      .filter(p => (p.rail ?? 70) < 48 || (p.labor ?? 60) < 45 || (p.industry ?? 60) < 45)
+      .sort((a, b) => ((a.rail ?? 70) + (a.labor ?? 60)) - ((b.rail ?? 70) + (b.labor ?? 60)))[0] || null
+    const list = []
+    if ((ext.罗斯拉维亚战备 || 0) >= 55) list.push({ key: 'bering', level: ext.罗斯拉维亚战备, label: '白令海战备危机', surnames: ['克劳斯', '霍恩'], poisonSurnames: ['霍恩', '凯恩'], bloc: '军方代表团' })
+    if ((ext.瓦尔登工潮 || 0) >= 55) list.push({ key: 'labor', level: ext.瓦尔登工潮, label: '瓦尔登工潮危机', surnames: ['兰伯特', '莫罗'], poisonSurnames: ['凯恩', '霍恩'], bloc: '政务院官僚团' })
+    if ((ext.西欧金融渗透 || 0) >= 55) list.push({ key: 'finance', level: ext.西欧金融渗透, label: '西欧金融渗透危机', surnames: ['兰伯特', '格雷戈里'], poisonSurnames: ['凯恩', '格雷戈里'], bloc: '政务院官僚团' })
+    if (badProv) list.push({ key: 'province', level: Math.max(58, 100 - Math.min(badProv.rail ?? 60, badProv.labor ?? 60)), label: badProv.name + '工业/铁路危机', prov: badProv, surnames: ['斯通', '兰伯特'], poisonSurnames: ['凯恩', '霍恩'], bloc: local })
+    if ((w.局势紧张度 || 0) >= 65) list.push({ key: 'tension', level: w.局势紧张度, label: '首都秩序高压危机', surnames: ['格雷戈里', '克劳斯'], poisonSurnames: ['凯恩', '霍恩'], bloc: '中央党务系统' })
+    return list.sort((a, b) => b.level - a.level)[0] || null
+  }
+
+  function applyCrisisDelta(g, crisis, relief) {
+    const s = g.sd, w = s.世界状态, ext = s.境外态势 || {}
+    if (!crisis) return ''
+    if (crisis.key === 'bering') {
+      ext.罗斯拉维亚战备 = clamp0100((ext.罗斯拉维亚战备 || 0) - relief)
+      w.局势紧张度 = clamp0100((w.局势紧张度 || 0) - Math.round(relief / 3))
+      return '罗斯拉维亚战备 ' + (relief >= 0 ? '−' + relief : '+' + Math.abs(relief))
+    }
+    if (crisis.key === 'labor') {
+      ext.瓦尔登工潮 = clamp0100((ext.瓦尔登工潮 || 0) - relief)
+      w.局势紧张度 = clamp0100((w.局势紧张度 || 0) - Math.round(relief / 3))
+      return '瓦尔登工潮 ' + (relief >= 0 ? '−' + relief : '+' + Math.abs(relief))
+    }
+    if (crisis.key === 'finance') {
+      ext.西欧金融渗透 = clamp0100((ext.西欧金融渗透 || 0) - relief)
+      return '西欧金融渗透 ' + (relief >= 0 ? '−' + relief : '+' + Math.abs(relief))
+    }
+    if (crisis.key === 'province' && crisis.prov) {
+      const p = (g.provinces || []).find(x => x.name === crisis.prov.name) || crisis.prov
+      p.rail = clamp0100((p.rail ?? 60) + relief)
+      p.labor = clamp0100((p.labor ?? 60) + Math.round(relief * 0.7))
+      if (relief > 0) p.crisis = '紧急抢修稳控见效'
+      return p.name + '铁路 ' + (relief >= 0 ? '+' + relief : '−' + Math.abs(relief))
+    }
+    w.局势紧张度 = clamp0100((w.局势紧张度 || 0) - relief)
+    return '局势紧张度 ' + (relief >= 0 ? '−' + relief : '+' + Math.abs(relief))
+  }
+
+  /**
+   * 设计 1：中枢委员对口救火（暗骰）
+   * 外部/地方危机超警戒线时，主管系统的在任委员可耗 1 AP 主动出手救火：
+   * - 成功：压低国家危机，但该委员顺势赚取威信并拉走对应票仓（同盟则反哺玩家）
+   * - 失败：危机恶化，该委员威信受挫并留下可被玩家追责的把柄
+   */
+  function runCrisisFirefighting(g, names, rand) {
+    const s = g.sd, w = s.世界状态, m = s.主席团成员, blocs = s.地方与部门票仓 || {}
+    if (g.end || g.turn < 2) return null
+    if (g.firefightPeriod === w.治丧倒计时小时) return null
+    const crisis = detectActiveCrisis(g)
+    if (!crisis) return null
+    const candidates = crisis.surnames
+      .map(sn => findSeatBySurname(m, [sn]))
+      .filter(n => n && m[n]?.状态 === '在任' && (g.rivalAP?.[n]?.cur ?? 0) > 0)
+    if (!candidates.length || rand(100) >= 65) return null
+    const actor = candidates[0]
+    if (!spendRivalAP(g, actor, 1)) return null
+    g.firefightPeriod = w.治丧倒计时小时
+    const roll = 1 + rand(20)
+    const bonus = Math.round(((m[actor].威信 || 50) - 50) / 12) + (g.restraints?.[actor] ? -2 : 0)
+    const total = roll + bonus
+    const ok = total >= 12
+    const short = actor.split('·').at(-1)
+    const isAlly = !!(g.pacts?.[actor] || m[actor].对玩家态度 >= 25)
+    let receipt = ''
+    if (ok) {
+      const eff = applyCrisisDelta(g, crisis, 14)
+      m[actor].威信 = clamp0100((m[actor].威信 || 50) + 5)
+      let blocNote = ''
+      if (crisis.bloc && blocs[crisis.bloc]) {
+        const shift = isAlly ? 4 : -5
+        blocs[crisis.bloc].倾向 = limit(blocs[crisis.bloc].倾向 + shift)
+        if (crisis.bloc === local && Array.isArray(g.provinces)) {
+          for (const pv of g.provinces) pv.score = limit(pv.score + shift)
+        }
+        blocNote = '，' + crisis.bloc + '倾向 ' + (shift > 0 ? '+' + shift + '（盟友反哺）' : shift + '（对方抢功）')
+      }
+      receipt = '【中枢对口救火 · 成功｜耗 1 AP】' + actor + ' 主动出手处置「' + crisis.label + '」（暗骰 ' + roll + (bonus >= 0 ? '+' + bonus : bonus) + '=' + total + ' vs DC12 → 成功）：' + eff + '；' + short + ' 借机立功（威信 +5' + blocNote + '）。'
+    } else {
+      const eff = applyCrisisDelta(g, crisis, -4)
+      m[actor].威信 = clamp0100((m[actor].威信 || 50) - 5)
+      m[actor].阴谋进度 = Math.max(0, (m[actor].阴谋进度 || 0) - 4)
+      receipt = '【中枢对口救火 · 失手｜耗 1 AP】' + actor + ' 强行介入「' + crisis.label + '」却处置失当（暗骰 ' + roll + (bonus >= 0 ? '+' + bonus : bonus) + '=' + total + ' vs DC12 → 失败）：' + eff + '，' + short + ' 威信 −5，留下可供议场问责的失职把柄！'
+    }
+    g.speeches ??= {}
+    g.speeches[actor] = ok
+      ? '眼下「' + crisis.label + '」已由本部门出手稳住，希望中枢同仁多干实事、少扯皮。'
+      : '「' + crisis.label + '」形势远比纸面复杂，绝非我一人之过。'
+    return { actor, crisis: crisis.label, ok, receipt }
+  }
+
   function maybeProposeRivalMotion(g, names, decisions, rand) {
     const w = g.sd.世界状态, m = g.sd.主席团成员, h = g.sd.主角
     if (g.end || g.pendingMotion || g.turn < 2) return null
     if (g.motionPeriod === w.治丧倒计时小时) return null
+
+    // 设计 2：严重外部/地方/秩序危机优先触发「两面派紧急动议」（临时休战共治 vs 借危机扩权毒丸）
+    const activeCrisis = detectActiveCrisis(g)
+    if (activeCrisis && activeCrisis.level >= 62 && rand(100) < 55) {
+      const truceCandidates = activeCrisis.surnames
+        .map(sn => findSeatBySurname(m, [sn]))
+        .filter(n => n && m[n]?.状态 === '在任' && !isOffCapital(g.locations?.[n]) && (g.rivalAP?.[n]?.cur ?? 0) > 0 && (g.pacts?.[n] || m[n].对玩家态度 >= -5))
+      const poisonCandidates = activeCrisis.poisonSurnames
+        .map(sn => findSeatBySurname(m, [sn]))
+        .filter(n => n && m[n]?.状态 === '在任' && !isOffCapital(g.locations?.[n]) && (g.rivalAP?.[n]?.cur ?? 0) > 0 && !g.pacts?.[n] && (m[n].对玩家态度 <= -10 || m[n].阴谋进度 >= 40))
+
+      const wantPoison = poisonCandidates.length && (!truceCandidates.length || rand(100) < 50)
+      if (wantPoison) {
+        const sponsor = poisonCandidates[0]
+        if (spendRivalAP(g, sponsor, 1)) {
+          g.motionPeriod = w.治丧倒计时小时
+          const spShort = sponsor.split('·').at(-1)
+          const titleMap = {
+            bering: '白令海战备特别军事授权案',
+            labor: '紧急戒严与工潮清查特别令',
+            finance: '外汇与对外金融紧急接管案',
+            province: '地方产区紧急军管统筹令',
+            tension: '华盛顿紧急状态治安特权案'
+          }
+          const title = titleMap[activeCrisis.key] || '国家紧急状态特别授权案'
+          const text = sponsor + '以应对「' + activeCrisis.label + '」为名提出紧急动议：要求主席团立刻授予本系统临时戒严、越级调度与特别审查全权，称“非常时期不得拘泥文官程序”。'
+          const passHint = '毒丸提案 · 若通过：危机大幅降温，但 ' + spShort + ' 借机夺权（威信 +10、阴谋 +18，我方合法性 −10）；若否决：挡住扩权但危机继续恶化'
+          const motion = {
+            id: 'cm_' + g.turn + '_' + rand(9999),
+            sponsor, type: 'crisis_poison', isAlly: false, isCrisis: true, crisisKind: 'poison',
+            crisisData: { key: activeCrisis.key, label: activeCrisis.label, provName: activeCrisis.prov?.name || '' },
+            title, text, passHint, day: w.天数, time: w.时刻, turn: g.turn
+          }
+          g.pendingMotion = motion
+          return motion
+        }
+      } else if (truceCandidates.length) {
+        const sponsor = truceCandidates[0]
+        if (spendRivalAP(g, sponsor, 1)) {
+          g.motionPeriod = w.治丧倒计时小时
+          const spShort = sponsor.split('·').at(-1)
+          const titleMap = {
+            bering: '白令海战备协同与中枢停火决议',
+            labor: '瓦尔登工潮紧急调粮与稳控决议',
+            finance: '联合抵御西欧金融渗透紧急决议',
+            province: (activeCrisis.prov?.name || '地方') + '铁路抢修与保供联合决议',
+            tension: '华盛顿秩序稳定临时休战宣言'
+          }
+          const title = titleMap[activeCrisis.key] || '应对国家危机临时休战决议'
+          const text = sponsor + '呼吁主席团暂时搁置派系争议：立刻联合调拨资源压制「' + activeCrisis.label + '」，待稳住联邦大局后再议中枢人事。'
+          const passHint = '危机共治提案 · 若通过：危机大幅降温，我方获「顾全大局」合法性 +6、' + spShort + '态度 +12；若我方投反对拆台：危机恶化且背负骂名（合法性 −6）'
+          const motion = {
+            id: 'cm_' + g.turn + '_' + rand(9999),
+            sponsor, type: 'crisis_truce', isAlly: true, isCrisis: true, crisisKind: 'truce',
+            crisisData: { key: activeCrisis.key, label: activeCrisis.label, provName: activeCrisis.prov?.name || '' },
+            title, text, passHint, day: w.天数, time: w.时刻, turn: g.turn
+          }
+          g.pendingMotion = motion
+          return motion
+        }
+      }
+    }
 
     const allies = Object.keys(m).filter(n => {
       const a = m[n]
@@ -1039,7 +1205,7 @@
       const link = (g.links || []).find(e => [e.a, e.b].includes(n) && [e.a, e.b].includes(motion.sponsor))
       let score = 0
       if (isAlly) {
-        score = (g.pacts?.[n] ? 28 : 0) + Math.round(a.对玩家态度 * 0.5) + (link?.allied ? 18 : 0) + Math.round((link?.trust || 0) * 0.3) - (n === motion.target ? 45 : 0) + (rand(15) - 7)
+        score = (g.pacts?.[n] ? 28 : 0) + Math.round(a.对玩家态度 * 0.5) + (link?.allied ? 18 : 0) + Math.round((link?.trust || 0) * 0.3) + (motion.type === 'crisis_truce' ? 12 : 0) - (n === motion.target ? 45 : 0) + (rand(15) - 7)
         if (choice === '反对') score -= 25
         if (lobbied === n) score += (choice === '赞成' ? 32 : choice === '反对' ? -30 : 0)
       } else {
@@ -1064,7 +1230,54 @@
     }
     const passed = yes >= 4
     const effects = []
-    if (isAlly) {
+    if (motion.type === 'crisis_truce') {
+      const cObj = motion.crisisData ? { key: motion.crisisData.key, label: motion.crisisData.label, prov: motion.crisisData.provName ? (g.provinces || []).find(x => x.name === motion.crisisData.provName) : null } : null
+      if (passed) {
+        const effStr = applyCrisisDelta(g, cObj, 20)
+        money.合法性 = Math.min(100, money.合法性 + 6)
+        m[motion.sponsor].对玩家态度 = limit(m[motion.sponsor].对玩家态度 + 12)
+        m[motion.sponsor].威信 = clamp0100(m[motion.sponsor].威信 + 4)
+        effects.push('危机共治生效（' + effStr + '），我方顾全大局合法性 +6，' + motion.sponsor.split('·').at(-1) + '态度 +12')
+        g.resolutions = [...(g.resolutions || []), {
+          title: motion.title, text: motion.text, by: motion.sponsor + '（危机共治）', isCustom: true, isAlly: true,
+          day: w.天数, time: w.时刻, turn: g.turn + 1, yes, no, effects
+        }].slice(-12)
+        receipts.push('【危机共治决议通过】《' + motion.title + '》以 ' + yes + ' 赞成 / ' + no + ' 反对 / ' + abstain + ' 弃权通过！' + effects.join('；'))
+      } else {
+        const effStr = applyCrisisDelta(g, cObj, -6)
+        m[motion.sponsor].威信 = Math.max(0, m[motion.sponsor].威信 - 4)
+        if (choice === '反对') {
+          money.合法性 = Math.max(0, money.合法性 - 6)
+          m[motion.sponsor].对玩家态度 = limit(m[motion.sponsor].对玩家态度 - 10)
+          effects.push('我方否决救灾休战遭舆论抨击（合法性 −6，' + effStr + '）')
+        } else {
+          effects.push('危机共治议案未能过半（' + effStr + '）')
+        }
+        receipts.push('【危机共治决议未通过】《' + motion.title + '》仅获 ' + yes + ' 票未通过。' + effects.join('；'))
+      }
+    } else if (motion.type === 'crisis_poison') {
+      const cObj = motion.crisisData ? { key: motion.crisisData.key, label: motion.crisisData.label, prov: motion.crisisData.provName ? (g.provinces || []).find(x => x.name === motion.crisisData.provName) : null } : null
+      if (passed) {
+        const effStr = applyCrisisDelta(g, cObj, 20)
+        m[motion.sponsor].威信 = clamp0100(m[motion.sponsor].威信 + 10)
+        m[motion.sponsor].阴谋进度 = clamp0100(m[motion.sponsor].阴谋进度 + 18)
+        money.合法性 = Math.max(0, money.合法性 - 10)
+        if (choice === '赞成') m[motion.sponsor].对玩家态度 = limit(m[motion.sponsor].对玩家态度 + 10)
+        effects.push('危机暂缓（' + effStr + '），但 ' + motion.sponsor.split('·').at(-1) + ' 借机夺权（威信 +10、阴谋 +18，我方合法性 −10）')
+        g.resolutions = [...(g.resolutions || []), {
+          title: motion.title, text: motion.text, by: motion.sponsor + '（紧急扩权）', isCustom: true,
+          day: w.天数, time: w.时刻, turn: g.turn + 1, yes, no, effects
+        }].slice(-12)
+        receipts.push('【借危机扩权案通过】《' + motion.title + '》以 ' + yes + ' 赞成通过！' + effects.join('；'))
+      } else {
+        const effStr = applyCrisisDelta(g, cObj, -5)
+        m[motion.sponsor].阴谋进度 = Math.max(0, m[motion.sponsor].阴谋进度 - 10)
+        m[motion.sponsor].威信 = Math.max(0, m[motion.sponsor].威信 - 4)
+        money.合法性 = Math.min(100, money.合法性 + 4)
+        effects.push('成功挡住借危机夺权（合法性 +4、对手阴谋 −10），但未解危机仍在发酵（' + effStr + '）')
+        receipts.push('【毒丸扩权案遭否决】《' + motion.title + '》仅获 ' + yes + ' 票未通过！' + effects.join('；'))
+      }
+    } else if (isAlly) {
       if (choice === '反对') {
         m[motion.sponsor].对玩家态度 = limit(m[motion.sponsor].对玩家态度 - 12)
         effects.push('我方当场否决同盟提案（' + motion.sponsor.split('·').at(-1) + '态度 −12）')
@@ -1188,7 +1401,7 @@
     }
   }
 
-  const ARMED_SEATS = ['露西娅·凯恩', '克莱尔·霍恩', '海因里希·克劳斯']
+  const isArmedSeat = n => /凯恩|霍恩|克劳斯/.test(String(n || ''))
 
   function countPlayerWarNodes(g) {
     const wz = g.sd.战区 || {}
@@ -1207,12 +1420,12 @@
       const threats = Object.entries(m).filter(([n, a]) => {
         if (!a || a.状态 !== '在任') return false
         if (g.pacts?.[n] || g.restraints?.[n]) return false
-        const isArmed = ARMED_SEATS.includes(n)
+        const isArmed = isArmedSeat(n)
         if (isArmed) return a.阴谋进度 >= 60 || (a.对玩家态度 <= -25 && a.阴谋进度 >= 40)
         return a.阴谋进度 >= 75 && a.对玩家态度 <= -20
       }).sort((x, y) => {
-        const ax = (ARMED_SEATS.includes(x[0]) ? 30 : 0) + x[1].阴谋进度 - x[1].对玩家态度
-        const ay = (ARMED_SEATS.includes(y[0]) ? 30 : 0) + y[1].阴谋进度 - y[1].对玩家态度
+        const ax = (isArmedSeat(x[0]) ? 30 : 0) + x[1].阴谋进度 - x[1].对玩家态度
+        const ay = (isArmedSeat(y[0]) ? 30 : 0) + y[1].阴谋进度 - y[1].对玩家态度
         return ay - ax
       })
       if (!threats.length) return ''
@@ -1416,6 +1629,6 @@
     contact, voices, getSchedule, dossierChains, createInvestigationDossier, tickProvinces, ensureDossiers,
     ensureLocations, updateLocations, applyDirectorLocations, presenceMap, CAPITAL_LOCATIONS, deptName,
     refillRivalAP, spendRivalAP, createAllyMotion, maybeProposeRivalMotion, resolveRivalMotion, checkPendingMotion, sanitizeArchiveTitles,
-    checkEndgameCoup, evaluateEnding
+    checkEndgameCoup, evaluateEnding, runCrisisFirefighting
   }
 })

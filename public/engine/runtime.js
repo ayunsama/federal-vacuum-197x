@@ -555,11 +555,17 @@
         const defaultVote = g.pendingMotion.isAlly ? '赞成' : '反对'
         const res = council.resolveRivalMotion(g, names, b.voteChoice || defaultVote, b.lobbyTarget || '', rand)
         const isAllyMotion = !!res.motion.isAlly
+        const isCrisisTruce = res.motion.type === 'crisis_truce'
+        const isCrisisPoison = res.motion.type === 'crisis_poison'
         guard(s); g.turn++; council.sync(g); council.brief(g, kind)
         if (pr.合法性 <= 0 || h.身份状态 !== '在任') council.evaluateEnding(g, names)
-        const action = (isAllyMotion ? '表决同盟联名议案《' : '表决政敌议案《') + res.motion.title + '》（我方：' + res.choice + (res.lobbied ? ' · 紧急拉拢' + res.lobbied.split('·').at(-1) : '') + '）' + (t ? ' ' + t : '')
+        const motionPrefix = isCrisisTruce ? '表决危机共治决议《' : isCrisisPoison ? '表决紧急扩权毒丸案《' : isAllyMotion ? '表决同盟联名议案《' : '表决政敌议案《'
+        const action = motionPrefix + res.motion.title + '》（我方：' + res.choice + (res.lobbied ? ' · 紧急拉拢' + res.lobbied.split('·').at(-1) : '') + '）' + (t ? ' ' + t : '')
         let next = {
-          title: (isAllyMotion ? '同盟联名表决 · ' + (res.passed ? '联名通过' : '暂未过半') : '政敌提案表决 · ' + (res.passed ? '对方强行通过' : '成功否决')),
+          title: isCrisisTruce ? ('危机共治表决 · ' + (res.passed ? '休战救火通过' : '共识流产'))
+            : isCrisisPoison ? ('紧急扩权毒丸表决 · ' + (res.passed ? '对方借危机夺权' : '成功阻击扩权'))
+            : isAllyMotion ? ('同盟联名表决 · ' + (res.passed ? '联名通过' : '暂未过半'))
+            : ('政敌提案表决 · ' + (res.passed ? '对方强行通过' : '成功否决')),
           body: '【主席团即时唱票 · 0 AP】面对 ' + res.motion.sponsor + (isAllyMotion ? ' 联名发起的《' : ' 提出的《') + res.motion.title + '》，你投出「' + res.choice + '」票。最终唱票结果：赞成 ' + res.yes + ' / 反对 ' + res.no + ' / 弃权 ' + res.abstain + '，议案' + (res.passed ? '【通过】' : '【未通过】') + '。',
           options: isAllyMotion ? [
             '趁联名势头在会议厅进一步巩固盟友与摇摆席位（讨论 · 0 AP）',
@@ -1094,9 +1100,18 @@
       const locAlerts = council.updateLocations(g, names, decisions, kind, tick)
       for (const aText of locAlerts) receipts.push(aText)
       guard(s); g.turn++; g.actionTurn = (g.actionTurn ?? 0) + 1; council.sync(g); council.finish(g, names, decisions, kind, who, t)
+      const ff = council.runCrisisFirefighting(g, names, rand)
+      if (ff?.receipt) {
+        receipts.push(ff.receipt)
+        council.sync(g)
+      }
       const rivalMotion = council.maybeProposeRivalMotion(g, names, decisions, rand)
       if (rivalMotion) {
-        receipts.push(rivalMotion.isAlly
+        receipts.push(rivalMotion.type === 'crisis_truce'
+          ? '【危机共治紧急动议 · 耗 1 AP】' + rivalMotion.sponsor + ' 呼吁暂时停火，提交《' + rivalMotion.title + '》，请立刻进入 0 AP 即时唱票！'
+          : rivalMotion.type === 'crisis_poison'
+          ? '【借危机扩权毒丸动议 · 耗 1 AP】' + rivalMotion.sponsor + ' 趁局势告急抛出《' + rivalMotion.title + '》，企图借救火夺取特权，请立刻 0 AP 唱票应对！'
+          : rivalMotion.isAlly
           ? '【同盟联名动议 · 耗 1 AP】' + rivalMotion.sponsor + ' 主动发起联名议案《' + rivalMotion.title + '》，请立刻进入 0 AP 即时唱票！'
           : '【政敌拍桌动议 · 耗 1 AP】' + rivalMotion.sponsor + ' 正式提交议案《' + rivalMotion.title + '》，请立刻进入 0 AP 即时表决！')
       }

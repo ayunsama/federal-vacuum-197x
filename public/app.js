@@ -402,7 +402,7 @@ function renderKindSelect(selected='自由行动'){
  const labelFor=k=>{
   if(k==='自由讨论')return '赶路 / 现场议事（0 AP · 移动与多人公开交谈）'
   if(k==='应对危机')return g.sd.待处理事件?'🚨 应对危机（0 AP · 突发反应检定）':'应对危机（当前无突发危机）'
-  if(k==='表决政敌议案')return g.pendingMotion?(g.pendingMotion.isAlly?'🤝 表决同盟议案（0 AP · 联名唱票）':'🏛 表决政敌议案（0 AP · 即时唱票）'):'表决突发议案（当前无待表决动议）'
+  if(k==='表决政敌议案')return g.pendingMotion?(g.pendingMotion.type==='crisis_truce'?'🤝 表决危机共治决议（0 AP · 休战唱票）':g.pendingMotion.type==='crisis_poison'?'☢️ 表决毒丸扩权案（0 AP · 即时唱票）':g.pendingMotion.isAlly?'🤝 表决同盟议案（0 AP · 联名唱票）':'🏛 表决政敌议案（0 AP · 即时唱票）'):'表决突发议案（当前无待表决动议）'
   if(k==='自由行动')return '自由行动（1 AP · 自然语言执行）'
   if(k==='全会表决'&&(!g.auth||w.天数<5))return k+'（需主席团授权且第5天起）'
   if(k==='全会表决'&&g.auth&&w.天数>=5&&w.天数<7)return '全会表决（提前紧急召开 · 倾−10）'
@@ -1082,7 +1082,17 @@ function buildActionSpec(k){
    fail:'无检定失败惩罚，也不会触发政敌暗动',
    risk:'如需 1v1 保密密谈、维护专属私人记忆或请同盟发起联名提案，请点下方「打开红机私聊小窗」'
   },
-  '表决政敌议案':g.pendingMotion?.isAlly?{
+  '表决政敌议案':g.pendingMotion?.type==='crisis_truce'?{
+   cost:'0 AP（危机共治临时休战提案，不耗行动点，不跳时间）',
+   ok:'投赞成通过：大幅压低外部/地方危机，获得「顾全大局」合法性 +6 与提案人态度 +12',
+   fail:'若我方投反对拆台导致否决：危机继续恶化，且我方背负置联邦安危于不顾的骂名（合法性 −6）',
+   risk:'这是大危机下的暂时停火提案，默认建议投赞成先救火'
+  }:g.pendingMotion?.type==='crisis_poison'?{
+   cost:'0 AP（借危机扩权毒丸提案，不耗行动点，不跳时间）',
+   ok:'投反对阻击：挡住对方借机夺权（合法性 +4、对手阴谋 −10），但未解危机仍会继续发酵',
+   fail:'若对方借危机强行通过：外部/地方危机虽暂缓，但对方借机夺得特权（威信 +10、阴谋 +18，我方合法性 −10）',
+   risk:'两难抉择：要挡住野心家扩权，还是暂时吞下毒丸先熄灭眼前大火？'
+  }:g.pendingMotion?.isAlly?{
    cost:'0 AP（同盟联名提案即时唱票，不耗行动点，不跳时间）',
    ok:'投赞成并可耗 5 政资紧急拉拢 1 席促成过半；通过后直接落实代理主席授权、限制共同政敌或共同立法收益',
    fail:'若未获 ≥ 4 票则暂未通过，不会反噬同盟；若我方当场投反对将令提案同盟态度 −12',
@@ -1437,12 +1447,15 @@ function play(i=g.log.length-1){
  const canPlenum=!!(g.auth&&w.天数>=5&&!g.ratified)
  const defaultKind=pm?'表决政敌议案':hasCrisis?'应对危机':coup?'军推':'自由讨论'
  const pmSponsorObj=pm?data.people.find(p=>p.姓名===pm.sponsor):null
- const pmBox=pm?`<div class="rival-motion-box" ${pm.isAlly?'style="border-color:rgba(216,166,72,.55);background:rgba(216,166,72,.08)"':''}>${pmSponsorObj?img(pmSponsorObj.id):''}<div><b>${pm.isAlly?'🤝 同盟联名提案（0 AP 即时唱票）':'🏛 政敌突发提案（0 AP 即时表决）'} · ${esc(pm.sponsor)} 动议《${esc(pm.title)}》</b><p>${esc(pm.text)}</p><small>${esc(pm.passHint||(pm.isAlly?'请在下方附议赞成，可耗 5 政资紧急拉拢 1 席促成过半。':'请在下方选择反对/赞成/弃权，可耗 5 政资紧急拉拢 1 席。'))}</small></div></div>`:''
+ const pmIsTruce=pm?.type==='crisis_truce',pmIsPoison=pm?.type==='crisis_poison'
+ const pmTitleTag=pmIsTruce?'🤝 危机共治 · 临时休战紧急提案（0 AP）':pmIsPoison?'☢️ 借危机扩权 · 毒丸紧急提案（0 AP）':pm?.isAlly?'🤝 同盟联名提案（0 AP 即时唱票）':'🏛 政敌突发提案（0 AP 即时表决）'
+ const pmStyle=pmIsTruce?'style="border-color:rgba(110,209,156,.65);background:rgba(46,139,87,.12)"':pmIsPoison?'style="border-color:rgba(240,148,54,.8);background:rgba(180,74,24,.18)"':pm?.isAlly?'style="border-color:rgba(216,166,72,.55);background:rgba(216,166,72,.08)"':''
+ const pmBox=pm?`<div class="rival-motion-box" ${pmStyle}>${pmSponsorObj?img(pmSponsorObj.id):''}<div><b>${pmTitleTag} · ${esc(pm.sponsor)} 动议《${esc(pm.title)}》</b><p>${esc(pm.text)}</p><small>${esc(pm.passHint||(pm.isAlly?'请在下方附议赞成，可耗 5 政资紧急拉拢 1 席促成过半。':'请在下方选择反对/赞成/弃权，可耗 5 政资紧急拉拢 1 席。'))}</small></div></div>`:''
  const coupLeaderObj=coup?data.people.find(p=>p.姓名===coup.leader):null
  const coupCaptured=coup?(g.wargameNodes||[]).filter(n=>n.owner==='进攻部队').length:0
  const coupBox=coup?`<div class="rival-motion-box" style="border-color:rgba(232,76,61,.85);background:rgba(180,32,24,.18)">${coupLeaderObj?img(coupLeaderObj.id):''}<div><b>⚔️ 终局午夜反扑 · ${esc(coup.leader)} 发动武装政变！（剩余 ${esc(coup.roundsLeft)} 轮）</b><p>全会虽已追认你的任命，但未获清算的 ${esc(coup.leader)} 悍然宣布「国家紧急状态」封锁首都！你必须平定反扑才能真正坐稳最高主席之位。</p><small>平叛条件（任选其一）：掌控首都军推节点 <b>${coupCaptured}/3</b> ｜ 连续成功反制行动 <b>${esc(coup.counterScore||0)}/2</b>（军推/隔离审查/应对危机/1v1 技能/调查） ｜ 直接隔离抓捕或击溃主谋</small></div></div>`:''
  const crisisBox=hasCrisis?`<div class="crisis-alert-box"><b>🚨 突发危机 · 需先进行反应检定（0 AP）</b><p>${esc(s.待处理事件)}</p><small>已自动切至「应对危机」：成功则化解危机并保住剩余 AP，失败才会承受合法性或时间代价。</small></div>`:''
- const specialBtns=(coup?`<button type="button" class="qa-pill special-crisis" data-kind="军推"><b>⚔️ 首都军推平叛</b><small>夺控 3 节点即胜</small></button><button type="button" class="qa-pill special-crisis" data-kind="隔离审查"><b>⚖ 抓捕政变首脑</b><small>直取主谋破局</small></button>`:'')+(pm?`<button type="button" class="qa-pill ${pm.isAlly?'special-plenum':'special-crisis'}" data-kind="表决政敌议案"><b>${pm.isAlly?'🤝 表决同盟议案':'🏛 表决政敌议案'}</b><small>0 AP · ${pm.isAlly?'联名唱票':'即时唱票'}</small></button>`:'')+(hasCrisis?`<button type="button" class="qa-pill special-crisis" data-kind="应对危机"><b>🚨 应对危机</b><small>0 AP · 反应检定</small></button>`:'')+(canPlenum?`<button type="button" class="qa-pill special-plenum" data-kind="全会表决"><b>🏆 召开全会表决</b><small>${w.天数<7?'提前紧急全会':'最终接班决战'}</small></button>`:'')
+ const specialBtns=(coup?`<button type="button" class="qa-pill special-crisis" data-kind="军推"><b>⚔️ 首都军推平叛</b><small>夺控 3 节点即胜</small></button><button type="button" class="qa-pill special-crisis" data-kind="隔离审查"><b>⚖ 抓捕政变首脑</b><small>直取主谋破局</small></button>`:'')+(pm?`<button type="button" class="qa-pill ${pm.isAlly?'special-plenum':'special-crisis'}" data-kind="表决政敌议案"><b>${pmIsTruce?'🤝 表决危机共治':pmIsPoison?'☢️ 阻击毒丸扩权':pm.isAlly?'🤝 表决同盟议案':'🏛 表决政敌议案'}</b><small>0 AP · ${pmIsTruce?'休战唱票':pmIsPoison?'两难唱票':pm.isAlly?'联名唱票':'即时唱票'}</small></button>`:'')+(hasCrisis?`<button type="button" class="qa-pill special-crisis" data-kind="应对危机"><b>🚨 应对危机</b><small>0 AP · 反应检定</small></button>`:'')+(canPlenum?`<button type="button" class="qa-pill special-plenum" data-kind="全会表决"><b>🏆 召开全会表决</b><small>${w.天数<7?'提前紧急全会':'最终接班决战'}</small></button>`:'')
  const renderEndingCard=()=>{
   const ed=g.ending
   if(!ed)return `<section class="box"><div class="between"><h2>${esc(g.end)}</h2>${g.canUndo?'<button type="button" class="red" onclick="undoTurn()">↶ 回退上一轮重选</button>':''}</div></section>`
@@ -1483,7 +1496,7 @@ function play(i=g.log.length-1){
   const ap=h.政治资源.AP.当前
   const sendBtn=$('#send')
   if(sendBtn){
-   if(isRm)sendBtn.textContent=g.pendingMotion?.isAlly?'🤝 立刻表决同盟议案（0 AP）→':'🏛 立刻表决政敌议案（0 AP）→'
+   if(isRm)sendBtn.textContent=g.pendingMotion?.type==='crisis_truce'?'🤝 表决危机共治决议（0 AP）→':g.pendingMotion?.type==='crisis_poison'?'☢️ 表决借危机扩权案（0 AP）→':g.pendingMotion?.isAlly?'🤝 立刻表决同盟议案（0 AP）→':'🏛 立刻表决政敌议案（0 AP）→'
    else if(isCri)sendBtn.textContent='🚨 应对危机（0 AP 反应检定）→'
    else if(isDis){
     const pl=val('place')
