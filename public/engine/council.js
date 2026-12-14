@@ -683,7 +683,7 @@
         if (!effects.length) {
           money.合法性 = Math.min(100, money.合法性 + 3)
           effects.push('主席团正式决议生效（合法性 +3）')
-          receipts.push('【决议生效】主席团以 ' + vote.yes + ' 票通过《' + motionTitle + '》，已归档并对全体委员与 AI 叙事持续生效。')
+          receipts.push('【决议生效】主席团以 ' + vote.yes + ' 票通过《' + motionTitle + '》，已正式归档生效。')
         }
       }
       if (vote.passed) {
@@ -898,7 +898,7 @@
       const targetShort = target.split('·').at(-1)
       if (!title) title = '联名限制' + targetShort + '系越权法案'
       if (!text) text = sponsor + '与我方联名动议：在最高主席产生前，' + target + '所属部门一切人事、抓捕与紧急调度指令须经主席团联署核准。'
-      passHint = '同盟提案 · 若通过：' + targetShort + '被程序锁死（阴谋 −15、威信 −6），我方合法性 +6、' + sponsorShort + '态度 +6'
+      passHint = '同盟提案 · 若通过：对' + targetShort + '施加程序约束（阴谋 −15、威信 −6），我方合法性 +6、' + sponsorShort + '态度 +6'
     } else {
       if (!title) title = '联名制定《' + sponsorShort + '—' + playerShort + '共同施政纲领》'
       if (!text) text = sponsor + '提议与我方共同立法，将「' + (p.pressure || p.goal || '双方共同政治纲领') + '」正式写入主席团联合决议，巩固同盟执政路线。'
@@ -1003,12 +1003,12 @@
         }
         blocNote = '，' + crisis.bloc + '倾向 ' + (shift > 0 ? '+' + shift + '（盟友反哺）' : shift + '（对方抢功）')
       }
-      receipt = '【中枢对口救火 · 成功｜耗 1 AP】' + actor + ' 主动出手处置「' + crisis.label + '」（暗骰 ' + roll + (bonus >= 0 ? '+' + bonus : bonus) + '=' + total + ' vs DC12 → 成功）：' + eff + '；' + short + ' 借机立功（威信 +5' + blocNote + '）。'
+      receipt = '【危机处置 · 成功】' + actor + ' 出手稳控「' + crisis.label + '」：' + eff + '；' + short + ' 威信 +5' + blocNote + '。'
     } else {
       const eff = applyCrisisDelta(g, crisis, -4)
       m[actor].威信 = clamp0100((m[actor].威信 || 50) - 5)
       m[actor].阴谋进度 = Math.max(0, (m[actor].阴谋进度 || 0) - 4)
-      receipt = '【中枢对口救火 · 失手｜耗 1 AP】' + actor + ' 强行介入「' + crisis.label + '」却处置失当（暗骰 ' + roll + (bonus >= 0 ? '+' + bonus : bonus) + '=' + total + ' vs DC12 → 失败）：' + eff + '，' + short + ' 威信 −5，留下可供议场问责的失职把柄！'
+      receipt = '【危机处置 · 失手】' + actor + ' 介入「' + crisis.label + '」却处置失当：' + eff + '，' + short + ' 威信 −5，留下失职问责把柄。'
     }
     g.speeches ??= {}
     g.speeches[actor] = ok
@@ -1272,7 +1272,7 @@
         m[motion.sponsor].威信 = Math.max(0, m[motion.sponsor].威信 - 4)
         money.合法性 = Math.min(100, money.合法性 + 4)
         effects.push('成功挡住借危机夺权（合法性 +4、对手阴谋 −10），但未解危机仍在发酵（' + effStr + '）')
-        receipts.push('【毒丸扩权案遭否决】《' + motion.title + '》仅获 ' + yes + ' 票未通过！' + effects.join('；'))
+        receipts.push('【紧急扩权案遭否决】《' + motion.title + '》仅获 ' + yes + ' 票未通过！' + effects.join('；'))
       }
     } else if (isAlly) {
       if (choice === '反对') {
@@ -1293,7 +1293,7 @@
           m[motion.target].威信 = Math.max(0, m[motion.target].威信 - 6)
           money.合法性 = Math.min(100, money.合法性 + 6)
           m[motion.sponsor].对玩家态度 = limit(m[motion.sponsor].对玩家态度 + 6)
-          effects.push(motion.target.split('·').at(-1) + '受决议锁死（阴谋 −15、威信 −6），我方合法性 +6')
+          effects.push(motion.target.split('·').at(-1) + '受决议约束（阴谋 −15、威信 −6），我方合法性 +6')
         } else {
           if (g.seats?.[motion.sponsor]) g.seats[motion.sponsor].conditionMet = true
           money.合法性 = Math.min(100, money.合法性 + 8)

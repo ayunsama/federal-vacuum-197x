@@ -565,7 +565,7 @@
         const action = motionPrefix + res.motion.title + '》（我方：' + res.choice + (res.lobbied ? ' · 紧急拉拢' + res.lobbied.split('·').at(-1) : '') + '）' + (t ? ' ' + t : '')
         let next = {
           title: isCrisisTruce ? ('危机共治表决 · ' + (res.passed ? '休战救火通过' : '共识流产'))
-            : isCrisisPoison ? ('紧急扩权毒丸表决 · ' + (res.passed ? '对方借危机夺权' : '成功阻击扩权'))
+            : isCrisisPoison ? ('紧急提案表决 · ' + (res.passed ? '对方借危机扩权' : '成功阻击扩权'))
             : isAllyMotion ? ('同盟联名表决 · ' + (res.passed ? '联名通过' : '暂未过半'))
             : ('政敌提案表决 · ' + (res.passed ? '对方强行通过' : '成功否决')),
           body: '【主席团即时唱票 · 0 AP】面对 ' + res.motion.sponsor + (isAllyMotion ? ' 联名发起的《' : ' 提出的《') + res.motion.title + '》，你投出「' + res.choice + '」票。最终唱票结果：赞成 ' + res.yes + ' / 反对 ' + res.no + ' / 弃权 ' + res.abstain + '，议案' + (res.passed ? '【通过】' : '【未通过】') + '。',
@@ -716,9 +716,9 @@
         const receipts = []
         if (moved) {
           w.地点 = place
-          receipts.push('【场景移动 · 0 AP】已动身前往「' + place + '」，不消耗行动点，不推进时钟。')
+          receipts.push('【动身前往】已抵达「' + place + '」。')
         }
-        receipts.push('【讨论轮 · 0 AP' + (demo ? ' · 本地演示模式（未调用AI）' : '') + '】本轮为' + (isGroupDiscuss ? '多人议事交谈' : '场景/单人交谈') + '，不消耗行动点，不推进国丧时钟。' + (demo ? '如需 AI 续写剧情，请在右上角「模型设置」切换为单模型或多代理。' : ''))
+        receipts.push('【现场议事】' + (isGroupDiscuss ? '多人当面交谈' : '现场交谈') + '（0 AP，不推进时间）' + (demo ? ' · 离线演示模式' : ''))
         const action = (moved ? '前往' + place + ' · ' : '') + '自由讨论 ' + who + (t ? ' ' + t : '')
         g.turn++
         council.brief(g, kind)
@@ -869,7 +869,7 @@
           if (hitFile) b = { ...b, file: hitFile }
           if (canRouteKind(candKind, { who, bloc, other, skill, region: b.region, file: b.file, node: b.node, method: b.method })) {
             kind = candKind
-            classifiedNote = '【自由行动识别】已自动归类为「' + kind + '」执行结算'
+            classifiedNote = '【执行指令】' + kind
           }
         }
         if (!demo) {
@@ -911,7 +911,7 @@
             if (!resolvedFreeStat && ['意志', '手腕', '威望', '机密'].includes(plan.stat)) resolvedFreeStat = plan.stat
             if (canRouteKind(plan.kind, { who, bloc, other, skill, region: b.region, file: b.file, node: b.node, method: b.method })) {
               kind = plan.kind
-              classifiedNote = '【自由行动识别】AI 已自动归类为「' + kind + '」执行结算'
+              classifiedNote = '【执行指令】' + kind
             } else {
               freePlan = plan
             }
@@ -1213,7 +1213,7 @@
             }
           }
 
-          receipts.push('【自由行动原子结算 · ' + outcome + '｜' + stat + ' vs DC' + effDc + '】' + (atomNotes.length ? atomNotes.join('，') + '。' : '已按「' + stat + '」完成复合行动推演。'))
+          receipts.push('【自由行动 · ' + outcome + '】' + (atomNotes.length ? atomNotes.join('，') + '。' : '行动已落实。'))
           break
         }
       }
@@ -1287,7 +1287,7 @@
               if (ff?.receipt) {
                 const dec = decisions.find(d => d.n === picked)
                 if (dec) { dec.action = '对口救火'; dec.executed = true; dec.success = ff.ok }
-                const motive = typeof ffJudge.reason === 'string' && ffJudge.reason.trim() ? '（动机：' + ffJudge.reason.trim().slice(0, 36) + '）' : ''
+                const motive = typeof ffJudge.reason === 'string' && ffJudge.reason.trim() ? '——' + ffJudge.reason.trim().slice(0, 36) : ''
                 receipts.push(ff.receipt + motive)
               }
             }

@@ -116,7 +116,7 @@ const ACTION_GROUPS=[
 ]
 
 const FREE_ACTION_STATS=[
- ['','自动判定 · 由 AI 识别行动类型与属性'],
+ ['','自动判定'],
  ['手腕','手腕 · 权谋周旋/私下做局'],
  ['威望','威望 · 公开施压/煽动动员'],
  ['机密','机密 · 暗线情报/隐蔽渗透'],
@@ -403,7 +403,7 @@ function renderKindSelect(selected='自由行动'){
   if(k==='自由讨论')return '赶路 / 现场议事（0 AP · 移动与多人公开交谈）'
   if(k==='应对危机')return g.sd.待处理事件?'🚨 应对危机（0 AP · 突发反应检定）':'应对危机（当前无突发危机）'
   if(k==='表决政敌议案')return g.pendingMotion?(g.pendingMotion.isCrisis?'🚨 表决紧急提案（0 AP · 即时唱票）':g.pendingMotion.isAlly?'🤝 表决同盟议案（0 AP · 联名唱票）':'🏛 表决政敌议案（0 AP · 即时唱票）'):'表决突发议案（当前无待表决动议）'
-  if(k==='自由行动')return '自由行动（1 AP · 自然语言执行）'
+  if(k==='自由行动')return '自由行动（1 AP）'
   if(k==='全会表决'&&(!g.auth||w.天数<5))return k+'（需主席团授权且第5天起）'
   if(k==='全会表决'&&g.auth&&w.天数>=5&&w.天数<7)return '全会表决（提前紧急召开 · 倾−10）'
   if(k==='军推'&&w.局势紧张度<60)return '军推（紧张度<60 · 越权政变高反噬）'
@@ -1302,7 +1302,7 @@ function renderPrivateChatDrawer(){
    ${!isUser&&item.stanceHint?`<div class="pc-hint">私下口风：${esc(item.stanceHint)}</div>`:''}
    ${motionBtn}
   </div>`
- }).join(''):`<div class="dir-empty">这是你与 <b>${esc(who)}</b> 专属的一对一加密密谈频道（<b>0 AP · 不推时钟 · 不污染主线</b>）：<br>• 独立载入其世界书完整档案、当前政治压力与你我专属密谈记忆<br>• 其余未在场委员绝对不知晓此处对话内容<br>• 谈妥的条件与默契将自动反哺主线导演与该委员的后台决策；同盟/友善委员还可在此受邀直接发起主席团联名议案</div>`
+ }).join(''):`<div class="dir-empty">这是你与 <b>${esc(who)}</b> 的一对一加密红机频道（<b>0 AP · 不推进时间</b>）：<br>• 本频道严格保密，其余委员无从知晓<br>• 谈妥的默契与条件将持续影响局势；盟友还可在此受邀发起主席团联名提案</div>`
 
  el.innerHTML=`<div class="dir-head pc-head">
   <div><div class="meta">一对一加密频道 · 0 AP · 独立档案与记忆</div><h3>红机密谈 · ${esc(who)}</h3></div>
@@ -1317,7 +1317,7 @@ function renderPrivateChatDrawer(){
    <div class="pc-prof-press">底线条件：${esc(seat.pressure||'暂无公开条件')}${seat.conditionMet?' <em>[已写入修正案]</em>':''}</div>
   </div>
  </div>
- <details class="pc-mem-box"><summary>查看该委员专属私人记忆档案（${privMem?'已记录 '+privMem.length+' 字':'尚无密谈记忆'}）</summary><div class="pc-mem-txt">${privMem?esc(privMem):'尚未与该委员进行过一对一私聊；开始密谈后，模型将持续在此维护只属于你们两人的专属记忆上下文。'}</div></details>
+ <details class="pc-mem-box"><summary>密谈纪要（${privMem?'已归档 '+privMem.length+' 字':'暂无记录'}）</summary><div class="pc-mem-txt">${privMem?esc(privMem):'尚未与该委员进行过加密私聊；重要约定与试探结果将自动归档于此。'}</div></details>
  ${isDemo?'<div class="dir-warn">当前为本地演示模式，私聊仅提供预设回复；接入大模型即可启用完整独立记忆与深度心理博弈。<button type="button" id="pcOpenCfg">去配置模型</button></div>':''}
  ${!active?'<div class="dir-warn">该委员当前处于「'+esc(m?.状态||'缺席')+'」状态，无法建立私密通信。</div>':''}
  <div class="dir-log pc-log" id="pcLog">${msgHtml}</div>
@@ -1501,7 +1501,7 @@ function play(i=g.log.length-1){
  }
  function args(){
  const k=val('kind'),arg=(a,b,c)=>field(a,sel(b,c))
- $('#text').placeholder=k==='表决政敌议案'?'补充你在红木长桌上的当场反驳或表态发言（可选，本轮 0 AP 立即逐席唱票）。':k==='应对危机'?'描述你如何反驳、周旋或亮出底牌化解眼前危机（可选，将按下方所选属性过 0 AP 反应检定）。':k==='主席团表决'?'留空=表决主线「推举治丧主席」授权；输入文字=自拟决议（如：限制保卫部须报批 / 写入修正案 / 对凯恩合法立案审查 / 推举代理主席），AI与规则将自动识别并执行！':k==='自由讨论'?'输入想讨论或质询的话，或选右侧地点直接动身前往（0 AP，不跳时间）。':k==='自由行动'?'直接用自然语言下达任意政令、外交、放风或布局，并选下方主检定属性（耗 1 AP）。':k==='游说委员'||k==='缔结同盟'?'输入你想向对方提出的条件或承诺（若勾选「同时提议结盟」，将写入正式盟约条款）。':'补充本轮行动的具体话术或要求（可选）。'
+ $('#text').placeholder=k==='表决政敌议案'?'补充你在红木长桌上的当场表态或反驳发言（可选，0 AP 即时唱票）。':k==='应对危机'?'描述你如何反驳、周旋或亮出底牌化解危机（可选，0 AP 反应检定）。':k==='主席团表决'?'留空=表决「推举治丧主席」；输入文字=自拟主席团决议（如限制部门、写入修正案、立案审查、推举代理主席）。':k==='自由讨论'?'输入想议论或质询的话，或选右侧地点直接动身前往（0 AP，不推进时间）。':k==='自由行动'?'输入你想下达的政令、放风、拆台或布局（1 AP）。':k==='游说委员'||k==='缔结同盟'?'输入你想向对方提出的条件或承诺（若勾选「同时提议结盟」，将写入正式盟约条款）。':'补充本轮行动的具体话术或要求（可选）。'
  const unusedFiles=Object.keys(h.机密档案库).filter(x=>!h.机密档案库[x].已使用&&!h.机密档案库[x].已销毁)
  const placeOpts=[['','保持原地（当前：'+(w.地点||'中央书记处')+'）'],...SCENE_PLACE_LIST.map(p=>[p,p+(p===w.地点?'（当前）':'')])]
  const discussWhoOpts=[['全体在场','全体在场委员（仅与同处「'+(w.地点||'当前地点')+'」者面对面议事）'],...Object.keys(s.主席团成员).map(n=>{const loc=g.seats?.[n]?.location||'联邦大厦';const same=loc===(w.地点||'一号官邸');return [n,n+'（'+(same?'同场 · '+loc:loc+' · 红机专线')+'）']})]
@@ -1638,7 +1638,7 @@ function play(i=g.log.length-1){
    failEff=`<ul><li>未能凑齐过半 4 票，代理主席授权暂缓</li><li>同盟阵营暂遇阻力（若我方当场投反对，${esc(sponsorShort)} 态度 −12）</li><li>建议继续拉拢摇摆席位或耗 5 政资会前稳票</li></ul>`
   }else if(pm.type==='ally_restraint_enemy'){
    const tgtShort=(pm.target||'敌对委员').split('·').at(-1)
-   passEff=`<ul><li>对 <b>${esc(tgtShort)}</b> 施加硬性程序锁死，其<b>阴谋 −15、威信 −6</b></li><li>我方<b>合法性 +6</b>，${esc(sponsorShort)} 态度 +6</li><li>若对方后续违反禁令擅自暗动，将大概率遭程序截获曝光</li></ul>`
+   passEff=`<ul><li>对 <b>${esc(tgtShort)}</b> 施加程序约束，其<b>阴谋 −15、威信 −6</b></li><li>我方<b>合法性 +6</b>，${esc(sponsorShort)} 态度 +6</li><li>若对方后续违反禁令擅自暗动，将大概率遭程序截获曝光</li></ul>`
    failEff=`<ul><li>未能锁定目标越权行为，对方仍可在幕后自由活动</li><li>同盟联名提案未过半（若我方投反对，${esc(sponsorShort)} 态度 −12）</li></ul>`
   }else if(pm.type==='ally_joint_law'){
    passEff=`<ul><li>满足 <b>${esc(sponsorShort)}</b> 核心政治诉求，其<b>态度 +10</b></li><li>我方<b>合法性 +8、政治资本 +5</b>，并拉动其对应全会票仓 <b>+10</b></li><li>正式写入共同执政决议，巩固长线同盟</li></ul>`
