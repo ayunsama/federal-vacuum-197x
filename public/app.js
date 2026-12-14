@@ -1443,9 +1443,7 @@ function play(i=g.log.length-1){
  const defaultKind=pm?'表决政敌议案':hasCrisis?'应对危机':coup?'军推':'自由讨论'
  const pmSponsorObj=pm?data.people.find(p=>p.姓名===pm.sponsor):null
  const pmIsCrisis=!!pm?.isCrisis
- const pmTitleTag=pmIsCrisis?'🚨 紧急提案（0 AP 即时唱票）':pm?.isAlly?'🤝 同盟联名提案（0 AP 即时唱票）':'🏛 政敌突发提案（0 AP 即时表决）'
- const pmStyle=pmIsCrisis?'style="border-color:rgba(232,140,68,.75);background:rgba(160,72,24,.14)"':pm?.isAlly?'style="border-color:rgba(216,166,72,.55);background:rgba(216,166,72,.08)"':''
- const pmBox=pm?`<div class="rival-motion-box" ${pmStyle}>${pmSponsorObj?img(pmSponsorObj.id):''}<div><b>${pmTitleTag} · ${esc(pm.sponsor)} 动议《${esc(pm.title)}》</b><p>${esc(pm.text)}</p><small>${esc(pm.passHint||(pm.isAlly?'请在下方附议赞成，可耗 5 政资紧急拉拢 1 席促成过半。':'请在下方选择反对/赞成/弃权，可耗 5 政资紧急拉拢 1 席。'))}</small></div></div>`:''
+ const pmBox=pm?`<div id="pmBallotHost"></div>`:''
  const coupLeaderObj=coup?data.people.find(p=>p.姓名===coup.leader):null
  const coupCaptured=coup?(g.wargameNodes||[]).filter(n=>n.owner==='进攻部队').length:0
  const coupBox=coup?`<div class="rival-motion-box" style="border-color:rgba(232,76,61,.85);background:rgba(180,32,24,.18)">${coupLeaderObj?img(coupLeaderObj.id):''}<div><b>⚔️ 终局午夜反扑 · ${esc(coup.leader)} 发动武装政变！（剩余 ${esc(coup.roundsLeft)} 轮）</b><p>全会虽已追认你的任命，但未获清算的 ${esc(coup.leader)} 悍然宣布「国家紧急状态」封锁首都！你必须平定反扑才能真正坐稳最高主席之位。</p><small>平叛条件（任选其一）：掌控首都军推节点 <b>${coupCaptured}/3</b> ｜ 连续成功反制行动 <b>${esc(coup.counterScore||0)}/2</b>（军推/隔离审查/应对危机/1v1 技能/调查） ｜ 直接隔离抓捕或击溃主谋</small></div></div>`:''
@@ -1538,10 +1536,185 @@ function play(i=g.log.length-1){
   const warnClass=spec.dossier&&(spec.dossier.可能伪造||spec.dossier.伪造确认)?'warn':''
   $('#actionPreview').innerHTML=`<div class="ap-compact"><span class="ap-tag">${esc(spec.k)} · ${esc(spec.cost)}</span><span><b>效果：</b>${esc(spec.ok)}</span><span class="${warnClass}"><b>提示：</b>${esc(spec.risk)}</span></div>`
  }
- $('#kind').onchange=()=>{args();previewAction()}
- $('#args').onchange=()=>{syncQuickPills();previewAction()}
- document.querySelectorAll('.qa-pill').forEach(b=>b.onclick=()=>{$('#kind').value=b.dataset.kind;args();previewAction()})
- args();previewAction()
+ function renderBallotSheet(){
+  const host=$('#pmBallotHost')
+  if(!host||!pm)return
+  const defChoice=pm.isCrisis?'赞成':pm.isAlly?'赞成':'反对'
+  const curChoice=val('voteChoice')||defChoice
+  const curLobby=val('lobbyTarget')||''
+  const canAffordLobby=(h.政治资源?.政治资本??0)>=5
+  const sponsorShort=pm.sponsor.split('·').at(-1)
+  const playerObj=data.people.find(p=>p.姓名===h.姓名)||{id:'gregory'}
+  const themeCls=pm.isCrisis?'crisis':pm.isAlly?'ally':'rival'
+  const badgeText=pm.isCrisis?'紧急提案 · 0 AP 即时唱票':pm.isAlly?'同盟联名提案 · 0 AP 即时唱票':'主席团突发提案 · 0 AP 即时唱票'
+  const docketNo='PRES-'+String(w.天数||1).padStart(2,'0')+'-'+String(g.turn||1).padStart(2,'0')
+
+  // 智能拆解条款（把「一、...；二、...」或分号隔开的议案拆为规范公文条款行）
+  const rawClauses=String(pm.text||'').split(/[；;]\s*(?=[一二三四五六七八九十\d]+[、.．])|[；;]\s*/).map(x=>x.trim()).filter(Boolean)
+  const clausesHtml=rawClauses.length>1
+   ?`<ol class="ballot-clauses">${rawClauses.map(c=>`<li>${esc(c.replace(/^[一二三四五六七八九十\d]+[、.．]\s*/,''))}</li>`).join('')}</ol>`
+   :`<p class="ballot-body-txt">${esc(pm.text)}</p>`
+
+  // 逐席预测（与 council.js 唱票逻辑对齐，实时响应玩家表态与紧急拉票）
+  let estYes=curChoice==='赞成'?1:0,estNo=curChoice==='反对'?1:0,estSwing=curChoice==='弃权'?1:0
+  const seatRows=[]
+  // 第 1 行：我方表态（带内置快捷切换按钮）
+  seatRows.push(`<tr class="bs-row self">
+   <td><div class="bs-who">${img(playerObj.id)}<div><b>${esc(h.姓名)}</b><small>${esc(h.职务||'我方席位')} · <b>我方</b></small></div></div></td>
+   <td><span class="bs-meta-tag self">本席表决</span><span class="bs-meta-sub">${esc(w.地点||'华盛顿')}</span></td>
+   <td><div class="bs-choice-pills">${['赞成','反对','弃权'].map(ch=>`<button type="button" class="bs-pill ${curChoice===ch?'on '+({赞成:'yes',反对:'no',弃权:'abs'}[ch]):''}" data-bs-vote="${ch}">${ch}</button>`).join('')}</div></td>
+   <td><span class="bs-note">${curChoice==='赞成'?'我方附议支持，可带动同盟与摇摆席位':curChoice==='反对'?'我方明确反对，力阻该项提案通过':'我方暂且弃权观望，静观其余六席角力'}</span></td>
+  </tr>`)
+
+  // 其余 6 席：提案人置顶，其余按在任状态排列
+  const otherNames=Object.keys(s.主席团成员).sort((a,b)=>(a===pm.sponsor?-1:b===pm.sponsor?1:0))
+  for(const n of otherNames){
+   const a=s.主席团成员[n]
+   const pObj=data.people.find(p=>p.姓名===n)||{id:'gregory'}
+   const loc=g.seats?.[n]?.location||'联邦大厦'
+   const isSp=n===pm.sponsor
+   const isPact=!!g.pacts?.[n]
+   const isRestr=!!g.restraints?.[n]
+   const isLob=curLobby===n
+   if(a.状态!=='在任'){
+    seatRows.push(`<tr class="bs-row off">
+     <td><div class="bs-who">${img(pObj.id)}<div><b>${esc(n)}</b><small>${esc(a.状态)}</small></div></div></td>
+     <td><span class="bs-meta-tag off">${esc(a.状态)}</span></td>
+     <td><span class="bs-lean off">缺席无票</span></td>
+     <td><span class="bs-note">当前已不在任，不计入有效唱票</span></td>
+    </tr>`)
+    continue
+   }
+   if(isSp){
+    estYes++
+    seatRows.push(`<tr class="bs-row sponsor">
+     <td><div class="bs-who">${img(pObj.id)}<div><b>${esc(n)}</b><small>本案提案人</small></div></div></td>
+     <td><span class="bs-meta-tag ${isPact?'ally':'sp'}">${isPact?'我方同盟':'提案发起方'}</span><span class="bs-meta-sub">态度 ${esc(a.对玩家态度)} · ${esc(loc)}</span></td>
+     <td><span class="bs-lean yes">确定赞成</span></td>
+     <td><span class="bs-note">消耗 1 AP 正式递案，必然投赞成票</span></td>
+    </tr>`)
+    continue
+   }
+   const link=(g.links||[]).find(e=>[e.a,e.b].includes(n)&&[e.a,e.b].includes(pm.sponsor))
+   let score=0
+   if(pm.isAlly){
+    score=(isPact?28:0)+Math.round(a.对玩家态度*0.5)+(link?.allied?18:0)+Math.round((link?.trust||0)*0.3)+(pm.type==='crisis_truce'?12:0)-(n===pm.target?45:0)
+    if(curChoice==='反对')score-=25
+    if(isLob)score+=(curChoice==='赞成'?32:curChoice==='反对'?-30:0)
+   }else{
+    score=(link?.allied?30:0)+Math.round((link?.trust||0)*0.45)-Math.round(a.对玩家态度*0.45)-(isPact?24:0)
+    if(curChoice==='赞成')score+=16
+    if(isLob)score+=(curChoice==='反对'?-30:curChoice==='赞成'?30:0)
+   }
+   let leanCls='swing',leanTxt='摇摆观望',reasonTxt='双方拉锯，临场表态存在变数'
+   if(score>=14){
+    estYes++;leanCls='yes';leanTxt=isLob?'拉拢→赞成':'倾向赞成'
+    reasonTxt=isLob?'已投入 5 政资会前稳住，大概率投赞成':pm.isAlly?(isPact?'同盟立场一致，支持联名提案':'对当前局势持配合态度'):(link?.allied?'与提案人结盟，大概率附议':'对我方态度偏冷，倾向附议提案')
+   }else if(score<=-10){
+    estNo++;leanCls='no';leanTxt=isLob?'拉拢→反对':'倾向反对'
+    reasonTxt=isLob?'已投入 5 政资会前稳住，大概率投反对':n===pm.target?'本案矛头直指该席，必然强烈抵制':isPact?'基于我方同盟默契，大概率站队我方':'对提案动机存疑，倾向反对'
+   }else{
+    estSwing++
+    reasonTxt=isLob?'已投入 5 政资施压，但仍受临场波动影响':'态度居中，是决定是否过 4 票的关键摇摆席'
+   }
+   const relTag=isPact?'<span class="bs-meta-tag ally">同盟</span>':isRestr?'<span class="bs-meta-tag bound">受约束</span>':link?.allied?'<span class="bs-meta-tag warn">连线提案方</span>':`<span class="bs-meta-tag">态度 ${esc(a.对玩家态度)}</span>`
+   const lobBtn=`<button type="button" class="bs-lobby-btn ${isLob?'active':''}" data-bs-lobby="${esc(n)}" ${!isLob&&!canAffordLobby?'disabled title="政治资本不足 5"':''}>${isLob?'✓ 已选拉拢（点此取消）':'+ 紧急拉拢 (5政资)'}</button>`
+   seatRows.push(`<tr class="bs-row ${isLob?'lobbied':''}">
+    <td><div class="bs-who">${img(pObj.id)}<div><b>${esc(n)}</b><small>${esc(loc)}</small></div></div></td>
+    <td>${relTag}<span class="bs-meta-sub">${esc(g.seats?.[n]?.publicStance||'观望')}</span></td>
+    <td><span class="bs-lean ${leanCls}">${leanTxt}</span></td>
+    <td><div class="bs-action-cell"><span class="bs-note">${esc(reasonTxt)}</span>${lobBtn}</div></td>
+   </tr>`)
+  }
+
+  // 影响研判矩阵（严格遵守大危机紧急提案去剧透原则）
+  let passEff='',failEff=''
+  if(pm.isCrisis){
+   const cLabel=pm.crisisData?.label||'当前危局'
+   passEff=`<ul><li>可能迅速缓解<b>「${esc(cLabel)}」</b>，稳住短期局势</li><li>提案方 <b>${esc(sponsorShort)}</b> 将按条款获得相应政治声望或特别授权</li><li>决议正式写入《主席团生效决议》，持续约束后续局势</li></ul>`
+   failEff=`<ul><li>维持现有主席团程序制衡，阻断条款所涉新增权限</li><li><b>「${esc(cLabel)}」</b>在短期内仍未解决，可能继续发酵并考验各方应对</li><li>我方表态将直接影响提案方与同僚对我方「大局观」的观感</li></ul>`
+  }else if(pm.type==='ally_nominate'){
+   passEff=`<ul><li>直接授予我方<b>主席团正式授权（代理主席）</b>，解锁中央全会决战</li><li>我方<b>合法性 +12、政治资本 +6</b>，${esc(sponsorShort)} 态度 +8</li><li>决议归档生效，稳固同盟执政势能</li></ul>`
+   failEff=`<ul><li>未能凑齐过半 4 票，代理主席授权暂缓</li><li>同盟阵营暂遇阻力（若我方当场投反对，${esc(sponsorShort)} 态度 −12）</li><li>建议继续拉拢摇摆席位或耗 5 政资会前稳票</li></ul>`
+  }else if(pm.type==='ally_restraint_enemy'){
+   const tgtShort=(pm.target||'敌对委员').split('·').at(-1)
+   passEff=`<ul><li>对 <b>${esc(tgtShort)}</b> 施加硬性程序锁死，其<b>阴谋 −15、威信 −6</b></li><li>我方<b>合法性 +6</b>，${esc(sponsorShort)} 态度 +6</li><li>若对方后续违反禁令擅自暗动，将大概率遭程序截获曝光</li></ul>`
+   failEff=`<ul><li>未能锁定目标越权行为，对方仍可在幕后自由活动</li><li>同盟联名提案未过半（若我方投反对，${esc(sponsorShort)} 态度 −12）</li></ul>`
+  }else if(pm.type==='ally_joint_law'){
+   passEff=`<ul><li>满足 <b>${esc(sponsorShort)}</b> 核心政治诉求，其<b>态度 +10</b></li><li>我方<b>合法性 +8、政治资本 +5</b>，并拉动其对应全会票仓 <b>+10</b></li><li>正式写入共同执政决议，巩固长线同盟</li></ul>`
+   failEff=`<ul><li>共同立法未能过半落地，对应票仓与政治红利落空</li><li>若我方投反对否决盟友提案，${esc(sponsorShort)} 态度 −12</li></ul>`
+  }else if(pm.type==='restraint'){
+   passEff=`<ul><li>写入生效决议制约我方职权，我方<b>合法性 −10、政治资本 −5</b></li><li>大幅削弱我方在主席团的主动话语权</li></ul>`
+   failEff=`<ul><li>成功挫败政敌发难，我方<b>合法性 +5</b></li><li>提案人 <b>${esc(sponsorShort)} 阴谋 −12、威信 −4</b></li></ul>`
+  }else if(pm.type==='seize'){
+   passEff=`<ul><li><b>${esc(sponsorShort)}</b> 夺取阶段主导权（<b>威信 +8、阴谋 +15</b>）</li><li>我方<b>合法性 −12</b>，对方将主导后续国丧议程</li></ul>`
+   failEff=`<ul><li>打断对方抢权企图，我方<b>合法性 +5</b></li><li><b>${esc(sponsorShort)} 阴谋 −12、威信 −4</b></li></ul>`
+  }else{
+   passEff=`<ul><li><b>${esc(sponsorShort)}</b> 借决议扩充本系威信 <b>+5</b></li><li>若我方顺势投<b>赞成</b>，可换取对方<b>态度 +14</b> 达成妥协</li></ul>`
+   failEff=`<ul><li>否决对方派系提案，我方<b>合法性 +5</b></li><li><b>${esc(sponsorShort)} 阴谋 −12、威信 −4</b></li></ul>`
+  }
+
+  const totalSeats=Math.max(1,estYes+estNo+estSwing)
+  const pYes=Math.round(estYes/totalSeats*100),pSw=Math.round(estSwing/totalSeats*100),pNo=Math.max(0,100-pYes-pSw)
+  const passVerdict=estYes>=4?'<span class="bs-verdict pass">预估过半（≥ 4 票）</span>':(estYes+estSwing>=4?'<span class="bs-verdict close">胜负悬一线（看摇摆席）</span>':'<span class="bs-verdict fail">预估未过半（< 4 票）</span>')
+
+  host.innerHTML=`<div class="ballot-sheet ${themeCls}">
+   <div class="bs-head">
+    <div class="bs-head-l">
+     <span class="bs-docket">${esc(docketNo)} · 第 ${esc(w.天数)} 天 ${esc(w.时刻)}</span>
+     <span class="bs-badge ${themeCls}">${esc(badgeText)}</span>
+    </div>
+    <div class="bs-head-r">${passVerdict}</div>
+   </div>
+   <div class="bs-agenda">
+    <div class="bs-sponsor-col">${pmSponsorObj?img(pmSponsorObj.id):''}</div>
+    <div class="bs-agenda-body">
+     <div class="bs-agenda-meta">提案席位：<b>${esc(pm.sponsor)}</b>　｜　表决范围：最高主席团 7 席（≥ 4 票生效）</div>
+     <h3 class="bs-title">《${esc(pm.title)}》</h3>
+     ${clausesHtml}
+    </div>
+   </div>
+   <div class="bs-meter">
+    <div class="bs-meter-top">
+     <span>战前票数预估（含临场波动）</span>
+     <span><b class="c-yes">赞成 ${estYes}</b> · <b class="c-sw">观望 ${estSwing}</b> · <b class="c-no">反对 ${estNo}</b>　｜　过半门槛：4 票</span>
+    </div>
+    <div class="bs-bar-track">
+     <i class="seg-yes" style="width:${pYes}%"></i>
+     <i class="seg-sw" style="width:${pSw}%"></i>
+     <i class="seg-no" style="width:${pNo}%"></i>
+     <span class="bs-threshold" style="left:57.14%" title="法定过半线：4 / 7 席"></span>
+    </div>
+   </div>
+   <div class="bs-table-wrap">
+    <table class="ballot-table">
+     <thead><tr><th>主席团席位</th><th>立场 / 所在</th><th>预估倾向</th><th>动因与会前紧急拉票</th></tr></thead>
+     <tbody>${seatRows.join('')}</tbody>
+    </table>
+   </div>
+   <div class="bs-impact-grid">
+    <div class="bs-impact-card pass"><div class="bs-imp-head">▲ 若议案通过（≥ 4 票）可能施加的影响</div>${passEff}</div>
+    <div class="bs-impact-card fail"><div class="bs-imp-head">▼ 若议案否决（&lt; 4 票）可能施加的影响</div>${failEff}</div>
+   </div>
+  </div>`
+
+  host.querySelectorAll('[data-bs-vote]').forEach(btn=>btn.onclick=()=>{
+   if($('#kind')&&$('#kind').value!=='表决政敌议案'){$('#kind').value='表决政敌议案';args()}
+   if($('#voteChoice'))$('#voteChoice').value=btn.dataset.bsVote
+   syncQuickPills();previewAction();renderBallotSheet()
+  })
+  host.querySelectorAll('[data-bs-lobby]').forEach(btn=>btn.onclick=()=>{
+   if($('#kind')&&$('#kind').value!=='表决政敌议案'){$('#kind').value='表决政敌议案';args()}
+   if($('#lobbyTarget')){
+    $('#lobbyTarget').value=$('#lobbyTarget').value===btn.dataset.bsLobby?'':btn.dataset.bsLobby
+   }
+   syncQuickPills();previewAction();renderBallotSheet()
+  })
+ }
+ $('#kind').onchange=()=>{args();previewAction();renderBallotSheet()}
+ $('#args').onchange=()=>{syncQuickPills();previewAction();renderBallotSheet()}
+ document.querySelectorAll('.qa-pill').forEach(b=>b.onclick=()=>{$('#kind').value=b.dataset.kind;args();previewAction();renderBallotSheet()})
+ args();previewAction();renderBallotSheet()
  document.querySelectorAll('.opt').forEach(el=>el.onclick=()=>{
   const txt=v.options[+el.dataset.k]||''
   $('#text').value=txt;$('#text').focus()

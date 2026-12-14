@@ -427,3 +427,92 @@ dialog:has(.tut-shell) section{height:100%;display:flex;flex-direction:column}
  .qa-pill{flex:1 1 calc(50% - 6px)}
  .model-url-row,.model-combo{grid-template-columns:1fr}
 }
+
+/* 主席团正式唱票议程表 (Presidium Official Roll-Call Ballot Sheet) */
+.ballot-sheet{margin:10px 0 14px;background:linear-gradient(180deg,#181c20 0%,#121619 100%);border:1px solid #d4a24c66;border-top:3px solid var(--red);border-radius:4px;overflow:hidden;box-shadow:0 8px 24px #00000055}
+.ballot-sheet.ally{border-color:#d4a24c88;border-top-color:#e5b961}
+.ballot-sheet.crisis{border-color:#e88c4488;border-top-color:#e88c44}
+.bs-head{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;padding:9px 14px;background:linear-gradient(90deg,#231715,#171c21);border-bottom:1px solid #ffffff16}
+.ballot-sheet.ally .bs-head{background:linear-gradient(90deg,#241f14,#161b20)}
+.ballot-sheet.crisis .bs-head{background:linear-gradient(90deg,#2a1b12,#171b20)}
+.bs-head-l{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.bs-docket{font:700 11px/1.3 Consolas,monospace;letter-spacing:.06em;color:#a89f8f;padding:2px 7px;background:#0d1114;border:1px solid #ffffff1a;border-radius:2px}
+.bs-badge{font:700 11.5px/1.3 var(--serif);padding:2px 9px;border-radius:2px;background:#3a1916;border:1px solid #d9524488;color:#ffb4a8}
+.bs-badge.ally{background:#2d2413;border-color:#d4a24c88;color:#f5d288}
+.bs-badge.crisis{background:#342012;border-color:#e88c4499;color:#ffd099}
+.bs-verdict{font:700 11.5px Consolas,monospace;padding:3px 9px;border-radius:2px}
+.bs-verdict.pass{background:#122c20;border:1px solid #49b37c77;color:#8ae6b6}
+.bs-verdict.close{background:#2e2512;border:1px solid #d4a24c88;color:#f4cf7a}
+.bs-verdict.fail{background:#341515;border:1px solid #d9524488;color:#ff9e94}
+.bs-agenda{display:flex;gap:13px;align-items:flex-start;padding:13px 14px;border-bottom:1px solid #ffffff12;background:#14181c}
+.bs-sponsor-col .portrait{width:54px;height:54px;border-radius:50%;border:2px solid var(--gold);flex-shrink:0;box-shadow:0 2px 10px #00000066}
+.bs-agenda-body{flex:1;min-width:0}
+.bs-agenda-meta{font-size:11.5px;color:#a9a192;margin-bottom:4px}
+.bs-agenda-meta b{color:#ebd3a0}
+.bs-title{margin:0 0 8px;font:700 15.5px/1.35 var(--serif);color:#f7ebd4;letter-spacing:.02em}
+.ballot-body-txt{margin:0;font-size:13px;line-height:1.65;color:#dfd6c7}
+.ballot-clauses{margin:0;padding:0 0 0 20px;display:flex;flex-direction:column;gap:5px;font-size:12.8px;line-height:1.6;color:#e5dccd}
+.ballot-clauses li{padding:4px 8px;background:#0f1316;border-left:2px solid #d4a24c66;border-radius:2px}
+.bs-meter{padding:10px 14px;background:#101418;border-bottom:1px solid #ffffff12}
+.bs-meter-top{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;font-size:11.5px;color:#a9a192;margin-bottom:6px}
+.bs-meter-top .c-yes{color:#7ee2ae}
+.bs-meter-top .c-sw{color:#f0ca78}
+.bs-meter-top .c-no{color:#ff8f85}
+.bs-bar-track{position:relative;display:flex;height:9px;background:#0a0d10;border:1px solid #ffffff18;border-radius:2px;overflow:visible}
+.bs-bar-track i{display:block;height:100%;transition:width .25s ease}
+.bs-bar-track .seg-yes{background:linear-gradient(90deg,#2d8a5e,#49b37c)}
+.bs-bar-track .seg-sw{background:linear-gradient(90deg,#8d6e32,#c9a04c)}
+.bs-bar-track .seg-no{background:linear-gradient(90deg,#9b3228,#d95244)}
+.bs-threshold{position:absolute;top:-4px;bottom:-4px;width:2px;background:#fff3d6;box-shadow:0 0 6px #ffd479;pointer-events:none}
+.bs-table-wrap{overflow-x:auto}
+.ballot-table{width:100%;border-collapse:collapse;font-size:12.5px}
+.ballot-table th{text-align:left;padding:7px 12px;font:700 11px/1.3 Consolas,monospace;letter-spacing:.05em;color:#9f9788;background:#0e1215;border-bottom:1px solid #ffffff18;white-space:nowrap}
+.ballot-table td{padding:8px 12px;border-bottom:1px solid #ffffff0d;vertical-align:middle}
+.ballot-table tr:last-child td{border-bottom:none}
+.bs-row.self{background:#182026}
+.bs-row.sponsor{background:#1e1914}
+.bs-row.lobbied{background:#231e12}
+.bs-row.off{opacity:.52}
+.bs-who{display:flex;align-items:center;gap:8px;min-width:140px}
+.bs-who .portrait{width:32px;height:32px;border-radius:50%;border:1px solid #d4a24c66;flex-shrink:0}
+.bs-who b{display:block;font-size:12.5px;color:#f1e8d8;line-height:1.25}
+.bs-who small{display:block;font-size:11px;color:#9e9789}
+.bs-meta-tag{display:inline-block;padding:1px 6px;font-size:11px;border-radius:2px;background:#1e2429;border:1px solid #ffffff1c;color:#c9c1b3;margin-right:4px}
+.bs-meta-tag.self{background:#19313d;border-color:#5bb5d866;color:#9de2ff}
+.bs-meta-tag.ally{background:#142d21;border-color:#49b37c66;color:#8ee7b9}
+.bs-meta-tag.sp{background:#312214;border-color:#d4a24c77;color:#f5cf83}
+.bs-meta-tag.bound{background:#2a1929;border-color:#b86ec266;color:#e4b2eb}
+.bs-meta-tag.warn{background:#331917;border-color:#d9524466;color:#ffa59c}
+.bs-meta-tag.off{background:#1a1c1e;color:#878178}
+.bs-meta-sub{display:block;font-size:11px;color:#8f887b;margin-top:2px}
+.bs-lean{display:inline-block;padding:2px 8px;font:700 11.5px/1.4 var(--serif);border-radius:2px;white-space:nowrap}
+.bs-lean.yes{background:#132f22;border:1px solid #49b37c88;color:#86ebb6}
+.bs-lean.no{background:#351615;border:1px solid #d9524488;color:#ffa096}
+.bs-lean.swing{background:#2d2412;border:1px solid #d4a24c77;color:#f3cf7c}
+.bs-lean.off{background:#1b1d20;border:1px solid #ffffff18;color:#8a847b}
+.bs-choice-pills{display:inline-flex;gap:4px}
+.bs-pill{padding:3px 9px!important;font-size:11.5px!important;background:#11161a!important;border:1px solid #ffffff22!important;color:#bfb7a8!important;border-radius:2px!important;cursor:pointer;line-height:1.3!important}
+.bs-pill.on.yes{background:#18422d!important;border-color:#49b37c!important;color:#9cf2c5!important;font-weight:700}
+.bs-pill.on.no{background:#481917!important;border-color:#e05a4b!important;color:#ffb4ab!important;font-weight:700}
+.bs-pill.on.abs{background:#3c2f14!important;border-color:#e0b052!important;color:#ffe09c!important;font-weight:700}
+.bs-action-cell{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.bs-note{font-size:11.8px;color:#bdb5a6;line-height:1.45}
+.bs-lobby-btn{padding:2px 8px!important;font-size:11px!important;background:#192026!important;border:1px solid #d4a24c55!important;color:#e7c67f!important;border-radius:2px!important;cursor:pointer;white-space:nowrap}
+.bs-lobby-btn:hover:not(:disabled){background:#2c2414!important;border-color:#f0c46c!important}
+.bs-lobby-btn.active{background:#3a2b10!important;border-color:#f3c969!important;color:#ffeaad!important;font-weight:700}
+.bs-lobby-btn:disabled{opacity:.4;cursor:not-allowed}
+.bs-impact-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:11px 14px;background:#0f1316;border-top:1px solid #ffffff16}
+.bs-impact-card{padding:9px 11px;border-radius:3px;border:1px solid #ffffff14;background:#14191d}
+.bs-impact-card.pass{border-left:3px solid #49b37c}
+.bs-impact-card.fail{border-left:3px solid #d95244}
+.bs-imp-head{font:700 11.5px/1.35 var(--serif);margin-bottom:6px;letter-spacing:.02em}
+.bs-impact-card.pass .bs-imp-head{color:#8ae6b6}
+.bs-impact-card.fail .bs-imp-head{color:#ffa298}
+.bs-impact-card ul{margin:0;padding:0 0 0 16px;font-size:12px;line-height:1.58;color:#d6cebf}
+.bs-impact-card li{margin-bottom:3px}
+.bs-impact-card li:last-child{margin-bottom:0}
+@media(max-width:760px){
+ .bs-impact-grid{grid-template-columns:1fr}
+ .bs-agenda{flex-direction:column}
+ .ballot-table th:nth-child(2),.ballot-table td:nth-child(2){display:none}
+}
