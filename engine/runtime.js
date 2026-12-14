@@ -316,6 +316,8 @@
       if (kind === '军推') return firstValidCg('capital_martial_law', 'guards_base')
       if (kind === '隔离审查') return firstValidCg('ending_purged', 'council_clash', 'gray_house')
       if (kind === '议场发言') return firstValidCg('council_clash', SCENE_PLACES[w.地点], 'federal_hall')
+      if (/白令海|罗斯拉维亚|核戒备/.test(textAll)) return firstValidCg('cold_sea_strait', 'guards_base', SCENE_PLACES[w.地点])
+      if (/全联邦总罢工|瓦尔登工潮|钢厂罢工/.test(textAll)) return firstValidCg('october_works', 'red_star_square', SCENE_PLACES[w.地点])
       if (/红匣子/.test(textAll)) return firstValidCg('red_box', SCENE_PLACES[w.地点])
       if (/七号清查令|暗格|遗嘱/.test(textAll)) return firstValidCg('order_seven', 'secret_dossier', SCENE_PLACES[w.地点])
       if (/03:17|抢救记录|尸检|病历/.test(textAll)) return firstValidCg('medical_record', 'werner_death')
@@ -652,8 +654,10 @@
         const isAllyMotion = !!res.motion.isAlly
         const isCrisisTruce = res.motion.type === 'crisis_truce'
         const isCrisisPoison = res.motion.type === 'crisis_poison'
-        guard(s); g.turn++; council.sync(g); council.syncWorldNarrativeState(g, names); council.brief(g, kind)
-        if (pr.合法性 <= 0 || h.身份状态 !== '在任') council.evaluateEnding(g, names)
+        guard(s); g.turn++; council.sync(g); council.syncWorldNarrativeState(g, names)
+        const voteEsc = council.checkCrisisEscalation(g, names, res.receipts, false)
+        council.brief(g, kind)
+        if (voteEsc || pr.合法性 <= 0 || h.身份状态 !== '在任') council.evaluateEnding(g, names)
         const motionPrefix = (isCrisisTruce || isCrisisPoison) ? '表决紧急提案《' : isAllyMotion ? '表决同盟联名议案《' : '表决政敌议案《'
         const action = motionPrefix + res.motion.title + '》（我方：' + res.choice + (res.lobbied ? ' · 紧急拉拢' + res.lobbied.split('·').at(-1) : '') + '）' + (t ? ' ' + t : '')
         let next = {
@@ -739,10 +743,10 @@
         const rival = active.find(n => crisisText.includes(n))
         let apPenalty = false
         if (ok) {
-          if (rival) m[rival].阴谋进度 = Math.min(m[rival].阴谋进度, 35)
+          if (rival) m[rival].阴谋进度 = Math.min(m[rival].阴谋进度, 52)
           receipts.push('【反应检定成功 · 0 AP】已化解突发危机「' + crisisText.slice(0, 40) + '」，保住本时段剩余行动点。')
         } else {
-          if (rival) m[rival].阴谋进度 = Math.min(m[rival].阴谋进度, 60)
+          if (rival) m[rival].阴谋进度 = Math.min(m[rival].阴谋进度, 75)
           pr.合法性 = Math.max(0, pr.合法性 - 12)
           if (pr.AP.当前 > 1) {
             runCrisis('@cost(主角,AP=1)')
@@ -752,6 +756,7 @@
           }
           receipts.push('【反应检定失败】危机处置受挫，合法性 ' + (apPenalty ? '−12，周旋耗费 1 AP' : '−16（未强制推进时段）') + '。')
         }
+        const crisisCgHint = council.resolveEscalatedCrisis(g, crisisText, ok, receipts)
         s.待处理事件 = ''
         guard(s); g.turn++; council.sync(g); council.syncWorldNarrativeState(g, names); council.brief(g, kind)
         const crisisCoupState = council.checkEndgameCoup(g, names, '应对危机', receipts, ok)
@@ -768,7 +773,7 @@
             '前往主席团会议厅公开发言稳住局势（行动 · 1 AP）',
             '暂缓锋芒，核验手头机密卷宗（行动 · 1 AP）'
           ],
-          cg: pickAntiRepeatCg(g, 'council_clash', pickFallbackCg(g, kind, receipts, action))
+          cg: pickAntiRepeatCg(g, crisisCgHint || 'council_clash', pickFallbackCg(g, kind, receipts, action))
         }
         if (!demo) {
           const scope = [action, crisisText, w.地点, g.log.at(-1).body.slice(-800)].join(' ')
@@ -1457,8 +1462,12 @@
       const crisis = (W[30] || '').split('\n').filter(l => /^- \d/.test(l))[stage * 4 + tier]?.split('：').pop()?.split('；')[0] || ''
       const lastMainEv = events.find(e => e.type === 'check' || e.type === 'wargame' || e.type === 'vote')
       const mainActionOk = lastMainEv ? (lastMainEv.passed !== false && lastMainEv.ok !== false && lastMainEv.success !== false) : true
+      // 内忧（阴谋 100% 必爆突袭）与外患（白令海/瓦尔登/西欧 85% 警戒与 100% 失控掀桌、通敌留痕 60%/100%）统一裁判
+      const escCollapse = council.checkCrisisEscalation(g, names, receipts, tick)
       const coupState = council.checkEndgameCoup(g, names, kind, receipts, mainActionOk)
-      if (coupState === 'coup_started' || coupState === 'coup_ongoing') {
+      if (escCollapse) {
+        council.evaluateEnding(g, names)
+      } else if (coupState === 'coup_started' || coupState === 'coup_ongoing') {
         // 终局午夜反扑进行中：暂不直接结算胜利，进入首都平叛决战
       } else if (coupState === 'coup_defeated' || coupState === 'coup_lost' || pr.合法性 <= 0 || h.身份状态 !== '在任' || (g.auth && g.ratified) || !w.治丧倒计时小时) {
         council.evaluateEnding(g, names)
@@ -2345,6 +2354,9 @@
 
       const res = council.resolveDispatch(g, names, choiceId, customNote, customFx, customSummary)
       guard(s)
+      const dispCollapse = council.checkCrisisEscalation(g, names, res.notes, false)
+      if (dispCollapse || pr.合法性 <= 0 || h.身份状态 !== '在任') council.evaluateEnding(g, names)
+      council.syncWorldNarrativeState(g, names)
       council.brief(g, '公文签批')
       if (customSummary) {
         g.memory = (String(g.memory || '') + '\n【红头公文签批】第' + w.天数 + '天' + w.时刻 + '签批《' + res.record.title + '》：' + customSummary).slice(-1800)
