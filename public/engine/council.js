@@ -1265,12 +1265,20 @@
     return false
   }
 
+  function presidiumThreshold(g) {
+    const m = g.sd?.主席团成员 || {}
+    const activeRivals = Object.values(m).filter(a => a && a.状态 === '在任').length
+    const activeSeats = 1 + activeRivals
+    const threshold = Math.floor(activeSeats / 2) + 1
+    return { activeSeats, threshold }
+  }
+
   function findStrongestEnemy(g, sponsor, recentContacts = []) {
     const m = g.sd.主席团成员
     return Object.entries(m)
       .filter(([n, a]) => {
         if (n === sponsor || a.状态 !== '在任' || g.pacts?.[n] || g.restraints?.[n]) return false
-        if (!(a.对玩家态度 <= -10 || a.阴谋进度 >= 35)) return false
+        if (!(a.对玩家态度 <= -10 || (a.阴谋进度 >= 50 && a.对玩家态度 < 15))) return false
         if (isMotionOnCooldown(g, 'ally_restraint_enemy::' + n, n)) return false
         if (hasRecentTradeBetween(g, sponsor, n, recentContacts)) return false
         return true
@@ -1645,7 +1653,8 @@
         reasons[n] = '「此事争议过大，我暂且弃权。」'
       }
     }
-    const passed = yes >= 4
+    const { activeSeats, threshold } = presidiumThreshold(g)
+    const passed = yes >= threshold
     const effects = []
     if (motion.type === 'crisis_truce') {
       const cObj = motion.crisisData ? { key: motion.crisisData.key, label: motion.crisisData.label, prov: motion.crisisData.provName ? (g.provinces || []).find(x => x.name === motion.crisisData.provName) : null } : null
@@ -1737,8 +1746,8 @@
         }].slice(-12)
         receipts.push('【同盟联名议案通过】《' + motion.title + '》以 ' + yes + ' 赞成 / ' + no + ' 反对 / ' + abstain + ' 弃权通过！' + effects.join('；'))
       } else {
-        effects.push('同盟联名提案未过半数（需 4 票），建议先拉拢摇摆委员再行推动')
-        receipts.push('【同盟联名议案未获通过】《' + motion.title + '》仅获 ' + yes + ' 票（反对 ' + no + ' / 弃权 ' + abstain + '）未通过。')
+        effects.push('同盟联名提案未过半数（当前 ' + activeSeats + ' 席在任需 ' + threshold + ' 票），建议先拉拢摇摆委员再行推动')
+        receipts.push('【同盟联名议案未获通过】《' + motion.title + '》仅获 ' + yes + '/' + activeSeats + ' 票（反对 ' + no + ' / 弃权 ' + abstain + '，需 ' + threshold + ' 票）未通过。')
       }
     } else if (passed) {
       if (motion.type === 'restraint') {
@@ -1778,7 +1787,7 @@
     g.sessions.push({
       type: 'vote', scope: '主席团', motion: motion.title + '（' + motion.sponsor.split('·').at(-1) + (isAlly ? '联名提案' : '提案') + '）',
       isRival: !isAlly, isAlly, isCustom: true,
-      yes, no, abstain, threshold: 4, passed, votes, reasons, motionText: motion.text, effects,
+      yes, no, abstain, threshold, activeSeats, passed, votes, reasons, motionText: motion.text, effects,
       turn: g.turn + 1, day: w.天数, time: w.时刻
     })
     // 记录提案冷却，避免同一限制法案/紧急提案反复刷屏
@@ -1796,7 +1805,7 @@
     if (!isAlly && !passed) adjustFear(g, motion.sponsor, 8, 3)
     if (isAlly && passed && motion.target) adjustFear(g, motion.target, 10, 3)
     g.pendingMotion = null
-    return { motion, passed, yes, no, abstain, votes, reasons, receipts, effects, choice, lobbied }
+    return { motion, passed, yes, no, abstain, threshold, activeSeats, votes, reasons, receipts, effects, choice, lobbied }
   }
 
   /**

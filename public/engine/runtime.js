@@ -245,10 +245,13 @@
     atlas.install(card, preset)
     const W = Object.fromEntries(card.character_book.entries.map(a => [a.id, a.content]))
 
-    // 补丁：保留原规则引擎独立骰式分支
+    // 补丁：保留原规则引擎独立骰式分支，并将主席团唱票门槛升级为按在任有效席位动态过半（Math.floor(在任席位/2)+1）
     const patchedScript = atlas.rename(card.extensions.tavern_helper.scripts[2].content).replace(
       "if(name==='dmg'||name==='heal'){",
       "if(name==='heal'||(name==='dmg'&&!(p.length===1&&!Object.keys(n).length&&/^(?=.*\\d+[dD]\\d+)[\\d.dD+\\-*/×÷() ]+$/.test(p[0])))){"
+    ).replace(
+      "const threshold = 4;",
+      "const threshold = Math.floor((activeEntries.length + 1) / 2) + 1;"
     )
     const { E, guard } = opts.evalEngine(patchedScript)
 
@@ -729,7 +732,7 @@
         for (const [k, v] of Object.entries(snapshot)) if (v !== before[k]) deltas.push({ label: k, from: before[k], to: v, delta: v - before[k], reason: '政敌提案表决', category: 'resource' })
         for (const [n, v] of Object.entries(m)) if (v.对玩家态度 !== beforeAtt[n]) deltas.push({ label: n.split('·').at(-1) + '态度', from: beforeAtt[n], to: v.对玩家态度, delta: v.对玩家态度 - beforeAtt[n], reason: '政敌提案表决', category: 'attitude' })
         pushChronicle('政敌提案表决', '《' + res.motion.title + '》' + (res.passed ? '通过' : '否决') + '（' + res.yes + ':' + res.no + '）')
-        const voteEvent = { type: 'vote', scope: '主席团', motion: res.motion.title, yes: res.yes, no: res.no, abstain: res.abstain, threshold: 4, passed: res.passed, votes: Object.entries(res.votes).map(([k, v]) => k + ':' + v) }
+        const voteEvent = { type: 'vote', scope: '主席团', motion: res.motion.title, yes: res.yes, no: res.no, abstain: res.abstain, threshold: res.threshold || 4, passed: res.passed, votes: Object.entries(res.votes).map(([k, v]) => k + ':' + v) }
         g.log.push({ ...next, kind, isReaction: true, action, location: w.地点, receipts: res.receipts, events: [voteEvent], day: w.天数, time: w.时刻, changes, deltas })
         g._history = [...prevHistory, preTurnSnapshot].slice(-MAX_HISTORY)
         return g
