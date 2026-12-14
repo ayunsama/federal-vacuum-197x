@@ -1997,7 +1997,35 @@
     if ((money.合法性 ?? 0) >= 75) legacyTags.push('高法理正统')
 
     let ending = null
-    if (coupRes === 'lost') {
+    if (g.externalCollapseEnding === 'bering_war') {
+      ending = {
+        id: 'bering_war_collapse', tier: 'C', badge: '外患崩盘 · 战时军管', cg: 'cold_sea_strait',
+        title: '核阴影下的战时军管',
+        subtitle: '白令海峡炮火划破极夜，联邦中枢文官接班程序被迫无限期中止',
+        summary: '白令海峡战备长期飙至 100% 临界线而未能及时稳控，罗斯拉维亚舰机与联邦边防爆发实弹冲突，太平洋拉响一级核戒备。联邦军事委员会宣布全国转入战时紧急军管，七日国丧与主席团接班议程就此中断，文官政治在防空警报声中退出历史前台。'
+      }
+    } else if (g.externalCollapseEnding === 'labor_collapse') {
+      ending = {
+        id: 'labor_strike_collapse', tier: 'C', badge: '外患崩盘 · 红星风暴', cg: 'october_works',
+        title: '红星风暴：全联邦大罢工与合法性崩解',
+        subtitle: '瓦尔登工潮点燃五大湖与太平洋总罢工，铁路停摆、熔炉熄火',
+        summary: '跨海工潮彻底失控并引爆本土全境大罢工，钢铁、粮食与铁路干线接连瘫痪。工人委员会拒绝承认华盛顿红木长桌上的任何密室任命，七日国丧演变为席卷新大陆的体制危机。'
+      }
+    } else if (g.externalCollapseEnding === 'finance_collapse') {
+      ending = {
+        id: 'finance_default_collapse', tier: 'C', badge: '外患崩盘 · 经济窒息', cg: 'ending_vacuum_split',
+        title: '配给崩盘：主权违约与经济解体',
+        subtitle: '西欧财团全面锁死外汇信贷，华盛顿与四省配给站一夜排起长龙',
+        summary: '西欧金融渗透全面失控，联邦主权债务违约引发全境配给挤兑与黑市狂潮。财政枯竭令中枢彻底丧失对四大加盟共和国的调拨权威，联邦进入事实上的经济分裂时代。'
+      }
+    } else if (g.externalCollapseEnding === 'treason_trial') {
+      ending = {
+        id: 'treason_purge_collapse', tier: 'C', badge: '致命败局 · 叛国公审', cg: 'ending_purged',
+        title: '里通外国：中枢专案公审清算',
+        subtitle: '境外密电原件被拍在红木桌上，全场无人再敢替你投下一票',
+        summary: '你与境外势力的秘密交易留痕彻底暴露（100%），保卫部与军委联合呈交无可辩驳的加密往来铁证。主席团当场通过叛国审查令，你的政治生命在铁证与震怒声中瞬间终结。'
+      }
+    } else if (coupRes === 'lost') {
       ending = {
         id: 'coup_overthrown', tier: 'C', badge: '政变败局 · 终局翻盘', cg: 'ending_purged',
         title: '午夜政变失守：被软禁的「名义主席」',
@@ -2599,6 +2627,216 @@
     return { cost, fragile, terms: cleanTerms, attBoost, expiresTurn: curAction + duration }
   }
 
+  /**
+   * 内忧外患实质爆发检查器（全途径覆盖，彻底告别“阴谋/外患满 100% 却无事发生”）：
+   * 1. 内忧：任意在任政敌阴谋进度达到 100% → 必爆专属政治突袭/武装逼宫/联合弹劾危机
+   * 2. 外患：白令海战备 / 瓦尔登工潮 / 西欧金融渗透 达 85% 警戒或 100% 失控 → 连锁重创国内四省/票仓/资金，连续两时段失控触发隐藏崩盘结局
+   * 3. 暗雷：通敌留痕 ≥ 60% 触发叛国弹劾风暴，达到 100% 直接触发里通外国公审败局
+   */
+  function checkCrisisEscalation(g, names, receipts = [], tick = false) {
+    const s = g.sd, w = s.世界状态, h = s.主角, m = s.主席团成员, pr = h.政治资源, ext = s.境外态势 || {}
+    if (g.end) return ''
+    g.externalCollapse ??= { bering: 0, labor: 0, finance: 0 }
+    g.crisisAlertPeriod ??= {}
+    const curPeriod = w.治丧倒计时小时
+    const provs = Array.isArray(g.provinces) ? g.provinces : []
+
+    // 0. 通敌留痕：100% 铁证直接公审败局；≥ 60% 触发叛国弹劾危机
+    const treason = Number(ext.通敌留痕 || 0)
+    if (treason >= 100) {
+      g.externalCollapseEnding = 'treason_trial'
+      h.身份状态 = '遭叛国审查'
+      receipts.push('【致命危机·里通外国】涉外通敌留痕已达 100%，加密往来原件被当众拍上红木桌，主席团即刻启动叛国公审清算！')
+      return 'treason_trial'
+    }
+    if (treason >= 60 && g.crisisAlertPeriod.treason !== curPeriod && ((g.turn || 0) - (g.crisisAlertPeriod.treasonTurn || -99)) >= 6) {
+      g.crisisAlertPeriod.treason = curPeriod
+      g.crisisAlertPeriod.treasonTurn = g.turn || 0
+      pr.合法性 = Math.max(0, (pr.合法性 || 0) - 18)
+      for (const [n, a] of Object.entries(m)) {
+        if (a.状态 === '在任' && !g.pacts?.[n]) a.对玩家态度 = limit((a.对玩家态度 || 0) - 10)
+      }
+      s.待处理事件 = '【通敌铁证曝光·叛国弹劾】你与境外势力的秘密往来留痕已飙至 ' + treason + '%，反对派正在主席团发起叛国弹劾审查，必须立刻反驳或压下！'
+      receipts.push('【中枢震动·通敌弹劾】涉外留痕突破 60% 红线！合法性 −18，未结盟委员态度 −10，已触发强制应对危机！')
+    }
+
+    // 1. 内忧：任意在任委员阴谋进度满 100% 全途径必爆突袭（防止公文/扩权推满 100% 却静默无事）
+    const readyRival = Object.entries(m)
+      .filter(([, a]) => a.状态 === '在任' && (a.阴谋进度 || 0) >= 100)
+      .sort((x, y) => (y[1].威信 || 0) - (x[1].威信 || 0))[0]
+    if (readyRival && !s.待处理事件) {
+      const [rName] = readyRival
+      const armed = isArmedSeat(rName)
+      w.局势紧张度 = clamp0100((w.局势紧张度 || 0) + (armed ? 8 : 6))
+      s.待处理事件 = armed
+        ? '【阴谋引爆·警卫逼宫】' + rName + '阴谋已达 100%，正借外环警卫与机要封锁发动武装逼宫突袭，必须立刻处置！'
+        : '【阴谋引爆·联合弹劾】' + rName + '阴谋已达 100%，已串联暗线向主席团抛出致命倒阁弹劾案，必须立刻处置！'
+      receipts.push('【阴谋引爆·100%】' + rName + ' 蓄谋已久的' + (armed ? '武装逼宫突袭' : '中枢联合弹劾') + '正式爆发（紧张度 +' + (armed ? 8 : 6) + '），请立即进行 0 AP 应对危机！')
+    }
+
+    // 2. 外患 1：罗斯拉维亚白令海战备（85% 一级核戒备 / 100% 实弹冲突 → 连续两时段失控触发战时军管败局）
+    const bering = Number(ext.罗斯拉维亚战备 || 0)
+    if (bering >= 100) {
+      if (tick || g.crisisAlertPeriod.bering100 !== curPeriod) {
+        g.crisisAlertPeriod.bering100 = curPeriod
+        g.externalCollapse.bering = (g.externalCollapse.bering || 0) + 1
+        pr.合法性 = Math.max(0, (pr.合法性 || 0) - 10)
+        w.局势紧张度 = clamp0100(Math.max(95, (w.局势紧张度 || 0) + 10))
+        for (const p of provs) {
+          p.rail = clamp0100((p.rail ?? 70) - 12)
+          p.industry = clamp0100((p.industry ?? 60) - 8)
+          p.routeStatus = '战时军运优先，民用干线全面管制'
+        }
+        if (g.externalCollapse.bering >= 2) {
+          g.externalCollapseEnding = 'bering_war'
+          receipts.push('【外患彻底失控·白令海开火】白令海峡实弹冲突持续恶化且未能降温，军委被迫宣布全国战时军管！')
+          return 'bering_war'
+        }
+        s.待处理事件 = '【外患失控·白令海实弹冲突】罗斯拉维亚舰机越线交火，太平洋拉响一级核戒备！若下一时段仍无法压下战备（当前 100%），军方将接管中枢实行战时军管！'
+        receipts.push('【外患失控·白令海实弹冲突】战备达 100%！合法性 −10、紧张度直逼 95+、四省铁路受军运挤压 −12，请立刻处置降温（再拖 1 时段将触发战时军管败局）！')
+      }
+    } else {
+      if (bering < 90) g.externalCollapse.bering = 0
+      if (bering >= 85 && g.crisisAlertPeriod.bering85 !== curPeriod) {
+        g.crisisAlertPeriod.bering85 = curPeriod
+        w.局势紧张度 = clamp0100((w.局势紧张度 || 0) + 6)
+        if (s.地方与部门票仓?.['军方代表团']) s.地方与部门票仓['军方代表团'].倾向 = limit(s.地方与部门票仓['军方代表团'].倾向 - 6)
+        if (!s.待处理事件) {
+          s.待处理事件 = '【白令海一级核戒备】罗斯拉维亚战备飙升至 ' + bering + '%，高空侦察机越线试探，军方强烈要求中枢立刻表态处置！'
+        }
+        receipts.push('【边疆警报·一级核戒备】罗斯拉维亚战备达 ' + bering + '%！紧张度 +6、军方代表团动摇 −6，若飙至 100% 将引发边境实弹冲突！')
+      }
+    }
+
+    // 3. 外患 2：瓦尔登工潮（85% 跨海蔓延 / 100% 全联邦总罢工 → 连续两时段失控触发红星风暴败局）
+    const labor = Number(ext.瓦尔登工潮 || 0)
+    if (labor >= 100) {
+      if (tick || g.crisisAlertPeriod.labor100 !== curPeriod) {
+        g.crisisAlertPeriod.labor100 = curPeriod
+        g.externalCollapse.labor = (g.externalCollapse.labor || 0) + 1
+        pr.合法性 = Math.max(0, (pr.合法性 || 0) - 10)
+        for (const p of provs) {
+          p.labor = clamp0100((p.labor ?? 55) - 14)
+          p.loyalty = clamp0100((p.loyalty ?? 45) - 10)
+          p.rail = clamp0100((p.rail ?? 70) - 10)
+          p.crisis = '全联邦跨区总罢工'
+          p.routeStatus = '工人纠察队封锁枢纽，专列停运'
+        }
+        if (g.externalCollapse.labor >= 2) {
+          g.externalCollapseEnding = 'labor_collapse'
+          receipts.push('【外患彻底失控·全联邦总罢工】瓦尔登工潮引爆全国总罢工且持续瘫痪，华盛顿政权合法性彻底崩解！')
+          return 'labor_collapse'
+        }
+        s.待处理事件 = '【外患失控·全联邦总罢工】瓦尔登工潮达 100%，本土钢厂与港口全面爆发声援大罢工！若下一时段仍无法安抚平息，联邦将陷入全面瘫痪！'
+        receipts.push('【外患失控·全联邦总罢工】瓦尔登工潮达 100%！合法性 −10、四省工人/忠诚/铁路全面受创，请立刻安抚降温（再拖 1 时段将引发政权崩解）！')
+      }
+    } else {
+      if (labor < 90) g.externalCollapse.labor = 0
+      if (labor >= 85 && g.crisisAlertPeriod.labor85 !== curPeriod) {
+        g.crisisAlertPeriod.labor85 = curPeriod
+        for (const p of provs) {
+          p.labor = clamp0100((p.labor ?? 55) - 8)
+          p.industry = clamp0100((p.industry ?? 60) - 6)
+        }
+        if (!s.待处理事件) {
+          s.待处理事件 = '【跨海工潮蔓延】瓦尔登工潮飙至 ' + labor + '%，五大湖与太平洋工厂爆发连锁怠工抗议，必须迅速稳控舆论与民生！'
+        }
+        receipts.push('【工运蔓延警报】瓦尔登工潮达 ' + labor + '%！本土四省工人情绪 −8、工业 −6，逼近全联邦总罢工临界线！')
+      }
+    }
+
+    // 4. 外患 3：西欧金融渗透（85% 做空抽血 / 100% 主权违约与配给挤兑 → 连续两时段失控触发经济解体败局）
+    const finance = Number(ext.西欧金融渗透 || 0)
+    if (finance >= 100) {
+      if (tick || g.crisisAlertPeriod.finance100 !== curPeriod) {
+        g.crisisAlertPeriod.finance100 = curPeriod
+        g.externalCollapse.finance = (g.externalCollapse.finance || 0) + 1
+        pr.秘密资金 = Math.max(0, (pr.秘密资金 || 0) - 18)
+        pr.政治资本 = Math.max(0, (pr.政治资本 || 0) - 10)
+        pr.合法性 = Math.max(0, (pr.合法性 || 0) - 8)
+        for (const p of provs) {
+          p.loyalty = clamp0100((p.loyalty ?? 45) - 10)
+          p.industry = clamp0100((p.industry ?? 60) - 8)
+        }
+        if (g.externalCollapse.finance >= 2) {
+          g.externalCollapseEnding = 'finance_collapse'
+          receipts.push('【外患彻底失控·配给体系崩盘】外汇挤兑与主权违约持续失控，联邦经济与财政权威全面解体！')
+          return 'finance_collapse'
+        }
+        s.待处理事件 = '【外患失控·外汇违约与配给挤兑】西欧金融渗透达 100%，外债信贷全面冻结、各省爆发抢购挤兑！若下一时段无法堵漏稳控，配给体系将彻底崩盘！'
+        receipts.push('【外患失控·外汇挤兑】西欧金融渗透达 100%！秘密资金 −18、政资 −10、合法性 −8、四省忠诚骤降，请立刻出手反制！')
+      }
+    } else {
+      if (finance < 90) g.externalCollapse.finance = 0
+      if (finance >= 85 && g.crisisAlertPeriod.finance85 !== curPeriod) {
+        g.crisisAlertPeriod.finance85 = curPeriod
+        pr.秘密资金 = Math.max(0, (pr.秘密资金 || 0) - 8)
+        if (s.地方与部门票仓?.['政务院官僚团']) s.地方与部门票仓['政务院官僚团'].倾向 = limit(s.地方与部门票仓['政务院官僚团'].倾向 - 6)
+        if (!s.待处理事件) {
+          s.待处理事件 = '【外汇做空警报】西欧金融渗透达 ' + finance + '%，黑市汇率与配给粮价剧烈震荡，政务院告急！'
+        }
+        receipts.push('【金融做空警报】西欧金融渗透达 ' + finance + '%！秘密资金 −8、政务院票仓动摇 −6，逼近外汇挤兑临界线！')
+      }
+    }
+
+    sync(g)
+    return ''
+  }
+
+  /**
+   * 玩家在 0 AP「应对危机」中处置内忧/外患后的实质降温与回弹结算
+   */
+  function resolveEscalatedCrisis(g, crisisText, ok, receipts = []) {
+    const s = g.sd, w = s.世界状态, ext = s.境外态势 || {}, pr = s.主角.政治资源, provs = g.provinces || []
+    const text = String(crisisText || '')
+    g.externalCollapse ??= { bering: 0, labor: 0, finance: 0 }
+    if (/白令海|罗斯拉维亚|核戒备/.test(text)) {
+      const drop = ok ? 22 : 8
+      ext.罗斯拉维亚战备 = clamp0100((ext.罗斯拉维亚战备 || 0) - drop)
+      if (ok) {
+        w.局势紧张度 = clamp0100((w.局势紧张度 || 0) - 6)
+        g.externalCollapse.bering = 0
+        receipts.push('【白令海降温】成功稳住边疆热线，罗斯拉维亚战备 −' + drop + '（当前 ' + ext.罗斯拉维亚战备 + '%），解除战时军管倒计时！')
+      } else {
+        receipts.push('【边疆对峙暂缓】虽未能彻底平息，但紧急克制令使战备微降 −' + drop + '（当前 ' + ext.罗斯拉维亚战备 + '%），仍需尽快进一步降温！')
+      }
+      return 'cold_sea_strait'
+    }
+    if (/瓦尔登|总罢工|工潮/.test(text)) {
+      const drop = ok ? 22 : 8
+      ext.瓦尔登工潮 = clamp0100((ext.瓦尔登工潮 || 0) - drop)
+      if (ok) {
+        g.externalCollapse.labor = 0
+        for (const p of provs) p.labor = clamp0100((p.labor ?? 50) + 8)
+        receipts.push('【工潮平息】紧急调粮与安抚奏效，瓦尔登工潮 −' + drop + '（当前 ' + ext.瓦尔登工潮 + '%），本土四省工人情绪 +8！')
+      } else {
+        receipts.push('【工潮暂压】强硬弹压仅令工潮缓降 −' + drop + '（当前 ' + ext.瓦尔登工潮 + '%），基层暗流未消！')
+      }
+      return 'october_works'
+    }
+    if (/西欧|外汇|金融|挤兑/.test(text)) {
+      const drop = ok ? 22 : 8
+      ext.西欧金融渗透 = clamp0100((ext.西欧金融渗透 || 0) - drop)
+      if (ok) {
+        g.externalCollapse.finance = 0
+        pr.秘密资金 = clamp0100((pr.秘密资金 || 0) + 6)
+        receipts.push('【金融封堵成功】切断境外做空通道，西欧金融渗透 −' + drop + '（当前 ' + ext.西欧金融渗透 + '%），追回秘密资金 +6！')
+      } else {
+        receipts.push('【外汇勉强止血】西欧金融渗透仅降 −' + drop + '（当前 ' + ext.西欧金融渗透 + '%），配给压力仍高！')
+      }
+      return 'federal_hall'
+    }
+    if (/通敌|叛国/.test(text)) {
+      const drop = ok ? 24 : 10
+      ext.通敌留痕 = clamp0100((ext.通敌留痕 || 0) - drop)
+      receipts.push(ok
+        ? '【反击叛国指控成功】你当场拆穿证链漏洞并销毁外泄渠道，通敌留痕 −' + drop + '（当前 ' + ext.通敌留痕 + '%）！'
+        : '【涉外指控余波未平】你虽勉强压下当场弹劾，通敌留痕降至 ' + ext.通敌留痕 + '%，但公信力已遭重创！')
+      return 'council_clash'
+    }
+    return /警卫逼宫|武装/.test(text) ? 'capital_martial_law' : 'council_clash'
+  }
+
   return {
     ensure, prepare, sync, privateView, finish, brief, relation, stance, publicStance,
     contact, voices, getSchedule, dossierChains, createInvestigationDossier, tickProvinces, ensureDossiers,
@@ -2607,6 +2845,7 @@
     checkEndgameCoup, evaluateEnding, detectActiveCrisis, runCrisisFirefighting,
     shouldTriggerDispatch, maybeGenerateDispatch, resolveDispatch,
     syncWorldNarrativeState, adjustFear, computePurgeSupport, executeAssistedPurge,
-    computePrivateWhispers, computeMapAlerts, pickProactiveCaller, acceptPrivatePact
+    computePrivateWhispers, computeMapAlerts, pickProactiveCaller, acceptPrivatePact,
+    checkCrisisEscalation, resolveEscalatedCrisis
   }
 })
