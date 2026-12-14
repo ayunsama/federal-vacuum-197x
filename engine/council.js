@@ -228,6 +228,82 @@
     }
   }
 
+  const GENERIC_CAMP_NOTES = {
+    党务系: '可作为程序问责依据，强调制度失序',
+    军方系: '警惕借题发挥，更关注是否涉及指挥链安全',
+    舆论口: '一旦见报将迅速点燃民众对黑箱交接的不满'
+  }
+
+  function buildDynamicCampNotes(key, target, summary, chain) {
+    const tShort = String(target || '').split('·').at(-1) || '当事人'
+    const text = String(key || '') + ' ' + String(summary || '')
+    if (/军警布防|装甲|近卫|调兵|戒严|警备/.test(text)) {
+      return {
+        党务系: '直指「党指挥枪」底线，足以在主席团要求立即冻结' + tShort + '的部队调动权',
+        军方系: '极度敏感，老元帅与总参系将迫于纪律压力与' + tShort + '拉开距离',
+        舆论口: '若释放「擅动兵权」风声，极易激起首都民众对武装政变的恐慌与抵制'
+      }
+    }
+    if (/窃听|挖料|监听|电话|总机|灰楼|封锁|抢救|医生|03:17/.test(text)) {
+      return {
+        党务系: '触碰中枢委员人身安全红线，最易促成书记处与温和派联手问责' + tShort,
+        军方系: '军方素来厌恶保卫系统越界插手，此证可迅速拉拢军委中立席位',
+        舆论口: '黑箱封锁与异常通话细节一旦外泄，将重创当事人的道德公信力'
+      }
+    }
+    if (/拉票|串联|秘密交易|外汇|特供|暗账|白票|银行/.test(text)) {
+      return {
+        党务系: '可定性为「拉帮结派、非组织活动」，直接削弱' + tShort + '在全会代表中的正当性',
+        军方系: '对经济特权与幕后分赃普遍反感，公开后将动摇' + tShort + '在强硬派中的形象',
+        舆论口: '特供膨胀与权钱交易是基层工人最痛恨的导火索，见报即可引爆舆论'
+      }
+    }
+    if (/社论|广播|舆论|真理灯塔报|清样/.test(text)) {
+      return {
+        党务系: '属于篡改中央定调口径的严重政治事故，可借机整顿宣传与审查程序',
+        军方系: '关注报道是否动摇前线与警备部队军心，倾向支持稳定统一口径',
+        舆论口: '报社与广播系统内部最懂其中门道，公开原稿清样将令' + tShort + '陷入被动'
+      }
+    }
+    if (chain === '维尔纳死亡延误疑云') {
+      return {
+        党务系: '围绕先主席临终程序的疑点，可借机主导专案复核与遗嘱启封',
+        军方系: '若证实涉事方刻意封锁官邸，将迫使军方重新评估谁才是合法继承者',
+        舆论口: '一旦串联成完整死亡时间线，将彻底改写七日国丧的政治风向'
+      }
+    }
+    return {
+      党务系: '可作为对' + tShort + '启动程序约束与纪律质询的实证支点',
+      军方系: '若能证明' + tShort + '破坏中枢稳定，军委中立派将减少对其庇护',
+      舆论口: '在关键表决前适时放风，可精准打击' + tShort + '的政治威信'
+    }
+  }
+
+  function enrichInterceptedSummary(key, f) {
+    const raw = String(f.摘要 || '').trim()
+    if (raw.length >= 24 && !/失手记录$/.test(raw)) return raw
+    const tName = f.目标 || '相关席位'
+    const tShort = tName.split('·').at(-1)
+    const dayStr = f.时间 || ('第' + (raw.match(/第(\d+)天/)?.[1] || 1) + '天')
+    const act = key.split('·').at(-1) || ''
+    if (/军警布防/.test(key + raw)) {
+      return dayStr + '，' + tShort + '一系私下向首都外环哨位与值班参谋下达非正式战备口令时，被基层联络员反向核实并留下值班签收单复印件（未经主席团联署）。'
+    }
+    if (/秘密交易/.test(key + raw)) {
+      return dayStr + '，' + tShort + '的随行副官在招待所偏厅秘密接触外派代表、开出人事与物资交换清单时走漏风声，被记录下会面时间与承诺要点。'
+    }
+    if (/拉票串联/.test(key + raw)) {
+      return dayStr + '，' + tShort + '绕开主席团正式议程，夜间私自联络部分地方与部门代表团串联投票口径，被对立系统截获联络便笺与通话记录。'
+    }
+    if (/窃听挖料/.test(key + raw)) {
+      return dayStr + '，' + tShort + '指派心腹人员暗中调阅机要分机转接日志与同僚私人档案，因越权签字触发了机要室复核警报，留下直接操作痕迹。'
+    }
+    if (/舆论放风/.test(key + raw)) {
+      return dayStr + '，' + tShort + '试图绕过常规审稿流程向报社与电台塞入带风向的匿名稿件，被排字房与值班编辑扣留原稿并上报。'
+    }
+    return dayStr + '，' + tName + '在暗中推进「' + (act || '非正式幕后活动') + '」时操作失手，留下可供主席团质询与程序追责的书面把柄。'
+  }
+
   function ensureDossiers(g) {
     const vault = g.sd.主角.机密档案库
     if (!vault || typeof vault !== 'object') return
@@ -236,7 +312,7 @@
     for (const [key, f] of Object.entries(vault)) {
       if (!f || typeof f !== 'object') continue
       const kane = activeNames.find(n => n.includes('凯恩')) || f.目标
-      const isDeathRelated = /维尔纳|抢救|死亡|封锁|医生|通话|03:17|大清洗/.test(key + f.摘要)
+      const isDeathRelated = /维尔纳|抢救|死亡|封锁|医生|通话|03:17|大清洗/.test(key + (f.摘要 || ''))
       f.来源 ??= idx === 0 ? '一号官邸机要室移交' : deptName(g.sd.主角) + '秘密渠道'
       f.时间 ??= '第' + (g.sd.世界状态.天数 || 1) + '天 · ' + (g.sd.世界状态.时刻 || '凌晨 03:17')
       f.关联人物 ??= [f.目标].filter(Boolean)
@@ -246,10 +322,14 @@
       f.可能伪造 ??= Number(f.可信度 || 75) < 60
       f.已销毁 ??= false
       f.状态 = f.已销毁 ? '已销毁' : f.转交 ? (f.转交 === f.目标 ? '已私了' : '已转交') : f.已使用 ? '已公开' : '在库'
-      f.阵营解读 ??= {
-        党务系: '可作为程序问责依据，强调制度失序',
-        军方系: '警惕借题发挥，更关注是否涉及指挥链安全',
-        舆论口: '一旦见报将迅速点燃民众对黑箱交接的不满'
+      f.摘要 = enrichInterceptedSummary(key, f)
+      const isGenericNotes = !f.阵营解读 || (
+        f.阵营解读.党务系 === GENERIC_CAMP_NOTES.党务系 &&
+        f.阵营解读.军方系 === GENERIC_CAMP_NOTES.军方系 &&
+        f.阵营解读.舆论口 === GENERIC_CAMP_NOTES.舆论口
+      )
+      if (isGenericNotes) {
+        f.阵营解读 = buildDynamicCampNotes(key, f.目标, f.摘要, f.证据链)
       }
       if (f.证据链 === '维尔纳死亡延误疑云' && kane && !f.关联人物.includes(kane)) f.关联人物.push(kane)
       idx++
@@ -323,9 +403,228 @@
     }
     ensureLocations(g, names)
     ensureDossiers(g)
+    // 清理旧存档中央简报中的「自由讨论」刷屏流水账
+    if (Array.isArray(g.bulletins)) {
+      for (const b of g.bulletins) {
+        if (!Array.isArray(b.events)) continue
+        const pureDiscuss = b.events.filter(x => /^第\d+轮\s+自由讨论$/.test(String(x || '').trim()))
+        if (pureDiscuss.length >= 2) {
+          const kept = b.events.filter(x => !/^第\d+轮\s+自由讨论$/.test(String(x || '').trim()))
+          const tag = '议事磋商 · 当日累计进行了 ' + pureDiscuss.length + ' 轮中枢闭门交谈与试探'
+          if (!kept.some(x => x.startsWith('议事磋商 · '))) kept.unshift(tag)
+          b.events = kept
+        }
+      }
+    }
+    syncWorldNarrativeState(g, names)
     if (!g.bulletins.length) brief(g, '')
     else if (!g.bulletins.at(-1).channels) brief(g, '')
     return g
+  }
+
+  /**
+   * 同步世界叙事阶段、政治气候、遗嘱状态、委员当前动向与忌惮值，消除“剧情已到第N天但状态面板卡在开局第一夜”的出戏感
+   */
+  const OPENING_MOVE_PATTERNS = [
+    /^核对主席团召集名单与书记处印信$/,
+    /^率先控制一号官邸外围警卫/,
+    /^乘专车赶往一号官邸/,
+    /^暂居华盛顿招待所/,
+    /^在近卫军基地待命/,
+    /^在广播塔整理头版/,
+    /^核对政务院紧急拨款/
+  ]
+
+  function adjustFear(g, targetName, delta, bystandersDelta = 0) {
+    const m = g.sd?.主席团成员 || {}
+    if (targetName && m[targetName] && m[targetName].状态 === '在任') {
+      m[targetName].对玩家忌惮 = clamp0100((m[targetName].对玩家忌惮 ?? 20) + delta)
+    }
+    if (bystandersDelta) {
+      for (const [n, a] of Object.entries(m)) {
+        if (n === targetName || a.状态 !== '在任') continue
+        const mult = g.pacts?.[n] ? 0.4 : 1
+        a.对玩家忌惮 = clamp0100((a.对玩家忌惮 ?? 20) + Math.round(bystandersDelta * mult))
+      }
+    }
+  }
+
+  function syncWorldNarrativeState(g, names) {
+    const s = g.sd, w = s?.世界状态, h = s?.主角, m = s?.主席团成员
+    if (!w || !h || !m) return
+    const day = Number(w.天数 || 1)
+    const hr = parseHour(w.时刻)
+    const resCount = (g.resolutions || []).length
+    const tension = Number(w.局势紧张度 || 0)
+
+    // 1. 阶段与纪元动态同步
+    if (g.endgameCoup?.active) {
+      w.当前阶段 = '终局午夜反扑'
+      w.当前纪元 = '首都政变平叛'
+    } else if (day === 1 && hr < 8 && (w.治丧倒计时小时 ?? 168) >= 162 && !g.auth) {
+      w.当前阶段 = '丧期第一夜'
+      w.当前纪元 = '丧期第一夜'
+    } else if (day <= 2) {
+      w.当前阶段 = g.auth ? '代理主政·中枢博弈' : '丧期首日·主席团角力'
+      w.当前纪元 = '国丧第 ' + day + ' 天'
+    } else if (day <= 4) {
+      w.当前阶段 = '主席团拉锯'
+      w.当前纪元 = '国丧第 ' + day + ' 天'
+    } else if (day <= 6) {
+      w.当前阶段 = '全会前夜冲刺'
+      w.当前纪元 = '国丧第 ' + day + ' 天'
+    } else {
+      w.当前阶段 = '中央全会决战'
+      w.当前纪元 = '国丧第 7 天 · 决战日'
+    }
+
+    // 2. 政治气候随真实局势演变
+    const suspendedNames = Object.entries(g.restraints || {}).filter(([, r]) => r?.suspended).map(([n]) => n.split('·').at(-1))
+    const purgedNames = Object.entries(m).filter(([, a]) => a.状态 !== '在任').map(([n]) => n.split('·').at(-1))
+    if (g.endgameCoup?.active) {
+      w.政治气候 = g.endgameCoup.leader + '发动首都武装反扑，联邦中枢进入紧急平叛态'
+    } else if (day > 1 || g.auth || resCount > 0 || tension >= 55) {
+      const parts = []
+      if (g.auth) parts.push(h.姓名.split('·').at(-1) + '已获主席团授权代理主持')
+      else parts.push('主席团围绕治丧主持与接班程序激烈拉锯')
+      if (suspendedNames.length) parts.push(suspendedNames.join('、') + '遭决议停职，军政神经高度紧绷')
+      else if (purgedNames.length) parts.push(purgedNames.join('、') + '已被隔离审查，各派人人自危')
+      else if (resCount >= 2) parts.push('已通过 ' + resCount + ' 项中枢决议，派系重组加速')
+      if (tension >= 80) parts.push('华盛顿戒备拉满、冲突一触即发')
+      else if (tension >= 60) parts.push('首都警备升级，谣言与暗战频发')
+      w.政治气候 = parts.join('；')
+    }
+
+    // 3. 遗嘱与密档状态随查案/决议/卷宗动态推进
+    const vault = h.机密档案库 || {}
+    const hasDeathClues = Object.entries(vault).filter(([k, f]) => !f.已销毁 && (f.证据链 === '维尔纳死亡延误疑云' || /七号清查令|遗嘱|03:17|抢救|总机|空白/.test(k + (f.摘要 || '')))).length
+    const hasProbeRes = (g.resolutions || []).some(r => /空白|总机|警卫|七号清查令|遗嘱|彻查/.test((r.title || '') + (r.text || '')))
+    const hasPublicFile = Object.values(vault).some(f => f.已使用 && !f.已销毁)
+    if (hasProbeRes && hasDeathClues >= 1) {
+      w.遗嘱与密档状态 = '主席团已立案核查官邸空白与遗嘱线索（在库关联证据 ' + hasDeathClues + ' 份）'
+    } else if (hasProbeRes) {
+      w.遗嘱与密档状态 = '主席团已授权彻查一号官邸封锁与总机空白疑云'
+    } else if (hasDeathClues >= 2) {
+      w.遗嘱与密档状态 = '已掌握多份死亡延误关键线索，遗嘱真伪成中枢争夺焦点'
+    } else if (hasPublicFile || day >= 2) {
+      w.遗嘱与密档状态 = '一号官邸密档与先主席遗愿流言四起，各派正暗中角力争夺解释权'
+    }
+
+    // 4. 老存档/静态开局委员当前动向自动同步 + 忌惮值基线校对
+    const allDefaultFear = Object.values(m).every(a => (a.对玩家忌惮 ?? 20) === 20)
+    const publicCount = Object.values(vault).filter(f => f.已使用 && !f.已销毁).length
+    for (const [n, a] of Object.entries(m)) {
+      const loc = g.locations?.[n] || '联邦大厦'
+      const restr = g.restraints?.[n]
+      if (a.状态 !== '在任') {
+        a.当前动向 = '已被隔离审查（' + a.状态 + '）'
+        continue
+      }
+      const isStaleOpening = OPENING_MOVE_PATTERNS.some(re => re.test(String(a.当前动向 || '').trim()))
+      if (restr?.suspended) {
+        a.当前动向 = (a.阴谋进度 >= 65 || a.对玩家态度 <= -40)
+          ? ('遭决议停职但暗中抗命 · 在' + loc + '紧盯指挥链')
+          : ('已遭主席团停职待查 · 滞留' + loc)
+      } else if (day >= 2 || resCount > 0 || (isStaleOpening && loc !== '一号官邸' && !isOffCapital(loc))) {
+        if (isStaleOpening || !a.当前动向) {
+          if (g.pacts?.[n]) a.当前动向 = '在' + loc + '配合同盟协调主席团票数'
+          else if (restr) a.当前动向 = '受《' + restr.title.slice(0, 14) + '》约束 · 在' + loc + '谨慎蛰伏'
+          else if (a.阴谋进度 >= 70) a.当前动向 = '在' + loc + '高频密联心腹，暗中蓄势反扑'
+          else if (a.对玩家态度 <= -25) a.当前动向 = '在' + loc + '串联反对势力，伺机发难'
+          else if (a.对玩家态度 >= 25) a.当前动向 = '在' + loc + '观望局势，倾向与我方协商合作'
+          else a.当前动向 = '在' + loc + '出席中枢议程，权衡各方筹码'
+        }
+      }
+      // 兼容老存档：若此前全部卡死在初始 20，根据当前实际政绩/强硬手腕补算真实忌惮基线
+      if (allDefaultFear && (g.turn >= 10 || resCount > 0 || publicCount > 0)) {
+        let baseFear = 20
+        if (g.auth) baseFear += 8
+        if (restr) baseFear += restr.suspended ? 22 : 14
+        if (resCount >= 3) baseFear += 6
+        if (publicCount > 0) baseFear += Math.min(10, publicCount * 5)
+        if (Object.values(vault).some(f => f.目标 === n && f.已使用 && !f.已销毁)) baseFear += 12
+        if ((h.政治资源?.合法性 || 50) >= 65) baseFear += 4
+        if (a.对玩家态度 <= -40 && (a.警戒度 || 0) >= 70) baseFear += 8
+        a.对玩家忌惮 = clamp0100(baseFear)
+      }
+    }
+  }
+
+  /**
+   * 评估主席团盟友/军委副署对「隔离审查 / 决议双规」的执行支援，消除文官主角凭个人军警值(-2)硬赌的挫败感
+   */
+  function computePurgeSupport(g, targetName, voteMap = null) {
+    const s = g.sd, h = s.主角, m = s.主席团成员
+    const curLoc = s.世界状态.地点 || '联邦大厦'
+    const baseMil = Number(h.政治资源?.军警控制 ?? 20)
+    const supporters = []
+    let bonusMil = 0
+    for (const [n, a] of Object.entries(m)) {
+      if (n === targetName || a.状态 !== '在任') continue
+      const votedYes = voteMap ? String(voteMap[n] || '').startsWith('赞成') : false
+      const friendly = !!(g.pacts?.[n] || a.对玩家态度 >= 20 || votedYes)
+      if (!friendly) continue
+      const samePlace = (g.locations?.[n] || '联邦大厦') === curLoc
+      if (!votedYes && !samePlace && !g.pacts?.[n]) continue
+      const isArmed = isArmedSeat(n)
+      const contrib = isArmed ? 28 : (a.威信 >= 65 ? 16 : 12)
+      bonusMil += contrib
+      supporters.push({ name: n, short: n.split('·').at(-1), isArmed, contrib })
+    }
+    const hasResolution = !!(g.restraints?.[targetName] || (g.resolutions || []).some(r => String((r.title || '') + (r.text || '')).includes(targetName.split('·').at(-1))))
+    if (g.auth) bonusMil += 12
+    if (hasResolution) bonusMil += 18
+    const effectiveMil = Math.min(82, Math.max(baseMil, baseMil + bonusMil))
+    return { baseMil, effectiveMil, bonusMil, supporters, hasResolution }
+  }
+
+  function executeAssistedPurge(g, targetName, modeLabel, run, receipts, opts = {}) {
+    const s = g.sd, h = s.主角, m = s.主席团成员, pr = h.政治资源, w = s.世界状态
+    const target = m[targetName]
+    if (!target || target.状态 !== '在任') return { ok: false }
+    const support = computePurgeSupport(g, targetName, opts.voteMap || null)
+    const prevMil = pr.军警控制
+    const prevLegit = pr.合法性
+    const usedAssist = opts.allowAssist && support.effectiveMil > prevMil
+    if (usedAssist) {
+      pr.军警控制 = support.effectiveMil
+      const namesStr = support.supporters.slice(0, 3).map(x => x.short).join('、')
+      receipts.push('【联署执行支援】依托' + (namesStr ? namesStr + '副署协同' : '主席团多数授权') + (support.hasResolution ? '及正式决议手令' : '') + '，本次审查执行军警力临时托举至 ' + support.effectiveMil + '（抵消个人军警短板）。')
+    }
+    let ev = null
+    try {
+      ev = run('@purge(' + targetName + ',方式=' + modeLabel + ')')
+    } finally {
+      pr.军警控制 = prevMil
+    }
+    const succeeded = target.状态 !== '在任' || (ev && (ev.success || ev.passed || ev.outcome === '成功' || ev.outcome === '大成功'))
+    if (succeeded) {
+      adjustFear(g, targetName, 25, 10)
+      return { ok: true, support, suspendedOnly: false }
+    }
+    // 若是经主席团正式多数表决通过的「停职/罢免/立案」决议，即使当场未能直接押走，法定停职也必须落地生效且不反噬合法性
+    if (opts.isFormalSuspension) {
+      pr.合法性 = Math.max(pr.合法性, prevLegit)
+      // 同步修正上一条原始 @purge 失败回执措辞，避免与「依法执政不损合法性」前后矛盾
+      if (receipts.length && /我方合法性\s*[-−]10/.test(receipts[receipts.length - 1])) {
+        receipts[receipts.length - 1] = receipts[receipts.length - 1].replace(/（行动败露！[^）]*）/, '（目标凭借警卫暂避当场扣押，依法转入主席团停职待查）')
+      }
+      target.威信 = Math.max(0, (target.威信 || 50) - 10)
+      target.阴谋进度 = Math.max(0, (target.阴谋进度 || 50) - 18)
+      if (g.rivalAP?.[targetName]) g.rivalAP[targetName].cur = 0
+      g.restraints ??= {}
+      g.restraints[targetName] = {
+        title: opts.motionTitle || '主席团停职审查决议',
+        text: opts.motionText || '主席团多数决议正式暂停其职务并移交审查。',
+        turn: g.turn + 1, day: w.天数, suspended: true
+      }
+      target.当前动向 = '遭决议停职但暗中抗命 · 在' + (g.locations?.[targetName] || '原驻地') + '紧盯指挥链'
+      adjustFear(g, targetName, 14, 6)
+      receipts.push('【法定停职生效 · 抗命对峙】' + targetName + ' 虽凭借警卫/驻地暂避当场扣押，但主席团停职决议已具法定效力：其职务进入「停职待查」状态（威信 −10、阴谋 −18、本时段行动点归零），我方依法执政不损合法性！')
+      return { ok: false, support, suspendedOnly: true }
+    }
+    adjustFear(g, targetName, 5, 2)
+    return { ok: false, support, suspendedOnly: false }
   }
 
   function stance(v) {
@@ -533,7 +832,7 @@
     }
 
     if (kind === '主席团表决') {
-      const customText = String(b.text || '').trim().slice(0, 1200)
+      const customText = String(b.text || '').trim().slice(0, 1500)
       const isCustom = !!customText
 
       // 预先识别自定义决议的目标与意图，避免被立案审查对象给自己投赞成票，且防止否定句误杀
@@ -550,14 +849,26 @@
       ]
       const matchedTargets = new Set()
       if (isCustom) {
-        for (const [idx, re] of targetMatchers) {
-          const tn = names[idx]
-          if (tn && Object.hasOwn(m, tn) && m[tn].状态 === '在任' && re.test(customText)) matchedTargets.add(tn)
-        }
-        if (Array.isArray(aiIntent.targets)) {
+        if (hasAiIntent && Array.isArray(aiIntent.targets) && aiIntent.targets.length) {
           for (const rawT of aiIntent.targets) {
             const hit = Object.keys(m).find(n => m[n].状态 === '在任' && (n === rawT || n.includes(String(rawT || ''))))
             if (hit) matchedTargets.add(hit)
+          }
+        } else {
+          // 精准剥离“由XXX代管/督办/协同/主持”等授权归属短语，避免把负责督办的盟友误判为被停职/约束目标
+          const actionClause = customText.replace(/(?:暂?由|交由|委托|授权)[^，。；！？]{0,18}(?:代管|接管|督办|执行|主持|负责|协同|清查|核查)/g, '')
+          const hostileVerbRe = /立案|双规|隔离审查|停职|罢免|撤职|逮捕|清除|法办|查办|限制|约束|冻结|停权|禁止|交出|擅自/
+          for (const [idx, re] of targetMatchers) {
+            const tn = names[idx]
+            if (!tn || !Object.hasOwn(m, tn) || m[tn].状态 !== '在任') continue
+            if (!re.test(actionClause)) continue
+            // 若条款里同时包含惩戒/限制动词，则仅纳入与该动词同分句的对象，防止误伤盟友
+            const clauses = actionClause.split(/[，。；！？\n]+/)
+            const inHostileClause = clauses.some(cl => re.test(cl) && hostileVerbRe.test(cl))
+            if (inHostileClause || !hostileVerbRe.test(actionClause)) matchedTargets.add(tn)
+          }
+          if (!matchedTargets.size && who && Object.hasOwn(m, who) && m[who].状态 === '在任' && hostileVerbRe.test(customText)) {
+            matchedTargets.add(who)
           }
         }
       }
@@ -593,7 +904,7 @@
       const motionTitle = isCustom
         ? (aiTitle.length >= 4 ? aiTitle : fallbackTitle)
         : (cleanTitle(g.motion?.title) || '推举治丧主席')
-      const aiSummary = isCustom && typeof aiIntent.summary === 'string' ? aiIntent.summary.trim().slice(0, 600) : ''
+      const aiSummary = isCustom && typeof aiIntent.summary === 'string' ? aiIntent.summary.trim().slice(0, 1000) : ''
       const motionText = isCustom ? (aiSummary || customText) : (g.motion?.text || '')
 
       const previous = Object.fromEntries(Object.entries(m).map(([n, v]) => [n, v.对玩家态度]))
@@ -650,7 +961,7 @@
           const owner = targets[0] || h.姓名
           g.motion.version = (g.motion.version || 1) + 1
           g.motion.clauses = g.motion.clauses.filter(c => c.by !== owner)
-          g.motion.clauses.push({ by: owner, condition: customText.slice(0, 400), turn: g.turn + 1 })
+          g.motion.clauses.push({ by: owner, condition: customText.slice(0, 800), turn: g.turn + 1 })
           g.motion.text = '《治丧与交接程序修正案 v' + g.motion.version + '》：' + g.motion.clauses.map(c => '【' + c.by.split('·').at(-1) + '条文】' + c.condition).join('；') + '。'
           for (const tn of targets) {
             if (!g.profiles[tn].conditionMet) {
@@ -662,12 +973,23 @@
           receipts.push('【决议生效 · 修正案】条款「' + motionTitle + '」已正式写入主席团决议文件。')
         }
         if (wantPurge) {
-          // 单次主席团自拟决议最多对 1 名主要目标启动双规审查，防止一键清场
+          // 单次主席团自拟决议最多对 1 名主要目标启动停职/双规审查，并启用盟友联署支援与法定停职兜底
           const purgeTarget = targets[0]
           if (purgeTarget) {
-            run('@purge(' + purgeTarget + ',方式=主席团决议双规)')
-            effects.push('合法立案审查：' + purgeTarget.split('·').at(-1))
-            receipts.push('【决议生效 · 合法立案】依据主席团多数表决结果，正式对 ' + purgeTarget + ' 启动双规审查程序！')
+            const isSuspendOrder = /停职|免职|解职|撤职|暂停.*职/.test(customText + ' ' + motionTitle)
+            const prRes = executeAssistedPurge(g, purgeTarget, '主席团决议双规', run, receipts, {
+              allowAssist: true,
+              voteMap: votes,
+              isFormalSuspension: isSuspendOrder || true,
+              motionTitle,
+              motionText
+            })
+            if (prRes.ok) {
+              effects.push('主席团决议双规落地：' + purgeTarget.split('·').at(-1) + '已遭隔离审查')
+              receipts.push('【决议生效 · 合法双规成功】依据主席团多数表决与联署执行力，' + purgeTarget + ' 已被正式隔离审查！')
+            } else {
+              effects.push('法定停职与程序锁定：' + purgeTarget.split('·').at(-1) + '（抗命待查）')
+            }
           }
         }
         if (wantRestraint) {
@@ -675,7 +997,8 @@
             if (m[tn].状态 !== '在任') continue
             const alreadyBound = !!g.restraints?.[tn]
             if (!alreadyBound) m[tn].阴谋进度 = Math.max(0, m[tn].阴谋进度 - 20)
-            g.restraints[tn] = { title: motionTitle, text: motionText, turn: g.turn + 1, day: w.天数 }
+            g.restraints[tn] = { ...(g.restraints[tn] || {}), title: motionTitle, text: motionText, turn: g.turn + 1, day: w.天数 }
+            adjustFear(g, tn, 10, 3)
             effects.push('程序约束：' + tn.split('·').at(-1))
             receipts.push('【决议生效 · 程序约束】' + tn + ' 已受决议《' + motionTitle + '》约束' + (alreadyBound ? '（延续约束条款）' : '，阴谋进度 −20，其后续暗动将受程序监督更易暴露！'))
           }
@@ -824,7 +1147,29 @@
     const issue = g.bulletins.find(x => x.day === d) || { day: d, events: [] }
     if (!g.bulletins.includes(issue)) g.bulletins.push(issue)
     const last = g.sessions.at(-1)
-    if (kind) issue.events.push('第' + g.turn + '轮　' + kind + (last?.turn === g.turn ? ' · ' + last.yes + '票赞成，' + (last.passed ? '通过' : '未通过') : ''))
+    if (kind && kind !== '自由讨论') {
+      let evLine = '第' + g.turn + '轮　' + kind
+      if (last?.turn === g.turn) {
+        evLine += '《' + (last.motion || '主席团议案') + '》· ' + last.yes + '赞成/' + last.no + '反对（' + (last.passed ? '通过' : '否决') + '）'
+      } else if (kind === '隔离审查') {
+        evLine += ' · 启动中枢双规审查程序'
+      } else if (kind === '公开卷宗') {
+        evLine += ' · 机密档案当众曝光，引发中枢震动'
+      } else if (kind === '地方稳控' || kind === '争取地方') {
+        evLine += ' · 中枢介入地方代表团与生产调度'
+      } else if (kind === '军推') {
+        evLine += ' · 首都防区进入武装推演争夺'
+      }
+      issue.events.push(evLine)
+    } else if (kind === '自由讨论') {
+      const idxSum = issue.events.findIndex(x => String(x).startsWith('议事磋商 · '))
+      if (idxSum >= 0) {
+        const curN = Number(issue.events[idxSum].match(/(\d+)/)?.[1] || 1)
+        issue.events[idxSum] = '议事磋商 · 当日累计进行了 ' + (curN + 1) + ' 轮中枢闭门交谈与试探'
+      } else {
+        issue.events.unshift('议事磋商 · 当日累计进行了 1 轮中枢闭门交谈与试探')
+      }
+    }
     issue.time = w.时刻
     issue.tension = w.局势紧张度
     issue.headline = g.end || [
@@ -862,33 +1207,86 @@
     return true
   }
 
-  function findStrongestEnemy(g, sponsor) {
+  function isMotionOnCooldown(g, cdKey, targetName = '') {
+    const w = g.sd.世界状态, m = g.sd.主席团成员
+    g.motionCooldowns ??= {}
+    const rec = g.motionCooldowns[cdKey]
+    if (rec) {
+      const turnGap = (g.turn || 0) - (rec.turn || 0)
+      const dayGap = (w.天数 || 1) - (rec.day || 1)
+      const plotSurge = targetName && m[targetName] ? ((m[targetName].阴谋进度 || 0) - (rec.plot ?? 0)) >= 20 : false
+      if (!plotSurge && turnGap < (rec.minTurns || 10) && dayGap < (rec.minDays || 2)) return true
+    }
+    // 兼容旧存档：若最近 15 轮内已在 sessions 反复表决并否决过同目标限制案，则自动视为冷却中
+    if (targetName && cdKey.startsWith('ally_restraint_enemy::')) {
+      const short = targetName.split('·').at(-1)
+      const recentFails = (g.sessions || []).filter(s => s && !s.passed && ((g.turn || 0) - (s.turn || 0)) <= 18 && String(s.motion || '').includes('限制' + short))
+      if (recentFails.length >= 1) return true
+    }
+    return false
+  }
+
+  function markMotionCooldown(g, cdKey, targetName = '', minTurns = 10, minDays = 2) {
+    const w = g.sd.世界状态, m = g.sd.主席团成员
+    g.motionCooldowns ??= {}
+    g.motionCooldowns[cdKey] = {
+      turn: g.turn || 0,
+      day: w.天数 || 1,
+      plot: targetName && m[targetName] ? (m[targetName].阴谋进度 || 0) : 0,
+      minTurns,
+      minDays
+    }
+  }
+
+  function hasRecentTradeBetween(g, aName, bName, recentContacts = []) {
+    if (!aName || !bName) return false
+    const hitContact = (recentContacts || []).some(x => [x.n, x.b].includes(aName) && [x.n, x.b].includes(bName) && /交易|结盟|妥协|合作/.test(String(x.action || '')))
+    if (hitContact) return true
+    const link = (g.links || []).find(e => [e.a, e.b].includes(aName) && [e.a, e.b].includes(bName))
+    if (link && (link.allied || ((link.lastTurn || 0) >= (g.turn || 0) - 2 && /交易|结盟|互助/.test(String(link.lastAction || ''))))) return true
+    return false
+  }
+
+  function findStrongestEnemy(g, sponsor, recentContacts = []) {
     const m = g.sd.主席团成员
     return Object.entries(m)
-      .filter(([n, a]) => n !== sponsor && a.状态 === '在任' && !g.pacts?.[n] && !g.restraints?.[n] && (a.对玩家态度 <= -10 || a.阴谋进度 >= 35))
+      .filter(([n, a]) => {
+        if (n === sponsor || a.状态 !== '在任' || g.pacts?.[n] || g.restraints?.[n]) return false
+        if (!(a.对玩家态度 <= -10 || a.阴谋进度 >= 35)) return false
+        if (isMotionOnCooldown(g, 'ally_restraint_enemy::' + n, n)) return false
+        if (hasRecentTradeBetween(g, sponsor, n, recentContacts)) return false
+        return true
+      })
       .sort((x, y) => (y[1].阴谋进度 - x[1].阴谋进度) || (x[1].对玩家态度 - y[1].对玩家态度))[0]?.[0] || ''
   }
 
-  function createAllyMotion(g, sponsor, spec, rand) {
+  function createAllyMotion(g, sponsor, spec, rand, recentContacts = []) {
     const w = g.sd.世界状态, m = g.sd.主席团成员, h = g.sd.主角
     const a = m[sponsor]
     if (!a || a.状态 !== '在任' || g.end || g.pendingMotion) return null
     if (isOffCapital(g.locations?.[sponsor])) return null
-    if (!spendRivalAP(g, sponsor, 1)) return null
     const p = g.profiles[sponsor] || {}
     const playerShort = h.姓名.split('·').at(-1)
     const sponsorShort = sponsor.split('·').at(-1)
     const wantedType = spec?.type || ''
-    let target = (spec?.target && m[spec.target]?.状态 === '在任' && spec.target !== sponsor) ? spec.target : findStrongestEnemy(g, sponsor)
+    let target = (spec?.target && m[spec.target]?.状态 === '在任' && spec.target !== sponsor) ? spec.target : findStrongestEnemy(g, sponsor, recentContacts)
     let type = wantedType
+    if (type === 'ally_nominate' && g.auth) type = target ? 'ally_restraint_enemy' : 'ally_joint_law'
     if (!['ally_nominate', 'ally_restraint_enemy', 'ally_joint_law'].includes(type)) {
-      if (!g.auth) type = 'ally_nominate'
+      if (!g.auth && !isMotionOnCooldown(g, 'ally_nominate')) type = 'ally_nominate'
       else if (target) type = 'ally_restraint_enemy'
-      else type = 'ally_joint_law'
+      else if (!isMotionOnCooldown(g, 'ally_joint_law::' + sponsor)) type = 'ally_joint_law'
+      else return null
     }
-    if (type === 'ally_restraint_enemy' && !target) type = !g.auth ? 'ally_nominate' : 'ally_joint_law'
+    if (type === 'ally_restraint_enemy' && !target) {
+      if (!g.auth && !isMotionOnCooldown(g, 'ally_nominate')) type = 'ally_nominate'
+      else if (!isMotionOnCooldown(g, 'ally_joint_law::' + sponsor)) type = 'ally_joint_law'
+      else return null
+    }
+    if (type === 'ally_joint_law' && !spec?.title && isMotionOnCooldown(g, 'ally_joint_law::' + sponsor)) return null
+    if (!spendRivalAP(g, sponsor, 1)) return null
     let title = String(spec?.title || '').trim().slice(0, 60)
-    let text = String(spec?.text || '').trim().slice(0, 1200)
+    let text = String(spec?.text || '').trim().slice(0, 1500)
     let passHint = ''
     if (type === 'ally_nominate') {
       if (!title) title = '联名推举' + playerShort + '出任代理主席'
@@ -1017,14 +1415,14 @@
     return { actor, crisis: crisis.label, ok, receipt }
   }
 
-  function maybeProposeRivalMotion(g, names, decisions, rand) {
+  function maybeProposeRivalMotion(g, names, decisions, rand, recentContacts = []) {
     const w = g.sd.世界状态, m = g.sd.主席团成员, h = g.sd.主角
     if (g.end || g.pendingMotion || g.turn < 2) return null
     if (g.motionPeriod === w.治丧倒计时小时) return null
 
-    // 设计 2：严重外部/地方/秩序危机优先触发「两面派紧急动议」（临时休战共治 vs 借危机扩权毒丸）
+    // 设计 2：严重外部/地方/秩序危机优先触发「两面派紧急动议」（临时休战共治 vs 借危机扩权毒丸），并带去重冷却
     const activeCrisis = detectActiveCrisis(g)
-    if (activeCrisis && activeCrisis.level >= 62 && rand(100) < 55) {
+    if (activeCrisis && activeCrisis.level >= 62 && !isMotionOnCooldown(g, 'crisis::' + activeCrisis.key) && rand(100) < 55) {
       const truceCandidates = activeCrisis.surnames
         .map(sn => findSeatBySurname(m, [sn]))
         .filter(n => n && m[n]?.状态 === '在任' && !isOffCapital(g.locations?.[n]) && (g.rivalAP?.[n]?.cur ?? 0) > 0 && (g.pacts?.[n] || m[n].对玩家态度 >= -5))
@@ -1106,10 +1504,14 @@
 
     const pickAlly = allies.length && (!eligible.length || rand(100) < 55)
     if (pickAlly) {
-      return createAllyMotion(g, allies[0], null, rand)
+      for (const ally of allies) {
+        const am = createAllyMotion(g, ally, null, rand, recentContacts)
+        if (am) return am
+      }
     }
 
-    const top = eligible[0]
+    const top = eligible.find(d => !isMotionOnCooldown(g, 'rival::' + d.n)) || null
+    if (!top) return null
     const sponsor = top.n
     const a = m[sponsor]
     if (!spendRivalAP(g, sponsor, 1)) return null
@@ -1361,8 +1763,86 @@
       yes, no, abstain, threshold: 4, passed, votes, reasons, motionText: motion.text, effects,
       turn: g.turn + 1, day: w.天数, time: w.时刻
     })
+    // 记录提案冷却，避免同一限制法案/紧急提案反复刷屏
+    if (motion.type === 'ally_restraint_enemy' && motion.target) {
+      markMotionCooldown(g, 'ally_restraint_enemy::' + motion.target, motion.target, passed ? 24 : 10, passed ? 4 : 2)
+    } else if (motion.type === 'ally_nominate') {
+      markMotionCooldown(g, 'ally_nominate', '', passed ? 99 : 8, passed ? 9 : 1)
+    } else if (motion.type === 'ally_joint_law') {
+      markMotionCooldown(g, 'ally_joint_law::' + motion.sponsor, '', 12, 2)
+    } else if (motion.isCrisis && motion.crisisData?.key) {
+      markMotionCooldown(g, 'crisis::' + motion.crisisData.key, '', 8, 1)
+    } else if (!isAlly) {
+      markMotionCooldown(g, 'rival::' + motion.sponsor, motion.sponsor, 8, 1)
+    }
+    if (!isAlly && !passed) adjustFear(g, motion.sponsor, 8, 3)
+    if (isAlly && passed && motion.target) adjustFear(g, motion.target, 10, 3)
     g.pendingMotion = null
     return { motion, passed, yes, no, abstain, votes, reasons, receipts, effects, choice, lobbied }
+  }
+
+  /**
+   * 计算私聊「会间递纸条 / 走廊私语」主动提醒：盘活中后期私聊系统
+   */
+  function computePrivateWhispers(g, names) {
+    const s = g.sd, w = s.世界状态, m = s.主席团成员
+    if (!m || g.end) return []
+    const lastSes = (g.sessions || []).at(-1)
+    const closeVote = !!(lastSes && lastSes.scope === '主席团' && Math.abs((lastSes.yes || 0) - (lastSes.no || 0)) <= 1 && ((g.turn || 0) - (lastSes.turn || 0)) <= 6)
+    const whispers = []
+    for (const [n, a] of Object.entries(m)) {
+      if (a.状态 !== '在任') continue
+      const msgs = g.privateChats?.[n] || []
+      const lastMsg = msgs.at(-1)
+      const talkedRecently = !!(lastMsg && lastMsg.day === w.天数 && lastMsg.time === w.时刻)
+      if (talkedRecently) continue
+      const short = n.split('·').at(-1)
+      const loc = g.locations?.[n] || '联邦大厦'
+      const samePlace = loc === (w.地点 || '联邦大厦')
+      let priority = 0, text = '', tag = ''
+      if (closeVote && lastSes.votes?.[n]) {
+        const vWord = String(lastSes.votes[n]).split('(')[0]
+        if (vWord === '弃权' || (a.对玩家态度 >= -20 && a.对玩家态度 <= 35)) {
+          priority = 95
+          tag = '险票余波'
+          text = short + '在散会走廊里放慢了脚步，似想就刚才「' + lastSes.yes + ':' + lastSes.no + '」的惊险唱票私下交换底牌。'
+        }
+      }
+      if (!priority && a.对玩家态度 >= -18 && a.对玩家态度 <= 28 && !g.pacts?.[n]) {
+        priority = samePlace ? 82 : 70
+        tag = samePlace ? '走廊递话' : '红机暗号'
+        const press = g.profiles?.[n]?.pressure || '核心政治条件'
+        text = short + '托秘书转来一张便笺，暗示关于「' + press.slice(0, 18) + '」还有私下商量余地。'
+      } else if (!priority && g.pacts?.[n] && !g.pendingMotion && (g.rivalAP?.[n]?.cur ?? 0) > 0 && w.天数 >= 2 && !msgs.some(x => x.day === w.天数)) {
+        priority = 65
+        tag = '同盟密电'
+        text = short + '发来加密简讯：本时段尚有联名提案权，可随时通过红机商定下一步主席团动议。'
+      }
+      if (priority > 0) {
+        whispers.push({ who: n, short, tag, text, samePlace, location: loc, priority })
+      }
+    }
+    return whispers.sort((a, b) => b.priority - a.priority).slice(0, 2)
+  }
+
+  /**
+   * 计算地方高危急电警报：让四大加盟共和国的工潮/专列滞留主动敲门
+   */
+  function computeMapAlerts(g) {
+    const provs = g.provinces || []
+    const alerts = []
+    for (const p of provs) {
+      const hasCrisis = p.crisis && p.crisis !== '局势暂稳'
+      const severe = (p.labor ?? 60) < 50 || (p.rail ?? 70) < 60 || (p.industry ?? 60) < 55 || (p.loyalty ?? 50) < 42
+      if (hasCrisis && (severe || (g.sd.世界状态.天数 >= 2 && (p.visits || 0) === 0))) {
+        const urgency = (100 - Math.min(p.labor ?? 60, p.rail ?? 70, p.industry ?? 60)) + (p.seats || 4) * 2
+        alerts.push({
+          name: p.name, seats: p.seats, crisis: p.crisis, routeStatus: p.routeStatus,
+          labor: p.labor, rail: p.rail, industry: p.industry, score: p.score, visits: p.visits || 0, urgency
+        })
+      }
+    }
+    return alerts.sort((a, b) => b.urgency - a.urgency).slice(0, 2)
   }
 
   function sanitizeArchiveTitles(g) {
@@ -2028,6 +2508,8 @@
     ensureLocations, updateLocations, applyDirectorLocations, presenceMap, CAPITAL_LOCATIONS, deptName,
     refillRivalAP, spendRivalAP, createAllyMotion, maybeProposeRivalMotion, resolveRivalMotion, checkPendingMotion, sanitizeArchiveTitles,
     checkEndgameCoup, evaluateEnding, detectActiveCrisis, runCrisisFirefighting,
-    shouldTriggerDispatch, maybeGenerateDispatch, resolveDispatch
+    shouldTriggerDispatch, maybeGenerateDispatch, resolveDispatch,
+    syncWorldNarrativeState, adjustFear, computePurgeSupport, executeAssistedPurge,
+    computePrivateWhispers, computeMapAlerts
   }
 })

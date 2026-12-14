@@ -324,6 +324,61 @@
       if (extra.moved && extra.place) return firstValidCg(SCENE_PLACES[extra.place], SCENE_PLACES[w.地点])
       return firstValidCg(SCENE_PLACES[w.地点], 'federal_hall')
     }
+
+    /**
+     * CG 防连图与零空图轮换：避免连续多轮出现同一张 CG 或 cg 为空
+     */
+    const CG_ALT_POOLS = {
+      werner_death: ['medical_record', 'red_box', 'order_seven', 'red_phone', 'werner_memorial'],
+      federal_hall: ['council_clash', 'secret_dossier', 'red_phone', 'truth_press', 'vote_approved'],
+      council_clash: ['federal_hall', 'red_phone', 'secret_dossier', 'truth_press'],
+      red_phone: ['federal_hall', 'secret_dossier', 'council_clash', 'gray_house'],
+      gray_house: ['secret_dossier', 'red_phone', 'order_seven', 'federal_hall'],
+      broadcast_tower: ['truth_press', 'red_phone', 'federal_hall'],
+      guards_base: ['capital_martial_law', 'red_phone', 'federal_hall'],
+      october_works: ['truth_press', 'federal_hall', 'red_star_square'],
+      werner_memorial: ['red_star_square', 'federal_hall', 'werner_death'],
+      red_star_square: ['werner_memorial', 'capital_martial_law', 'federal_hall']
+    }
+    function pickAntiRepeatCg(g, preferred, fallback) {
+      const base = firstValidCg(preferred, fallback, SCENE_PLACES[g.sd?.世界状态?.地点], 'federal_hall')
+      if (g.end || g.endgameCoup?.active) return base
+      const recent = (g.log || []).slice(-2).map(x => x?.cg).filter(Boolean)
+      // 若连续 2 轮已展示同一张图，自动从同场景氛围池中挑选未撞图的备选 CG
+      if (recent.length >= 2 && recent[0] === base && recent[1] === base) {
+        const pool = (CG_ALT_POOLS[base] || ['federal_hall', 'secret_dossier', 'red_phone', 'council_clash']).filter(k => k !== base && scenes.includes(k))
+        if (pool.length) return pool[(g.turn || 0) % pool.length]
+      }
+      return base
+    }
+
+    /**
+     * 讨论轮微时钟推进：每次 0 AP 自由讨论真实推进 6–11 分钟（严格留在当前 6 小时大时段内，不扣 AP、不触发大换场）
+     */
+    function nudgeDiscussClock(w) {
+      const raw = String(w?.时刻 || '')
+      const m = raw.match(/^(.*?)(\d{1,2}):(\d{2})$/)
+      if (!m) return ''
+      const prefix = m[1]
+      const hh = Number(m[2]), mm = Number(m[3])
+      // 按当前小时推算所处 6 小时时段上界（凌晨 03-08 / 上午 08-13 / 下午 14-19 / 深夜 20-01）
+      const bandEnd = hh >= 2 && hh < 8 ? 8 * 60 + 50
+        : hh >= 8 && hh < 14 ? 13 * 60 + 50
+        : hh >= 14 && hh < 20 ? 19 * 60 + 50
+        : (hh >= 20 ? 25 * 60 + 50 : 2 * 60 + 50)
+      let curTotal = hh * 60 + mm
+      if (hh < 2 && /深夜|晚/.test(prefix)) curTotal += 24 * 60
+      const step = 6 + rand(6) // 6–11 分钟
+      const nextTotal = Math.min(bandEnd, curTotal + step)
+      if (nextTotal <= curTotal) return ''
+      const nh = Math.floor((nextTotal % (24 * 60)) / 60)
+      const nm = nextTotal % 60
+      const nextPrefix = nh < 6 ? '凌晨 ' : nh < 12 ? '上午 ' : nh < 18 ? '下午 ' : '深夜 '
+      const formatted = nextPrefix + String(nh).padStart(2, '0') + ':' + String(nm).padStart(2, '0')
+      const prev = w.时刻
+      w.时刻 = formatted
+      return prev !== formatted ? (prev + ' → ' + formatted) : ''
+    }
     const plots = '拉票串联 窃听挖料 军警布防 舆论放风 秘密交易'.split(' ')
     const bridge = bridgeLib.create(card, preset)
     const parse = raw => bridge.parse(raw, scenes, [...people, ...npc])
@@ -462,6 +517,8 @@
         directorChat: (g.directorChat || []).slice(-20),
         privateChats: g.privateChats || {},
         privateMemories: g.privateMemories || {},
+        privateWhispers: council.computePrivateWhispers(g, names),
+        mapAlerts: council.computeMapAlerts(g),
         lastAudience: codex?.LAST_AUDIENCES?.[g.i] || null,
         canUndo: Array.isArray(g._history) && g._history.length > 0,
         undoCount: Array.isArray(g._history) ? g._history.length : 0,
@@ -472,18 +529,50 @@
       }
     }
 
-    const MAX_HISTORY = 10
+    const MAX_HISTORY = 6
 
+    /**
+     * 轻量快照：剥离完整 log 数组（只保留 _logLen 与最后 1 条日志供导演修改回退），将存档体积压减 80%+，彻底杜绝 Web localStorage 5MB 爆仓
+     */
     function snapshotOf(g) {
       const copy = structuredClone(g)
       delete copy._history
+      const logs = Array.isArray(copy.log) ? copy.log : []
+      copy._lightSnap = true
+      copy._logLen = logs.length
+      copy._logTail = logs.length ? [logs[logs.length - 1]] : []
+      delete copy.log
       return copy
+    }
+
+    function compactHistory(g) {
+      if (!g || !Array.isArray(g._history)) return g
+      g._history = g._history.slice(-MAX_HISTORY).map(snap => {
+        if (!snap || typeof snap !== 'object') return snap
+        if (snap._lightSnap && !snap.log) return snap
+        const logs = Array.isArray(snap.log) ? snap.log : []
+        const slim = { ...snap, _lightSnap: true, _logLen: logs.length, _logTail: logs.length ? [logs[logs.length - 1]] : [] }
+        delete slim.log
+        delete slim._history
+        return slim
+      })
+      return g
     }
 
     function undo(g) {
       check(Array.isArray(g?._history) && g._history.length > 0, '当前已在最早可回退节点，无法继续回退')
       const hist = g._history.slice(0, -1)
       const prev = structuredClone(g._history.at(-1))
+      if (prev._lightSnap && !Array.isArray(prev.log)) {
+        const targetLen = Math.max(1, Number(prev._logLen || 1))
+        const curLogs = Array.isArray(g.log) ? g.log : []
+        const head = curLogs.slice(0, Math.max(0, targetLen - 1))
+        const tail = Array.isArray(prev._logTail) && prev._logTail.length ? prev._logTail : curLogs.slice(targetLen - 1, targetLen)
+        prev.log = [...head, ...tail]
+        delete prev._lightSnap
+        delete prev._logLen
+        delete prev._logTail
+      }
       prev._history = hist
       return prev
     }
@@ -532,7 +621,7 @@
       const beforeScheme = Object.fromEntries(Object.entries(m).map(([n, v]) => [n, v.阴谋进度]))
       const beforeBlocs = Object.fromEntries(Object.entries(s.地方与部门票仓).map(([k, v]) => [k, v.倾向]))
       const beforeProvs = Object.fromEntries((g.provinces || []).map(p => [p.name, p.score]))
-      let t = String(b.text || '').trim().slice(0, 1200), kind = b.kind, who = b.who, bloc = b.bloc, other = b.other, skill = b.skill
+      let t = String(b.text || '').trim().slice(0, 1500), kind = b.kind, who = b.who, bloc = b.bloc, other = b.other, skill = b.skill
       const isGroupDiscuss = kind === '自由讨论' && who === '全体在场'
       check(actions.includes(kind) && (Object.hasOwn(m, who) || isGroupDiscuss) && blocs.includes(bloc), '行动参数无效')
       const demo = c.mode === 'demo', active = Object.keys(m).filter(n => m[n].状态 === '在任')
@@ -562,7 +651,7 @@
         const isAllyMotion = !!res.motion.isAlly
         const isCrisisTruce = res.motion.type === 'crisis_truce'
         const isCrisisPoison = res.motion.type === 'crisis_poison'
-        guard(s); g.turn++; council.sync(g); council.brief(g, kind)
+        guard(s); g.turn++; council.sync(g); council.syncWorldNarrativeState(g, names); council.brief(g, kind)
         if (pr.合法性 <= 0 || h.身份状态 !== '在任') council.evaluateEnding(g, names)
         const motionPrefix = (isCrisisTruce || isCrisisPoison) ? '表决紧急提案《' : isAllyMotion ? '表决同盟联名议案《' : '表决政敌议案《'
         const action = motionPrefix + res.motion.title + '》（我方：' + res.choice + (res.lobbied ? ' · 紧急拉拢' + res.lobbied.split('·').at(-1) : '') + '）' + (t ? ' ' + t : '')
@@ -624,7 +713,7 @@
           g.memory = String(v.memory || g.memory).slice(0, 1800)
           const parsed = parse(v.body)
           check(parsed.body, '未返回可见剧情，表决未保存')
-          next = { ...parsed, title: String(v.title || next.title), options: Array.isArray(v.options) && v.options.length ? v.options.slice(0, 4).map(String) : next.options, cg: scenes.includes(v.cg) ? v.cg : parsed.cg || next.cg, mood: parsed.mood || String(v.mood || ''), dispatch: (parsed.dispatch.length ? parsed.dispatch : Array.isArray(v.dispatch) ? v.dispatch : []).slice(0, 2).map(String) }
+          next = { ...parsed, title: String(v.title || next.title), options: Array.isArray(v.options) && v.options.length ? v.options.slice(0, 4).map(String) : next.options, cg: pickAntiRepeatCg(g, scenes.includes(v.cg) ? v.cg : parsed.cg, next.cg), mood: parsed.mood || String(v.mood || ''), dispatch: (parsed.dispatch.length ? parsed.dispatch : Array.isArray(v.dispatch) ? v.dispatch : []).slice(0, 2).map(String) }
         }
         const snapshot = resources(pr, w)
         const changes = Object.entries(snapshot).filter(([k, v]) => v !== before[k]).map(([k, v]) => [k, v - before[k]])
@@ -662,7 +751,7 @@
           receipts.push('【反应检定失败】危机处置受挫，合法性 ' + (apPenalty ? '−12，周旋耗费 1 AP' : '−16（未强制推进时段）') + '。')
         }
         s.待处理事件 = ''
-        guard(s); g.turn++; council.sync(g); council.brief(g, kind)
+        guard(s); g.turn++; council.sync(g); council.syncWorldNarrativeState(g, names); council.brief(g, kind)
         const crisisCoupState = council.checkEndgameCoup(g, names, '应对危机', receipts, ok)
         if (crisisCoupState === 'coup_defeated' || crisisCoupState === 'coup_lost' || pr.合法性 <= 0 || h.身份状态 !== '在任') {
           council.evaluateEnding(g, names)
@@ -677,7 +766,7 @@
             '前往主席团会议厅公开发言稳住局势（行动 · 1 AP）',
             '暂缓锋芒，核验手头机密卷宗（行动 · 1 AP）'
           ],
-          cg: ''
+          cg: pickAntiRepeatCg(g, 'council_clash', pickFallbackCg(g, kind, receipts, action))
         }
         if (!demo) {
           const scope = [action, crisisText, w.地点, g.log.at(-1).body.slice(-800)].join(' ')
@@ -696,7 +785,7 @@
           g.memory = String(v.memory || g.memory).slice(0, 1800)
           const parsed = parse(v.body)
           check(parsed.body, '未返回可见剧情，危机应对未保存')
-          next = { ...parsed, title: String(v.title || next.title), options: Array.isArray(v.options) && v.options.length ? v.options.slice(0, 4).map(String) : next.options, cg: scenes.includes(v.cg) ? v.cg : parsed.cg || '', mood: parsed.mood || String(v.mood || ''), dispatch: (parsed.dispatch.length ? parsed.dispatch : Array.isArray(v.dispatch) ? v.dispatch : []).slice(0, 2).map(String) }
+          next = { ...parsed, title: String(v.title || next.title), options: Array.isArray(v.options) && v.options.length ? v.options.slice(0, 4).map(String) : next.options, cg: pickAntiRepeatCg(g, scenes.includes(v.cg) ? v.cg : parsed.cg, next.cg), mood: parsed.mood || String(v.mood || ''), dispatch: (parsed.dispatch.length ? parsed.dispatch : Array.isArray(v.dispatch) ? v.dispatch : []).slice(0, 2).map(String) }
         }
         const snapshot = resources(pr, w)
         const changes = Object.entries(snapshot).filter(([k, v]) => v !== before[k]).map(([k, v]) => [k, v - before[k]])
@@ -721,9 +810,11 @@
           w.地点 = place
           receipts.push('【动身前往】已抵达「' + place + '」。')
         }
-        receipts.push('【现场议事】' + (isGroupDiscuss ? '多人当面交谈' : '现场交谈') + '（0 AP，不推进时间）' + (demo ? ' · 离线演示模式' : ''))
+        const clockShift = nudgeDiscussClock(w)
+        receipts.push('【现场议事】' + (isGroupDiscuss ? '多人当面交谈' : '现场交谈') + '（0 AP' + (clockShift ? ' · 微时钟 ' + clockShift : ' · 不推进大时段') + '）' + (demo ? ' · 离线演示模式' : ''))
         const action = (moved ? '前往' + place + ' · ' : '') + '自由讨论 ' + who + (t ? ' ' + t : '')
         g.turn++
+        council.syncWorldNarrativeState(g, names)
         council.brief(g, kind)
         const presence = council.presenceMap(g, names)
         const targetAway = !isGroupDiscuss && !presence.here.includes(who)
@@ -756,7 +847,7 @@
             '切换为「游说委员」，正式向' + who.split('·').at(-1) + '提出政治交换',
             '结束交谈，转而核验或调查其他政敌的底牌'
           ],
-          cg: pickFallbackCg(g, kind, receipts, action, { targetAway, moved, place })
+          cg: pickAntiRepeatCg(g, pickFallbackCg(g, kind, receipts, action, { targetAway, moved, place }), SCENE_PLACES[w.地点])
         }
         if (!demo) {
           const scope = [action, w.地点, g.log.at(-1).body.slice(-600)].join(' ')
@@ -806,7 +897,7 @@
           g.memory = String(v.memory || g.memory).slice(0, 1800)
           const parsed = parse(v.body)
           check(parsed.body, '未返回可见剧情，讨论未保存')
-          next = { ...parsed, title: String(v.title || next.title), options: Array.isArray(v.options) && v.options.length ? v.options.slice(0, 4).map(String) : next.options, cg: scenes.includes(v.cg) ? v.cg : parsed.cg || next.cg, mood: parsed.mood || String(v.mood || ''), dispatch: (parsed.dispatch.length ? parsed.dispatch : Array.isArray(v.dispatch) ? v.dispatch : []).slice(0, 2).map(String) }
+          next = { ...parsed, title: String(v.title || next.title), options: Array.isArray(v.options) && v.options.length ? v.options.slice(0, 4).map(String) : next.options, cg: pickAntiRepeatCg(g, scenes.includes(v.cg) ? v.cg : parsed.cg, next.cg), mood: parsed.mood || String(v.mood || ''), dispatch: (parsed.dispatch.length ? parsed.dispatch : Array.isArray(v.dispatch) ? v.dispatch : []).slice(0, 2).map(String) }
         } else {
           const parsedDemo = parse(next.body)
           next = { ...next, ...parsedDemo }
@@ -1008,6 +1099,7 @@
             f.已使用 = true; f.状态 = '已公开'
             const extra = corroborated ? -23 : -15
             attitude(m[f.目标], extra)
+            council.adjustFear(g, f.目标, corroborated ? 16 : 10, corroborated ? 5 : 3)
             if (corroborated) pr.合法性 = Math.min(100, pr.合法性 + 8)
             council.contact(g, f.目标, (corroborated ? '联证公开《' : '公开《') + b.file + '》，态度 ' + extra, corroborated ? -30 : -25)
             receipts.push((corroborated ? '证据链「' + chain.name + '」互相印证【联证生效】合法性 +8，' : '') + '当事人态度 ' + extra + '。阵营反应：' + Object.entries(f.阵营解读 || {}).map(([k, v]) => k + '「' + v + '」').join('；'))
@@ -1017,10 +1109,19 @@
         case '隔离审查': {
           const hasBasis = g.auth || !!g.restraints?.[who] || Object.values(h.机密档案库 || {}).some(f => f.目标 === who && f.已核验 && !f.伪造确认 && !f.已销毁)
           if (hasBasis) {
-            run('@purge(' + who + ',方式=双规审查)')
-            receipts.push('【合法双规立案】依据主席团授权或已核验实证对 ' + who + ' 启动正式审查程序。')
+            const isAlreadySuspended = !!g.restraints?.[who]?.suspended
+            const prRes = council.executeAssistedPurge(g, who, '双规审查', run, receipts, {
+              allowAssist: true,
+              isFormalSuspension: isAlreadySuspended,
+              motionTitle: g.restraints?.[who]?.title || '主席团双规审查令',
+              motionText: g.restraints?.[who]?.text || '依据主席团授权执行隔离审查'
+            })
+            receipts.push(prRes.ok
+              ? '【合法双规成功】依据主席团授权与联署执行力，已将 ' + who + ' 正式隔离审查！'
+              : '【合法双规立案】依据主席团授权或已核验实证对 ' + who + ' 启动正式审查程序。')
           } else {
             run('@purge(' + who + ',方式=越权抓捕)')
+            council.adjustFear(g, who, 8, 5)
             pr.合法性 = Math.max(0, pr.合法性 - 14)
             w.局势紧张度 = Math.min(100, w.局势紧张度 + 14)
             for (const otherName of active) {
@@ -1318,8 +1419,8 @@
       for (const x of contacts.filter(x => x.known)) receipts.push('主席团动态 · ' + x.n + ' → ' + x.b + ' · ' + x.action + ' · ' + x.detail)
       const locAlerts = council.updateLocations(g, names, decisions, kind, tick)
       for (const aText of locAlerts) receipts.push(aText)
-      guard(s); g.turn++; g.actionTurn = (g.actionTurn ?? 0) + 1; council.sync(g); council.finish(g, names, decisions, kind, who, t)
-      const rivalMotion = council.maybeProposeRivalMotion(g, names, decisions, rand)
+      guard(s); g.turn++; g.actionTurn = (g.actionTurn ?? 0) + 1; council.sync(g); council.finish(g, names, decisions, kind, who, t); council.syncWorldNarrativeState(g, names)
+      const rivalMotion = council.maybeProposeRivalMotion(g, names, decisions, rand, contacts)
       if (rivalMotion) {
         receipts.push(rivalMotion.isCrisis
           ? '【主席团紧急提案 · 耗 1 AP】' + rivalMotion.sponsor + ' 针对当前危局提交紧急提案《' + rivalMotion.title + '》，请自行研判条款并进入 0 AP 即时唱票！'
@@ -1352,7 +1453,7 @@
         council.evaluateEnding(g, names)
       }
       council.brief(g, kind)
-      const fallbackCg = pickFallbackCg(g, kind, receipts, action)
+      const fallbackCg = pickAntiRepeatCg(g, pickFallbackCg(g, kind, receipts, action), SCENE_PLACES[w.地点])
       let next = { title: g.ending ? ('终局 · ' + g.ending.title) : (coupState === 'coup_started' ? '终局午夜反扑 · 首都政变爆发' : kind), body: (tick ? crisis + '\n\n' : '') + (g.ending ? '【' + g.ending.badge + '】' + g.ending.summary : ('【本地推演】' + (g.end || '本轮行动已结算。请查阅回执，决定下一步。'))), options: [], cg: fallbackCg }
       if (!demo) {
         const scope = [action, w.地点, g.log.at(-1).body.slice(-800)].join(' ')
@@ -1390,7 +1491,7 @@
         }
         const parsed = parse(v.body)
         check(parsed.body, '未返回可见剧情，行动未保存')
-        next = { ...parsed, title: String(v.title || kind), options: Array.isArray(v.options) && v.options.length ? v.options.slice(0, 4).map(String) : parsed.options, cg: g.end ? fallbackCg : (scenes.includes(v.cg) ? v.cg : parsed.cg || fallbackCg), mood: parsed.mood || String(v.mood || ''), dispatch: (parsed.dispatch.length ? parsed.dispatch : Array.isArray(v.dispatch) ? v.dispatch : []).slice(0, 2).map(String) }
+        next = { ...parsed, title: String(v.title || kind), options: Array.isArray(v.options) && v.options.length ? v.options.slice(0, 4).map(String) : parsed.options, cg: g.end ? fallbackCg : pickAntiRepeatCg(g, scenes.includes(v.cg) ? v.cg : parsed.cg, fallbackCg), mood: parsed.mood || String(v.mood || ''), dispatch: (parsed.dispatch.length ? parsed.dispatch : Array.isArray(v.dispatch) ? v.dispatch : []).slice(0, 2).map(String) }
       }
       if (kind === '议场发言') g.debates.push({ day: w.天数, turn: g.turn, who, text: t, replies: g.speeches })
       council.ensureDossiers(g)
@@ -1924,11 +2025,11 @@
 
     function normalizeSave(g) {
       if (!g) return null
-      if (g.worldVersion === 3) return validateSave(atlas.restore(g))
-      if (g.worldVersion) return validateSave(g)
+      if (g.worldVersion === 3) return compactHistory(validateSave(atlas.restore(g)))
+      if (g.worldVersion) return compactHistory(validateSave(g))
       const updated = atlas.adapt(g, g.sd?.替位原名 ? g.sd.主角.姓名 : '')
       check(Object.keys(updated.sd?.主席团成员 || {}).length === 6, '旧档姓名冲突，原存档已保留')
-      return validateSave(updated)
+      return compactHistory(validateSave(updated))
     }
 
     function buildBookArchive() {

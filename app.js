@@ -1368,8 +1368,8 @@ function buildActionSpec(k){
   },
   '隔离审查':{
    cost:apCost,
-   ok:'依主席团授权或已核验实证可合法双规对手；无授权也可强行越权抓捕',
-   fail:'行动受阻未能拿下目标',
+   ok:'依主席团授权或已核验实证可合法双规对手（自动借力在场盟友与军委副署执行修正，不再受文官个人军警短板拖累）；无授权也可强行越权抓捕',
+   fail:'行动受阻未能立刻押走目标（若已通过停职决议则维持法定停职与程序约束）',
    risk:'无授权且无实证越权抓人将引发中枢哗然：合法性 −14、紧张度 +14、未结盟委员态度 −12'
   },
   '白令海威慑':{
@@ -1460,13 +1460,17 @@ function renderPrivateChatDrawer(){
  const privMem=g.privateMemories?.[who]||''
  const isDemo=data?.config?.mode==='demo'
 
+ const whispers=g.privateWhispers||[]
+ const whisperMap=Object.fromEntries(whispers.map(x=>[x.who,x]))
+ const curWhisper=whisperMap[who]||null
  const tabs=rivals.map(n=>{
   const st=s.主席团成员[n],sp=data.people.find(a=>a.姓名===n)||{id:'gregory'}
   const cnt=(g.privateChats?.[n]||[]).length
   const locN=g.seats?.[n]?.location||'联邦大厦'
   const here=st?.状态==='在任'&&locN===(w.地点||'一号官邸')
   const off=st?.状态!=='在任'
-  return `<button type="button" class="pc-tab ${n===who?'active':''} ${off?'off':''}" data-who="${esc(n)}" title="${esc(n)}（${esc(st?.状态||'在任')} · ${esc(locN)}）">${img(sp.id)}<span>${esc(n.split('·').at(-1))}</span>${here?'<i class="dot here" title="同场"></i>':''}${cnt?`<em>${Math.ceil(cnt/2)}</em>`:''}</button>`
+  const hasWh=!!whisperMap[n]
+  return `<button type="button" class="pc-tab ${n===who?'active':''} ${off?'off':''}" data-who="${esc(n)}" title="${esc(n)}（${esc(st?.状态||'在任')} · ${esc(locN)}）">${img(sp.id)}<span>${esc(n.split('·').at(-1))}</span>${hasWh?'<i class="dot whisper" title="有私下传话/递纸条"></i>':here?'<i class="dot here" title="同场"></i>':''}${cnt?`<em>${Math.ceil(cnt/2)}</em>`:''}</button>`
  }).join('')
 
  const msgHtml=msgs.length?msgs.map((item,idx)=>{
@@ -1496,6 +1500,7 @@ function renderPrivateChatDrawer(){
   </div>
  </div>
  <details class="pc-mem-box"><summary>密谈纪要（${privMem?'已归档 '+privMem.length+' 字':'暂无记录'}）</summary><div class="pc-mem-txt">${privMem?esc(privMem):'尚未与该委员进行过加密私聊；重要约定与试探结果将自动归档于此。'}</div></details>
+ ${curWhisper?`<div class="pc-whisper-note"><span>${esc(curWhisper.tag)}</span>${esc(curWhisper.text)}</div>`:''}
  ${isDemo?'<div class="dir-warn">当前为本地演示模式，私聊仅提供预设回复；接入大模型即可启用完整独立记忆与深度心理博弈。<button type="button" id="pcOpenCfg">去配置模型</button></div>':''}
  ${!active?'<div class="dir-warn">该委员当前处于「'+esc(m?.状态||'缺席')+'」状态，无法建立私密通信。</div>':''}
  <div class="dir-log pc-log" id="pcLog">${msgHtml}</div>
@@ -1664,11 +1669,24 @@ function play(i=g.log.length-1){
  document.body.classList.toggle('crisis-alert',w.局势紧张度>=65||!!s.待处理事件)
  const undoBtn=`<button type="button" onclick="undoTurn()" ${g.canUndo?'':'disabled'} title="${g.canUndo?'撤销最近一轮或导演修订（可连续回退 '+g.undoCount+' 轮）':'当前已在最早可回退节点'}">↶ 回退上一轮${g.canUndo?' ('+g.undoCount+')':''}</button>`
  const dirBtn=`<button type="button" onclick="toggleDirector()" title="在右侧开启元叙事导演室，直接要求 AI 修正逻辑并改写原文">🎬 导演室</button>`
- const privBtn=`<button type="button" onclick="togglePrivateChat()" title="开启与中央委员的一对一红机密谈小窗（0 AP，独立人物档案与私人记忆）">红机私聊</button>`
+ const whispers=g.privateWhispers||[]
+ const privBtn=`<button type="button" onclick="togglePrivateChat()" title="开启与中央委员的一对一红机密谈小窗（0 AP，独立人物档案与私人记忆）">红机私聊${whispers.length?` <span class="nav-badge-dot">${whispers.length}</span>`:''}</button>`
  const hasCrisis=!!s.待处理事件
  const pm=g.pendingMotion||null
  const pd=g.pendingDispatch||null
  const pdStrip=pd?`<div class="dispatch-strip"><div><span class="ds-stamp">${esc(pd.stamp||'特急')}</span><b>案头待批公文（0 AP）：《${esc(pd.title)}》</b><small>${esc(pd.sender)} · 需以「${esc(h.职务)}」身份签署批示</small></div><button type="button" class="red" id="openDispatchBtn">展开宗卷签批 →</button></div>`:''
+ const topWhisper=!past&&!g.end&&whispers.length?whispers[0]:null
+ const whisperStrip=topWhisper?`<div class="whisper-strip"><div><span class="ws-tag">${esc(topWhisper.tag)}</span><b>${esc(topWhisper.short)}私下传话：</b><span>${esc(topWhisper.text)}</span></div><button type="button" id="openWhisperBtn" data-who="${esc(topWhisper.who)}">密室接听 →</button></div>`:''
+ const mapAlerts=!past&&!g.end?(g.mapAlerts||[]):[]
+ const topMapAlert=mapAlerts.length?mapAlerts[0]:null
+ const mapAlertStrip=topMapAlert?`<div class="map-alert-strip"><div><span class="ma-tag">地方急电</span><b>${esc(topMapAlert.name)}（${topMapAlert.seats}席）· ${esc(topMapAlert.crisis)}</b><small>工人 ${topMapAlert.labor} / 铁路 ${topMapAlert.rail} · ${esc(topMapAlert.routeStatus||'')}</small></div><button type="button" id="openMapAlertBtn">查看联邦地图 →</button></div>`:''
+ // 讨论轮→正式裁定桥接条：将刚结束的 0 AP 嘴炮博弈一键转为正式主席团决议或审查行动
+ const lastDiscussText=v?.isDiscuss?String(v.action||'').replace(/^(?:前往[^\s]+\s*·\s*)?自由讨论\s+\S+\s*/,'').trim():''
+ const bridgeStrip=!past&&!g.end&&v?.isDiscuss&&!pm&&!hasCrisis?`<div class="bridge-strip"><span>⚡ 刚结束一轮现场议事（0 AP），可直接将当前交锋落地为正式规则裁定：</span><div class="bridge-btns"><button type="button" id="bridgeVoteBtn">提请主席团正式表决(1AP)</button><button type="button" id="bridgePurgeBtn">凭授权启动隔离审查(1AP)</button><button type="button" id="bridgeLobbyBtn">转正式游说/结盟(1AP)</button></div></div>`:''
+ // 议场快捷亮证按钮：在库未公开卷宗指向当前在任委员时直接亮出快捷徽章
+ const curLoc=w.地点||'联邦大厦'
+ const readyDossiers=!past&&!g.end?Object.entries(h.机密档案库||{}).filter(([,f])=>f&&!f.已使用&&!f.已销毁&&s.主席团成员[f.目标]?.状态==='在任').sort((a,b)=>((g.seats?.[b[1].目标]?.location===curLoc?1:0)-(g.seats?.[a[1].目标]?.location===curLoc?1:0))||((b[1].已核验?1:0)-(a[1].已核验?1:0))).slice(0,2):[]
+ const dossierBar=readyDossiers.length?`<div class="dossier-quick-bar"><span>🗂 在库可用卷宗：</span>${readyDossiers.map(([k,f])=>`<button type="button" class="dq-btn" data-file="${esc(k)}" data-verified="${f.已核验?'1':'0'}" title="${esc(f.摘要||'')}"><b>亮证《${esc(k.slice(0,16))}》</b><small>${esc(f.目标.split('·').at(-1))} · ${f.已核验?'已核验可公开':'待核验'}</small></button>`).join('')}</div>`:''
  const coup=g.endgameCoup?.active?g.endgameCoup:null
  const canPlenum=!!(g.auth&&w.天数>=5&&!g.ratified)
  const defaultKind=pm?'表决政敌议案':hasCrisis?'应对危机':coup?'军推':'自由讨论'
@@ -1704,10 +1722,38 @@ function play(i=g.log.length-1){
   </section>`
  }
  $('main').innerHTML=`<div class="between rail"><div class="meta">档案 0${slot}　/　${esc(w.当前阶段)}　/　${past?'回看第 '+i+' 轮 · 侧栏为当前局势':'第 '+esc(g.turn)+' 轮'}</div><div><button onclick="play()">最新进度 · 第 ${esc(g.turn)} 轮</button> ${undoBtn} ${privBtn} ${dirBtn} ${past||g.end?'':'<button class="red" onclick="document.getElementById(\'choice\').scrollIntoView({behavior:\'smooth\'})">拟定指令 ↓</button>'}</div></div>${past?'':guideBanner()}${politicalTools()}<div class="two"><div>${report(v)}
- ${past?'<button onclick="play()">返回最新进度</button>':g.end?renderEndingCard():`<section id="choice" class="box"><div class="between"><h2 class="inline-title">拟定${esc(deptLabel(h))}指令 ${helpBtn('turn_flow')}</h2><span class="ap-pill-badge">剩余 ${h.政治资源.AP.当前}/3 AP</span></div>${pdStrip}${coupBox}${pmBox}${crisisBox}<div class="choice-hint">${esc(nextStepHint())}</div>${v.options.map((o,k)=>`<button class="opt" data-k="${k}">0${k+1}　${esc(o)}</button>`).join('')}<div class="core-grid">${specialBtns}${CORE_QUICK_ACTIONS.map(([k,label,sub,tip])=>`<button type="button" class="qa-pill" data-kind="${esc(k)}" title="${esc(tip)}">${HELP_TOPICS['action_'+k]?helpBtn('action_'+k,'qa-q'):''}<b>${esc(label)}</b><small>${esc(sub)}</small></button>`).join('')}</div><textarea id="text" rows="3" placeholder="输入行动，或点选上方建议后修改。"></textarea><div class="row" id="args"></div><details id="advActions" class="adv-drawer"><summary>展开专业 / 掀桌指令（卷宗 · 地方 · 外交 · 军推 · 1v1 技能）</summary><div class="adv-inner">${field('全部 28 项指令（已分组）',renderKindSelect(defaultKind))}</div></details><div id="actionPreview"></div><div class="between"><small>${data.config.mode==='demo'?'离线演示模式':'实时推演'} · 自动存档</small><button class="red" id="send">发起讨论（0 AP）→</button></div></section>`}</div>${status()}</div>
+ ${past?'<button onclick="play()">返回最新进度</button>':g.end?renderEndingCard():`<section id="choice" class="box"><div class="between"><h2 class="inline-title">拟定${esc(deptLabel(h))}指令 ${helpBtn('turn_flow')}</h2><span class="ap-pill-badge">剩余 ${h.政治资源.AP.当前}/3 AP</span></div>${pdStrip}${coupBox}${pmBox}${crisisBox}${whisperStrip}${mapAlertStrip}${bridgeStrip}<div class="choice-hint">${esc(nextStepHint())}</div>${v.options.map((o,k)=>`<button class="opt" data-k="${k}">0${k+1}　${esc(o)}</button>`).join('')}<div class="core-grid">${specialBtns}${CORE_QUICK_ACTIONS.map(([k,label,sub,tip])=>`<button type="button" class="qa-pill" data-kind="${esc(k)}" title="${esc(tip)}">${HELP_TOPICS['action_'+k]?helpBtn('action_'+k,'qa-q'):''}<b>${esc(label)}</b><small>${esc(sub)}</small></button>`).join('')}</div>${dossierBar}<div class="text-wrap"><textarea id="text" rows="3" maxlength="1500" placeholder="输入行动，或点选上方建议后修改。"></textarea><div class="text-counter" id="textCounter">0 / 1500 字</div></div><div class="row" id="args"></div><details id="advActions" class="adv-drawer"><summary>展开专业 / 掀桌指令（卷宗 · 地方 · 外交 · 军推 · 1v1 技能）</summary><div class="adv-inner">${field('全部 28 项指令（已分组）',renderKindSelect(defaultKind))}</div></details><div id="actionPreview"></div><div class="between"><small>${data.config.mode==='demo'?'离线演示模式':'实时推演'} · 自动存档</small><button class="red" id="send">发起讨论（0 AP）→</button></div></section>`}</div>${status()}</div>
  ${past||g.end?'':`<div class="mobile-dock"><button onclick="meeting()">会议厅</button><button onclick="$('#map').click()">地图</button><button onclick="vault()">档案室</button><button onclick="bulletin()">简报</button><button class="red" onclick="document.getElementById('choice').scrollIntoView({behavior:'smooth'})">下达指令</button></div>`}`
  if($('#hideGuide'))$('#hideGuide').onclick=()=>{try{localStorage.setItem('fed197x_guide_hide','1')}catch{}$('#guideBanner')?.remove()}
  if($('#openDispatchBtn'))$('#openDispatchBtn').onclick=()=>openDispatchModal()
+ if($('#openWhisperBtn'))$('#openWhisperBtn').onclick=()=>openPrivateChat($('#openWhisperBtn').dataset.who)
+ if($('#openMapAlertBtn'))$('#openMapAlertBtn').onclick=()=>$('#map')?.click()
+ if($('#bridgeVoteBtn'))$('#bridgeVoteBtn').onclick=()=>{
+  delegate('主席团表决')
+  if($('#text')&&lastDiscussText&&!$('#text').value.trim()){$('#text').value='依据方才议事共识，提请主席团正式决议：'+lastDiscussText;$('#text').dispatchEvent(new Event('input'))}
+  $('#text')?.focus()
+ }
+ if($('#bridgePurgeBtn'))$('#bridgePurgeBtn').onclick=()=>{
+  const hitTarget=Object.keys(s.主席团成员).find(n=>s.主席团成员[n].状态==='在任'&&(lastDiscussText.includes(n.split('·').at(-1))||g.restraints?.[n]?.suspended))||Object.keys(s.主席团成员).find(n=>s.主席团成员[n].状态==='在任'&&s.主席团成员[n].对玩家态度<0)
+  delegate('隔离审查',hitTarget?{who:hitTarget}:{})
+  if($('#text')&&lastDiscussText&&!$('#text').value.trim()){$('#text').value=lastDiscussText;$('#text').dispatchEvent(new Event('input'))}
+  $('#text')?.focus()
+ }
+ if($('#bridgeLobbyBtn'))$('#bridgeLobbyBtn').onclick=()=>{
+  const hitWho=Object.keys(s.主席团成员).find(n=>s.主席团成员[n].状态==='在任'&&lastDiscussText.includes(n.split('·').at(-1)))
+  delegate('游说委员',hitWho?{who:hitWho}:{})
+  $('#text')?.focus()
+ }
+ document.querySelectorAll('.dq-btn').forEach(btn=>btn.onclick=()=>{
+  const file=btn.dataset.file,verified=btn.dataset.verified==='1'
+  delegate(verified?'公开卷宗':'核验卷宗',{file})
+  flashTransition(verified?'已装载在库实证':'建议先核验防伪造','已选中《'+file+'》'+(verified?'，可直接当众亮证公开':'，也可在下拉菜单切换为直接公开'),'gold')
+ })
+ if($('#text')&&$('#textCounter')){
+  const syncCount=()=>{const len=$('#text').value.length;$('#textCounter').textContent=len+' / 1500 字';$('#textCounter').classList.toggle('near',len>=1200)}
+  $('#text').addEventListener('input',syncCount)
+  syncCount()
+ }
  if(!past&&!g.end&&pd){
   const dKey=g.id+'::'+pd.id+'::'+pd.turn
   if(lastShownDispatchKey!==dKey&&!$('dialog').open){
