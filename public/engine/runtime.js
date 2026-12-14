@@ -525,6 +525,8 @@
       const preTurnSnapshot = snapshotOf(g)
       const before = resources(pr, w)
       const beforeAtt = Object.fromEntries(Object.entries(m).map(([n, v]) => [n, v.对玩家态度]))
+      const beforePrestige = Object.fromEntries(Object.entries(m).map(([n, v]) => [n, v.威信]))
+      const beforeScheme = Object.fromEntries(Object.entries(m).map(([n, v]) => [n, v.阴谋进度]))
       const beforeBlocs = Object.fromEntries(Object.entries(s.地方与部门票仓).map(([k, v]) => [k, v.倾向]))
       const beforeProvs = Object.fromEntries((g.provinces || []).map(p => [p.name, p.score]))
       let t = String(b.text || '').trim().slice(0, 1200), kind = b.kind, who = b.who, bloc = b.bloc, other = b.other, skill = b.skill
@@ -813,6 +815,7 @@
       }
       let classifiedNote = ''
       let resolvedFreeStat = ['意志', '手腕', '威望', '机密'].includes(b.stat) ? b.stat : ''
+      let freePlan = null
       if (kind === '自由行动') {
         check(t, '请输入行动')
         const actionOnlyList = actions.filter(a => !['自由讨论', '应对危机', '表决政敌议案'].includes(a))
@@ -845,7 +848,7 @@
           else if (/主席团表决|发起表决|提交决议|投票表决/.test(t)) candKind = '主席团表决'
           else if (/核验|查真伪/.test(t) && hitFile) candKind = '核验卷宗'
           else if (/销毁.*卷宗|烧掉.*卷宗|毁灭证据/.test(t) && hitFile) candKind = '销毁卷宗'
-          else if (/公开.*卷宗|曝光.*黑料|公布证据/.test(t) && hitFile) candKind = '公开卷宗'
+          else if (/公开.*卷宗|公布证据/.test(t) && hitFile) candKind = '公开卷宗'
           else if (/修正案|写入条款|附加条件/.test(t)) candKind = '起草修正案'
           else if (/结盟|同盟|联手/.test(t)) candKind = '缔结同盟'
           else if (/地方稳控|平息.*工潮|疏通.*铁路/.test(t) && hitProv) candKind = '地方稳控'
@@ -872,9 +875,28 @@
         if (!demo) {
           let plan = null
           try {
-            plan = await llm(c, '你是联邦政斗意图分类器。把玩家在「自由行动」中输入的自然语言指令归类为最贴切的一项真实规则指令。只返回 JSON：{kind,who,bloc,other,skill,region,file,stat}，值严格取自给定候选列表（无关字段留空字符串）。如果玩家明确在进行游说、调查、公开/核验/销毁/交易卷宗、起草修正案、缔结同盟、争取/稳控地方、拉拢票仓、接触配角、公开发言、外交威慑、隔离审查、主席团表决或休整，必须精准归类到对应 kind 并填好参数；只有确实不属于上述任何具体指令的复合奇谋才保留 kind="自由行动" 并给出最贴切的 stat（手腕/威望/机密/意志）。', {
-              输入: t, 类别: actionOnlyList, 对象: active, 票仓: blocs, 配角: npc.map(v => v.name), 技能: Object.keys(h.技能), 加盟共和国: provNames, 在库卷宗: unusedFiles, 属性: ['手腕', '威望', '机密', '意志']
-            }, true)
+            plan = await llm(c,
+              '你是联邦政斗意图分类器兼原子效果规划师。把玩家在「自由行动」中输入的自然语言指令归类为最贴切的真实规则指令；若属于复合政治奇谋（如对外散布谣言抹黑某政敌、挑拨两派关系、暗中截断某人消息网、制造舆论造势、秘密筹资、牵制对手行动等，无法精准归入单一标准指令），则保留 kind="自由行动" 并为该行动组合 1 至 4 个真实沙盘原子效果！\n' +
+              '只返回 JSON：{kind,who,bloc,other,skill,region,file,stat,dcOffset,atomsSuccess,atomsFail}。\n' +
+              '当 kind="自由行动" 时，必须填写：\n' +
+              '- stat：手腕/威望/机密/意志 中最贴切的一项\n' +
+              '- dcOffset：-2 到 +3 的整数难度微调（常规操作0，高风险奇谋+1至+2）\n' +
+              '- atomsSuccess：成功时执行的 1 至 4 个原子数组，每个原子为 {op, target, delta}，可用 op：\n' +
+              '  * rival_prestige（目标委员威信，target=委员全名，delta -12到+10）\n' +
+              '  * rival_scheme（目标委员阴谋进度，target=委员全名，delta -15到+10）\n' +
+              '  * rival_attitude（目标委员对玩家态度，target=委员全名，delta -18到+15）\n' +
+              '  * rival_ap（消耗目标委员本时段行动点，target=委员全名，delta=-1）\n' +
+              '  * player_legality（我方合法性，delta -10到+8）\n' +
+              '  * player_capital（我方政治资本，delta -8到+8）\n' +
+              '  * bloc（票仓倾向，target=票仓名，delta -12到+12）\n' +
+              '  * tension（局势紧张度，delta -10到+12）\n' +
+              '  * province（地方代表团倾向，target=加盟共和国名，delta -12到+12）\n' +
+              '  * foreign（境外态势，target=罗斯拉维亚战备/瓦尔登工潮/西欧金融渗透/通敌留痕，delta -14到+12）\n' +
+              '- atomsFail：失败时执行的 1 至 2 个合理反噬原子（如我方合法性受损、目标态度恶化、紧张度上升等）。\n' +
+              '例：玩家「对外散布霍恩的黑料与谣言」→ kind="自由行动", stat="手腕", who="玛格丽特·霍恩", atomsSuccess=[{op:"rival_prestige",target:"玛格丽特·霍恩",delta:-8},{op:"rival_scheme",target:"玛格丽特·霍恩",delta:-10},{op:"bloc",target:"军方代表团",delta:6},{op:"rival_attitude",target:"玛格丽特·霍恩",delta:-10},{op:"tension",delta:3}], atomsFail=[{op:"player_legality",delta:-5},{op:"rival_attitude",target:"玛格丽特·霍恩",delta:-12},{op:"tension",delta:4}]。',
+              {
+                输入: t, 类别: actionOnlyList, 对象: active, 票仓: blocs, 配角: npc.map(v => v.name), 技能: Object.keys(h.技能), 加盟共和国: provNames, 在库卷宗: unusedFiles, 属性: ['手腕', '威望', '机密', '意志']
+              }, true)
           } catch (err) {
             if (!/JSON/.test(err?.message || '')) throw err
             fallbackKind()
@@ -890,6 +912,8 @@
             if (canRouteKind(plan.kind, { who, bloc, other, skill, region: b.region, file: b.file, node: b.node, method: b.method })) {
               kind = plan.kind
               classifiedNote = '【自由行动识别】AI 已自动归类为「' + kind + '」执行结算'
+            } else {
+              freePlan = plan
             }
           }
         } else {
@@ -1062,9 +1086,134 @@
           break
         }
         case '自由行动': {
-          const stat = resolvedFreeStat || '意志'
-          receipts.push('【自由行动判定】以「' + stat + '」执行复合政治行动')
-          roll(stat)
+          const stat = resolvedFreeStat || '手腕'
+          const dcOff = Number.isFinite(Number(freePlan?.dcOffset)) ? Math.max(-2, Math.min(3, Math.round(Number(freePlan.dcOffset)))) : 0
+          const effDc = Math.max(9, Math.min(18, dc + dcOff))
+          const ev = run('@roll(主角,' + stat + ',DC=' + effDc + ')')
+          const outcome = ev.outcome || '失败'
+          const succeeded = outcome === '成功' || outcome === '大成功'
+          const mult = (outcome === '大成功' || outcome === '大失败') ? 1.35 : 1
+
+          const resolveTargetName = raw => {
+            if (!raw) return active.includes(who) ? who : ''
+            if (active.includes(raw)) return raw
+            return active.find(n => n.includes(String(raw).trim())) || ''
+          }
+          const clampRange = (val, lo, hi) => Math.max(lo, Math.min(hi, Math.round(Number(val) || 0)))
+          const inferFallbackAtoms = isOk => {
+            const hitWho = active.find(n => t.includes(n.split('·').pop())) || (active.includes(who) ? who : '')
+            const hitBloc = blocs.find(bl => t.includes(bl.slice(0, 2))) || (hitWho && g.profiles?.[hitWho]?.bloc) || bloc
+            if (/谣言|黑料|抹黑|放风|丑闻|泼脏水|攻讦|舆论|造谣|散布/.test(t) && hitWho) {
+              return isOk
+                ? [{ op: 'rival_prestige', target: hitWho, delta: -8 }, { op: 'rival_scheme', target: hitWho, delta: -9 }, { op: 'bloc', target: hitBloc, delta: 6 }, { op: 'rival_attitude', target: hitWho, delta: -10 }, { op: 'tension', delta: 3 }]
+                : [{ op: 'player_legality', delta: -5 }, { op: 'rival_attitude', target: hitWho, delta: -12 }, { op: 'tension', delta: 4 }]
+            }
+            if (/挑拨|离间|分化|牵制|拖住|切断|干扰|破坏/.test(t) && hitWho) {
+              return isOk
+                ? [{ op: 'rival_scheme', target: hitWho, delta: -12 }, { op: 'rival_ap', target: hitWho, delta: -1 }, { op: 'rival_prestige', target: hitWho, delta: -5 }]
+                : [{ op: 'player_legality', delta: -4 }, { op: 'rival_attitude', target: hitWho, delta: -10 }]
+            }
+            if (/示好|安抚|拉近|笼络|赠礼|让利|保举/.test(t) && hitWho) {
+              return isOk
+                ? [{ op: 'rival_attitude', target: hitWho, delta: 10 }, { op: 'player_capital', delta: 3 }]
+                : [{ op: 'player_capital', delta: -3 }, { op: 'rival_attitude', target: hitWho, delta: -4 }]
+            }
+            if (/造势|宣传|演讲|社论|号外|民意|动员/.test(t)) {
+              return isOk
+                ? [{ op: 'player_legality', delta: 6 }, { op: 'bloc', target: hitBloc, delta: 7 }, { op: 'player_capital', delta: 4 }]
+                : [{ op: 'player_legality', delta: -4 }, { op: 'tension', delta: 3 }]
+            }
+            return isOk
+              ? [{ op: 'player_legality', delta: 4 }, { op: 'player_capital', delta: 4 }, ...(hitWho ? [{ op: 'rival_scheme', target: hitWho, delta: -6 }] : [])]
+              : [{ op: 'player_legality', delta: -4 }, { op: 'tension', delta: 3 }]
+          }
+
+          const rawAtoms = succeeded
+            ? (Array.isArray(freePlan?.atomsSuccess) && freePlan.atomsSuccess.length ? freePlan.atomsSuccess : inferFallbackAtoms(true))
+            : (Array.isArray(freePlan?.atomsFail) && freePlan.atomsFail.length ? freePlan.atomsFail : inferFallbackAtoms(false))
+
+          const atomNotes = []
+          const seenOps = new Set()
+          for (const atom of rawAtoms.slice(0, 5)) {
+            if (!atom || typeof atom !== 'object') continue
+            const op = String(atom.op || '').trim()
+            const dedupKey = op + '::' + String(atom.target || '')
+            if (seenOps.has(dedupKey)) continue
+            seenOps.add(dedupKey)
+            const scaled = raw => Math.round((Number(raw) || 0) * mult)
+
+            if (op === 'rival_prestige') {
+              const tn = resolveTargetName(atom.target)
+              const dVal = clampRange(scaled(atom.delta), -14, 12)
+              if (tn && m[tn] && dVal) {
+                m[tn].威信 = Math.max(0, Math.min(100, (m[tn].威信 || 50) + dVal))
+                atomNotes.push(tn.split('·').at(-1) + '威信 ' + (dVal > 0 ? '+' + dVal : dVal))
+              }
+            } else if (op === 'rival_scheme') {
+              const tn = resolveTargetName(atom.target)
+              const dVal = clampRange(scaled(atom.delta), -18, 12)
+              if (tn && m[tn] && dVal) {
+                m[tn].阴谋进度 = Math.max(0, Math.min(100, (m[tn].阴谋进度 || 0) + dVal))
+                atomNotes.push(tn.split('·').at(-1) + '阴谋 ' + (dVal > 0 ? '+' + dVal : dVal))
+              }
+            } else if (op === 'rival_attitude') {
+              const tn = resolveTargetName(atom.target)
+              const dVal = clampRange(scaled(atom.delta), -20, 18)
+              if (tn && m[tn] && dVal) {
+                attitude(m[tn], dVal)
+                atomNotes.push(tn.split('·').at(-1) + '态度 ' + (dVal > 0 ? '+' + dVal : dVal))
+              }
+            } else if (op === 'rival_ap' && succeeded) {
+              const tn = resolveTargetName(atom.target)
+              if (tn && (g.rivalAP?.[tn]?.cur ?? 0) > 0 && council.spendRivalAP(g, tn, 1)) {
+                atomNotes.push('牵制 ' + tn.split('·').at(-1) + '（对方 AP −1）')
+              }
+            } else if (op === 'player_legality') {
+              const dVal = clampRange(scaled(atom.delta), -12, 10)
+              if (dVal) {
+                pr.合法性 = Math.max(0, Math.min(100, pr.合法性 + dVal))
+                atomNotes.push('合法性 ' + (dVal > 0 ? '+' + dVal : dVal))
+              }
+            } else if (op === 'player_capital') {
+              const dVal = clampRange(scaled(atom.delta), -10, 10)
+              if (dVal) {
+                pr.政治资本 = Math.max(0, Math.min(100, pr.政治资本 + dVal))
+                atomNotes.push('政治资本 ' + (dVal > 0 ? '+' + dVal : dVal))
+              }
+            } else if (op === 'bloc') {
+              const bn = blocs.includes(atom.target) ? atom.target : blocs.find(x => atom.target && x.includes(String(atom.target).slice(0, 2)))
+              const dVal = clampRange(scaled(atom.delta), -14, 14)
+              if (bn && s.地方与部门票仓?.[bn] && dVal) {
+                s.地方与部门票仓[bn].倾向 = clamp(s.地方与部门票仓[bn].倾向 + dVal)
+                if (bn === '地方工业诸侯' && Array.isArray(g.provinces)) {
+                  for (const pv of g.provinces) pv.score = clamp(pv.score + dVal)
+                }
+                atomNotes.push(bn + '倾向 ' + (dVal > 0 ? '+' + dVal : dVal))
+              }
+            } else if (op === 'tension') {
+              const dVal = clampRange(scaled(atom.delta), -12, 14)
+              if (dVal) {
+                w.局势紧张度 = Math.max(0, Math.min(100, w.局势紧张度 + dVal))
+                atomNotes.push('紧张度 ' + (dVal > 0 ? '+' + dVal : dVal))
+              }
+            } else if (op === 'province') {
+              const pv = (g.provinces || []).find(p => atom.target && (p.name === atom.target || p.name.includes(String(atom.target).slice(0, 2))))
+              const dVal = clampRange(scaled(atom.delta), -14, 14)
+              if (pv && dVal) {
+                pv.score = clamp(pv.score + dVal)
+                atomNotes.push(pv.name + '倾向 ' + (dVal > 0 ? '+' + dVal : dVal))
+              }
+            } else if (op === 'foreign') {
+              const fk = ['罗斯拉维亚战备', '瓦尔登工潮', '西欧金融渗透', '通敌留痕'].find(k => atom.target && k.includes(String(atom.target).slice(0, 2)))
+              const dVal = clampRange(scaled(atom.delta), -16, 14)
+              if (fk && s.境外态势 && dVal) {
+                s.境外态势[fk] = Math.max(0, Math.min(100, (s.境外态势[fk] || 0) + dVal))
+                atomNotes.push(fk + ' ' + (dVal > 0 ? '+' + dVal : dVal))
+              }
+            }
+          }
+
+          receipts.push('【自由行动原子结算 · ' + outcome + '｜' + stat + ' vs DC' + effDc + '】' + (atomNotes.length ? atomNotes.join('，') + '。' : '已按「' + stat + '」完成复合行动推演。'))
           break
         }
       }
@@ -1236,6 +1385,8 @@
       const reason = kind + (focuses.includes(kind) ? ' · ' + who.split('·').at(-1) : ['争取地方', '地方稳控'].includes(kind) ? ' · ' + b.region : kind === '拉拢票仓' ? ' · ' + bloc : '')
       for (const [k, v] of Object.entries(snapshot)) if (v !== before[k]) deltas.push({ label: k, from: before[k], to: v, delta: v - before[k], reason, category: 'resource' })
       for (const [n, v] of Object.entries(m)) if (v.对玩家态度 !== beforeAtt[n]) deltas.push({ label: n.split('·').at(-1) + '态度', from: beforeAtt[n], to: v.对玩家态度, delta: v.对玩家态度 - beforeAtt[n], reason, category: 'attitude' })
+      for (const [n, v] of Object.entries(m)) if (v.威信 !== beforePrestige[n]) deltas.push({ label: n.split('·').at(-1) + '威信', from: beforePrestige[n], to: v.威信, delta: v.威信 - beforePrestige[n], reason, category: 'rival' })
+      for (const [n, v] of Object.entries(m)) if (v.阴谋进度 !== beforeScheme[n]) deltas.push({ label: n.split('·').at(-1) + '阴谋', from: beforeScheme[n], to: v.阴谋进度, delta: v.阴谋进度 - beforeScheme[n], reason, category: 'rival' })
       for (const [k, v] of Object.entries(s.地方与部门票仓)) if (v.倾向 !== beforeBlocs[k]) deltas.push({ label: k + '倾向', from: beforeBlocs[k], to: v.倾向, delta: v.倾向 - beforeBlocs[k], reason, category: 'bloc' })
       for (const p of g.provinces || []) if (p.score !== beforeProvs[p.name]) deltas.push({ label: p.name + '倾向', from: beforeProvs[p.name], to: p.score, delta: p.score - beforeProvs[p.name], reason, category: 'province' })
       pushChronicle(kind, (receipts.filter(r => !/^AP -1/.test(r)).slice(0, 2).join('；') || action))
