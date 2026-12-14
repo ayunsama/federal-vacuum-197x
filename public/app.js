@@ -1609,11 +1609,12 @@ function openDispatchModal(){
  const doc=g?.pendingDispatch
  if(!doc)return
  const h=g.sd.主角
+ const arch=(g.dispatchArchive||[]).slice(-5).reverse()
  modal(`<div class="dispatch-folio">
   <div class="df-redhead">
    <div>
     <div class="df-org">新大陆联邦中枢机要公文 · ${esc(doc.sender)}</div>
-    <div class="df-code">文号 ${esc(doc.code||'URG-1974')}　｜　第 ${esc(doc.day)} 天 ${esc(doc.time)}　｜　0 AP 签批 ${helpBtn('dispatch_desk')}</div>
+    <div class="df-code">文号 ${esc(doc.code||'URG-1974')}　｜　第 ${esc(doc.day)} 天 ${esc(doc.time)}　｜　0 AP 签批 ${doc.isAi?'｜　动态局势拟文':''} ${helpBtn('dispatch_desk')}</div>
    </div>
    <span class="df-stamp">${esc(doc.stamp||'特急 · 亲启')}</span>
   </div>
@@ -1625,7 +1626,7 @@ function openDispatchModal(){
    <h3 class="df-title">《${esc(doc.title)}》</h3>
    <p class="df-body">${esc(doc.body)}</p>
   </div>
-  <div class="df-sec-title">拟办批示意见（点击即落印生效 · 0 AP）</div>
+  <div class="df-sec-title">拟办批示意见（点击即由中枢实时裁定执行后果 · 0 AP）</div>
   <div class="df-opts">
    ${(doc.options||[]).map(o=>`<button type="button" class="df-opt" data-dc="${esc(o.id)}"><span class="df-opt-id">${esc(o.id)}</span><div><b>${esc(o.label)}</b><small>${esc(o.hint||'')}</small></div></button>`).join('')}
   </div>
@@ -1633,19 +1634,21 @@ function openDispatchModal(){
    <input id="dispatchCustom" placeholder="或亲笔手写你的专属批示（例如：责成副手连夜密查并封锁消息，暂不惊动主席团）">
    <button type="button" class="red" id="dispatchCustomSend">落印亲笔批示（0 AP）</button>
   </div>
+  ${arch.length?`<details class="df-archive"><summary>近期已批红头归档（${arch.length} 件）</summary><div class="df-arch-list">${arch.map(r=>`<div class="df-arch-item"><b>第${esc(r.day)}天 · 《${esc(r.title)}》</b><div>批示：${esc(r.choice)}</div>${r.summary?`<p>${esc(r.summary)}</p>`:''}${r.effects?.length?`<small>${esc(r.effects.join(' ｜ '))}</small>`:''}</div>`).join('')}</div></details>`:''}
   <div class="df-foot">
-   <small>签批后将写入编年并影响后续局势，可随时「回退上一轮」撤销</small>
+   <small>签批后将实时生成执行反馈与局势变化并写入编年，可随时「回退上一轮」撤销</small>
    <button type="button" onclick="$('dialog').close()">先放案头，稍后签批</button>
   </div>
  </div>`)
  const submitChoice=(choiceId,customNote='')=>task(async()=>{
-  $('#notice').textContent='正在落印归档公文批示…'
+  $('#notice').textContent=doc.isAi||choiceId==='custom'?'正在落印签批并实时裁定执行反馈…':'正在落印归档公文批示…'
   g=await api('dispatch',{id:g.id,turn:g.turn,choiceId,customNote})
   const res=g.lastDispatchResult
   $('dialog').close()
   play()
   if(res){
-   flashTransition('公文已落印签批 · 0 AP','《'+res.title+'》：'+(res.notes?.slice(0,3).join('，')||'已批复归档'),'gold')
+   const desc=res.summary?(res.summary+(res.notes?.length?'（'+res.notes.slice(0,3).join('，')+'）':'')):('《'+res.title+'》：'+(res.notes?.slice(0,3).join('，')||'已批复归档'))
+   flashTransition('公文已落印签批 · 0 AP',desc,'gold')
    if(res.deltas?.length)showDeltaToasts(res.deltas)
   }
  })

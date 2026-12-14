@@ -1850,16 +1850,25 @@
     ]
   }
 
+  function shouldTriggerDispatch(g, rand, tick = false) {
+    const w = g.sd.世界状态
+    if (g.end || g.pendingDispatch || g.pendingMotion) return false
+    if (g.dispatchPeriod === w.治丧倒计时小时) return false
+    g.handledDispatches ??= []
+    if (g.handledDispatches.length === 0 && g.turn >= 1) return true
+    if (tick) return true
+    const extHot = (g.sd.境外态势?.罗斯拉维亚战备 || 0) >= 38 || (g.sd.境外态势?.瓦尔登工潮 || 0) >= 38 || (g.sd.境外态势?.西欧金融渗透 || 0) >= 38 || (g.provinces || []).some(p => (p.rail ?? 70) < 58 || (p.labor ?? 60) < 52)
+    return !!(extHot && rand(100) < 42)
+  }
+
   function maybeGenerateDispatch(g, names, rand, tick = false) {
     const w = g.sd.世界状态
-    if (g.end || g.pendingDispatch || g.pendingMotion) return null
-    if (g.dispatchPeriod === w.治丧倒计时小时) return null
+    if (!shouldTriggerDispatch(g, rand, tick)) return null
     g.handledDispatches ??= []
     const handled = new Set(g.handledDispatches)
     const roleDocs = (DISPATCH_LIBRARY['role_' + g.i] || []).filter(d => !handled.has(d.id))
     const extDocs = DISPATCH_LIBRARY.external.filter(d => !handled.has(d.id) && (!d.cond || d.cond(g)))
 
-    // 第 1 次行动后优先送来一份专属本职公文，之后跨时段或危机升温时交替送来本职公文与外部急电
     let picked = null
     if (g.handledDispatches.length === 0 && g.turn >= 1 && roleDocs.length) {
       picked = roleDocs[0]
@@ -1879,6 +1888,7 @@
       title: picked.title,
       body: picked.body,
       options: picked.options.map(o => ({ id: o.id, label: o.label, hint: o.hint })),
+      isAi: false,
       day: w.天数,
       time: w.时刻,
       turn: g.turn
@@ -1887,7 +1897,7 @@
     return doc
   }
 
-  function resolveDispatch(g, names, choiceId, customNote = '', customFx = null) {
+  function resolveDispatch(g, names, choiceId, customNote = '', customFx = null, customSummary = '') {
     const doc = g.pendingDispatch
     if (!doc) throw Error('当前案头没有待签批的公文')
     const s = g.sd, h = s.主角, w = s.世界状态, m = s.主席团成员, money = h.政治资源, blocs = s.地方与部门票仓 || {}, ext = s.境外态势 || {}
@@ -1900,10 +1910,13 @@
       chosenLabel = '亲笔批示：「' + note + '」'
       fx = customFx && typeof customFx === 'object' ? customFx : { legality: 4, capital: 2 }
     } else {
-      const opt = tpl?.options?.find(o => o.id === choiceId) || tpl?.options?.[0]
+      const docOpt = (doc.options || []).find(o => o.id === choiceId) || (doc.options || [])[0]
+      const tplOpt = tpl?.options?.find(o => o.id === choiceId) || tpl?.options?.[0]
+      const opt = docOpt || tplOpt
       if (!opt) throw Error('批示选项无效')
       chosenLabel = opt.label
-      fx = opt.fx || {}
+      // AI 动态公文或启用大模型动态裁定时，优先执行 AI 裁定的有界数值变化；无动态裁定时平滑回退到预设或温和基准
+      fx = (customFx && typeof customFx === 'object') ? customFx : (tplOpt?.fx || { legality: 3, capital: 2 })
     }
 
     const notes = []
@@ -1914,6 +1927,14 @@
     if (fx.capital) {
       money.政治资本 = Math.max(0, Math.min(100, money.政治资本 + fx.capital))
       notes.push('政治资本 ' + (fx.capital > 0 ? '+' : '') + fx.capital)
+    }
+    if (fx.security && typeof money.军警控制 === 'number') {
+      money.军警控制 = Math.max(0, Math.min(100, money.军警控制 + fx.security))
+      notes.push('军警控制 ' + (fx.security > 0 ? '+' : '') + fx.security)
+    }
+    if (fx.funds && typeof money.秘密资金 === 'number') {
+      money.秘密资金 = Math.max(0, Math.min(100, money.秘密资金 + fx.funds))
+      notes.push('秘密资金 ' + (fx.funds > 0 ? '+' : '') + fx.funds)
     }
     if (fx.tension) {
       w.局势紧张度 = clamp0100(w.局势紧张度 + fx.tension)
@@ -1989,12 +2010,13 @@
 
     g.handledDispatches ??= []
     if (!g.handledDispatches.includes(doc.id)) g.handledDispatches.push(doc.id)
+    const summaryText = String(customSummary || '').trim().slice(0, 140)
     const record = {
       id: doc.id, code: doc.code, category: doc.category, title: doc.title,
-      choice: chosenLabel, effects: notes, day: w.天数, time: w.时刻, turn: g.turn
+      choice: chosenLabel, summary: summaryText, effects: notes, isAi: !!doc.isAi, day: w.天数, time: w.时刻, turn: g.turn
     }
     g.dispatchArchive = [...(g.dispatchArchive || []), record].slice(-14)
-    g.chronicle = [...(g.chronicle || []), '第' + w.天数 + '天 ' + w.时刻 + '｜签批公文《' + doc.title + '》｜' + chosenLabel.slice(0, 42) + (notes.length ? '（' + notes.slice(0, 3).join('，') + '）' : '')].slice(-28)
+    g.chronicle = [...(g.chronicle || []), '第' + w.天数 + '天 ' + w.时刻 + '｜签批公文《' + doc.title + '》｜' + chosenLabel.slice(0, 42) + (summaryText ? '｜' + summaryText.slice(0, 48) : '') + (notes.length ? '（' + notes.slice(0, 3).join('，') + '）' : '')].slice(-28)
     g.pendingDispatch = null
     sync(g)
     return { record, notes }
@@ -2006,6 +2028,6 @@
     ensureLocations, updateLocations, applyDirectorLocations, presenceMap, CAPITAL_LOCATIONS, deptName,
     refillRivalAP, spendRivalAP, createAllyMotion, maybeProposeRivalMotion, resolveRivalMotion, checkPendingMotion, sanitizeArchiveTitles,
     checkEndgameCoup, evaluateEnding, detectActiveCrisis, runCrisisFirefighting,
-    maybeGenerateDispatch, resolveDispatch
+    shouldTriggerDispatch, maybeGenerateDispatch, resolveDispatch
   }
 })

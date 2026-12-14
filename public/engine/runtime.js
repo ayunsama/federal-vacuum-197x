@@ -1327,7 +1327,15 @@
           ? '【同盟联名动议 · 耗 1 AP】' + rivalMotion.sponsor + ' 主动发起联名议案《' + rivalMotion.title + '》，请立刻进入 0 AP 即时唱票！'
           : '【政敌拍桌动议 · 耗 1 AP】' + rivalMotion.sponsor + ' 正式提交议案《' + rivalMotion.title + '》，请立刻进入 0 AP 即时表决！')
       }
-      const newDoc = council.maybeGenerateDispatch(g, names, rand, tick)
+      let newDoc = null
+      if (council.shouldTriggerDispatch(g, rand, tick)) {
+        if (!demo) {
+          newDoc = await generateAiDispatch(g, c, tick)
+        }
+        if (!newDoc) {
+          newDoc = council.maybeGenerateDispatch(g, names, rand, tick)
+        }
+      }
       if (newDoc) {
         receipts.push('【案头急件 · 0 AP】' + newDoc.sender + '呈送《' + newDoc.title + '》，请随时批阅落印。')
       }
@@ -1945,10 +1953,78 @@
       }
     }
 
+    /**
+     * AI 动态自定义拟定红头机要急电（结合主角实权职务、当前局势、在任委员、外部危机与已生效决议实时起草）
+     */
+    async function generateAiDispatch(g, c, tick = false) {
+      const s = g.sd, h = s.主角, w = s.世界状态, m = s.主席团成员
+      const activeList = Object.entries(m).filter(([, v]) => v.状态 === '在任').map(([n, v]) => ({
+        姓名: n, 态度: v.对玩家态度, 地点: g.locations?.[n] || '联邦大厦', 阴谋: v.阴谋进度, 约束: g.restraints?.[n]?.title || ''
+      }))
+      const purgedList = Object.entries(m).filter(([, v]) => v.状态 !== '在任').map(([n, v]) => n + '（' + v.状态 + '）')
+      const pastTitles = (g.dispatchArchive || []).map(x => x.title).slice(-8)
+      const deptCodes = ['SEC', 'MGB', 'GRD', 'ADM', 'PRO', 'CMC', 'REG']
+      const defaultCode = (deptCodes[g.i] || 'URG') + '-1974-' + String((g.dispatchArchive?.length || 0) + 1).padStart(2, '0')
+      try {
+        const out = await llm(c,
+          '你是《联邦真空：197X》（1974 年架空新大陆社会主义联邦政治沙盘）的中央机要文书起草官。请结合当前正在发生的真实局势、主角的实权职务、在任/已审查委员名单、外部危机与最新编年，现写一份紧迫、具体、充满政治博弈张力的红头机要急电，送呈主角案头拍板（0 AP）。\n' +
+          '【严格要求】\n' +
+          '1. 绝对贴合 1974 年北美社会主义联邦背景与主角当前实权职务，严禁提及已不在任/已遭隔离审查的委员仍在发号施令，严禁与「既往已批公文」重复题材。\n' +
+          '2. 必须设计 3 套立意截然不同、各有利弊权衡的拟办批示方案（id 严格为 "A"、"B"、"C"）：例如强硬实干派、分化交易派、借力打力或冷处理派。hint 用简洁的冷战政治语言预判潜在政治得失与风险，不要写死精确数值。\n' +
+          '3. 仅返回合法 JSON：{ "category": "4至6字公文类别如书记处密呈/保卫部急电/外情密电/地方急报", "stamp": "如特急·亲启或绝密·急件", "sender": "具名下属机关单位", "code": "如' + defaultCode + '", "title": "10至24字红头公文标题", "body": "95至190字请示正文（写清突发事实、多方矛盾与待拍板抉择）", "options": [ {"id":"A","label":"16至36字批示方案","hint":"12至30字政治得失与风险预判"}, {"id":"B","label":"...","hint":"..."}, {"id":"C","label":"...","hint":"..."} ] }。',
+          {
+            主角: { 姓名: h.姓名, 职务: h.职务, 派系: h.派系, 合法性: h.政治资源?.合法性, 政治资本: h.政治资源?.政治资本, 军警控制: h.政治资源?.军警控制 },
+            时间与局势: { 天数: w.天数, 时刻: w.时刻, 倒计时小时: w.治丧倒计时小时, 地点: w.地点, 阶段: w.当前阶段, 局势紧张度: w.局势紧张度, 刚跨时段: !!tick },
+            在任委员态势: activeList,
+            已不在任或遭审查委员_绝不可写成仍在主政: purgedList,
+            已生效的主席团决议: (g.resolutions || []).slice(-5).map(r => r.title),
+            境外态势: s.境外态势 || {},
+            四大加盟共和国态势: (g.provinces || []).map(p => ({ 地区: p.name, 倾向: p.score, 铁路: p.rail, 工运: p.labor, 危机: p.crisis })),
+            近期客观编年: (g.chronicle || []).slice(-6),
+            当前主线摘要: String(g.memory || '').slice(-700),
+            既往已批公文_严禁重复: pastTitles
+          },
+          true
+        )
+        if (!out || typeof out !== 'object') return null
+        const title = String(out.title || '').replace(/[《》「」\r\n]/g, '').trim().slice(0, 36)
+        const body = String(out.body || '').trim().slice(0, 360)
+        const rawOpts = Array.isArray(out.options) ? out.options : []
+        const ids = ['A', 'B', 'C']
+        const options = rawOpts.slice(0, 3).map((o, idx) => ({
+          id: ids[idx],
+          label: String(o?.label || '').trim().slice(0, 64),
+          hint: String(o?.hint || '').trim().slice(0, 64)
+        })).filter(o => o.label.length >= 4)
+        if (title.length < 4 || body.length < 24 || options.length < 2) return null
+
+        g.dispatchPeriod = w.治丧倒计时小时
+        const doc = {
+          id: 'ai_doc_' + g.turn + '_' + rand(9999),
+          category: String(out.category || '中枢急电').trim().slice(0, 12),
+          stamp: String(out.stamp || '特急 · 亲启').trim().slice(0, 14),
+          sender: String(out.sender || '中央机要办公厅').trim().slice(0, 26),
+          code: String(out.code || defaultCode).trim().slice(0, 18),
+          title,
+          body,
+          options,
+          isAi: true,
+          day: w.天数,
+          time: w.时刻,
+          turn: g.turn
+        }
+        g.pendingDispatch = doc
+        return doc
+      } catch {
+        return null
+      }
+    }
+
     async function signDispatch(g, b, c) {
       check(!g.end, '本局已结束')
       council.ensure(g, names)
       check(g.pendingDispatch, '当前案头没有待签批的公文')
+      const doc = g.pendingDispatch
       const choiceId = String(b.choiceId || 'A').trim()
       const customNote = String(b.customNote || '').trim().slice(0, 200)
       const prevHistory = Array.isArray(g._history) ? g._history : []
@@ -1958,43 +2034,83 @@
       const beforeAtt = Object.fromEntries(Object.entries(m).map(([n, v]) => [n, v.对玩家态度]))
       const beforeBlocs = Object.fromEntries(Object.entries(s.地方与部门票仓).map(([k, v]) => [k, v.倾向]))
 
-      let customFx = null
+      let selectedText = ''
       if (choiceId === 'custom') {
         check(customNote, '请输入你的亲笔批示')
-        if (c && c.mode !== 'demo') {
-          try {
-            const evalOut = await llm(c,
-              '你是《联邦真空：197X》的政务公文裁定官。主角以「' + h.职务 + '」身份对以下机要公文写下了亲笔批示。请根据批示的政治倾向与实际得失，返回合理的有界数值影响 JSON：{ legality: -8到8, capital: -8到8, tension: -8到8, att: {"姓氏如兰伯特/凯恩/霍恩/克劳斯/格雷戈里/莫罗/斯通": -12到12}, bloc: ["五大票仓之一", -10到10] 或 null, foreign: ["罗斯拉维亚战备/瓦尔登工潮/西欧金融渗透/通敌留痕", -16到12] 或 null }。只填确实受影响的项，其余省略或 null。',
-              { 公文标题: g.pendingDispatch.title, 公文正文: g.pendingDispatch.body, 主角职务: h.职务, 亲笔批示: customNote },
-              true
-            )
-            if (evalOut && typeof evalOut === 'object') {
-              const clampN = (v, lo, hi) => Number.isFinite(Number(v)) ? Math.max(lo, Math.min(hi, Math.round(Number(v)))) : 0
-              customFx = {
-                legality: clampN(evalOut.legality, -8, 8),
-                capital: clampN(evalOut.capital, -8, 8),
-                tension: clampN(evalOut.tension, -8, 8),
-                att: evalOut.att && typeof evalOut.att === 'object' ? Object.fromEntries(Object.entries(evalOut.att).map(([k, v]) => [k, clampN(v, -12, 12)]).filter(([, v]) => v)) : undefined,
-                bloc: Array.isArray(evalOut.bloc) && blocs.includes(evalOut.bloc[0]) ? [evalOut.bloc[0], clampN(evalOut.bloc[1], -10, 10)] : undefined,
-                foreign: Array.isArray(evalOut.foreign) && ['罗斯拉维亚战备', '瓦尔登工潮', '西欧金融渗透', '通敌留痕'].includes(evalOut.foreign[0]) ? [evalOut.foreign[0], clampN(evalOut.foreign[1], -16, 12)] : undefined
-              }
+        selectedText = customNote
+      } else {
+        const pickedOpt = (doc.options || []).find(o => o.id === choiceId) || (doc.options || [])[0]
+        selectedText = pickedOpt ? (pickedOpt.label + (pickedOpt.hint ? '（原预判：' + pickedOpt.hint + '）' : '')) : choiceId
+      }
+
+      let customFx = null
+      let customSummary = ''
+      // 只要是 AI 拟定的红头公文或玩家手写亲笔批示，在接入模型时均由 AI 动态裁定执行反馈与有界数值变化
+      if (c && c.mode !== 'demo' && (doc.isAi || choiceId === 'custom')) {
+        try {
+          const activeSurnames = Object.entries(m).filter(([, v]) => v.状态 === '在任').map(([n]) => n.split('·').at(-1))
+          const provNames = (g.provinces || []).map(p => p.name)
+          const evalOut = await llm(c,
+            '你是《联邦真空：197X》的中枢政务裁定官。主角以「' + h.职务 + '」身份对案头红头机要公文作出了正式批示。请严格依据公文情境、主角职务权限、玩家所选/亲笔批示的实际政治得失与各方反应，返回结构化 JSON 裁定结果：\n' +
+            '{ "summary": "35至90字落印执行简报（写清下属机关如何落实批示、引发了哪派反应或局势变化，冷战实录腔）", "legality": -8到8整数, "capital": -8到8整数, "security": -8到8整数, "funds": -10到10整数, "tension": -8到8整数, "att": {"在任委员姓氏": -12到12整数}, "prestige": {"在任委员姓氏": -8到8整数}, "scheme": {"在任委员姓氏": -12到12整数}, "bloc": ["五大票仓之一", -10到10] 或 null, "province": ["四大加盟共和国之一", -10到10] 或 null, "foreign": ["罗斯拉维亚战备/瓦尔登工潮/西欧金融渗透/通敌留痕", -16到12] 或 null }。\n' +
+            '要求：必须有明确的利弊权衡（不能只加不减或全零），只填写确实受本次批示影响的字段，其余置 0 或 null；att/prestige/scheme 的键严格取自在任委员姓氏列表。',
+            {
+              公文标题: doc.title,
+              发文机关: doc.sender,
+              公文正文: doc.body,
+              主角: { 姓名: h.姓名, 职务: h.职务, 合法性: pr.合法性, 政治资本: pr.政治资本, 军警控制: pr.军警控制, 秘密资金: pr.秘密资金 },
+              玩家签批内容: selectedText,
+              当前紧张度: w.局势紧张度,
+              在任委员姓氏: activeSurnames,
+              五大票仓: blocs,
+              四大加盟共和国: provNames,
+              境外态势: s.境外态势 || {}
+            },
+            true
+          )
+          if (evalOut && typeof evalOut === 'object') {
+            const clampN = (v, lo, hi) => Number.isFinite(Number(v)) ? Math.max(lo, Math.min(hi, Math.round(Number(v)))) : 0
+            const pickMap = (obj, lo, hi) => obj && typeof obj === 'object'
+              ? Object.fromEntries(Object.entries(obj).map(([k, v]) => [k, clampN(v, lo, hi)]).filter(([, v]) => v !== 0))
+              : undefined
+            const attMap = pickMap(evalOut.att, -12, 12)
+            const presMap = pickMap(evalOut.prestige, -8, 8)
+            const schMap = pickMap(evalOut.scheme, -12, 12)
+            customFx = {
+              legality: clampN(evalOut.legality, -8, 8),
+              capital: clampN(evalOut.capital, -8, 8),
+              security: clampN(evalOut.security, -8, 8),
+              funds: clampN(evalOut.funds, -10, 10),
+              tension: clampN(evalOut.tension, -8, 8),
+              att: attMap && Object.keys(attMap).length ? attMap : undefined,
+              prestige: presMap && Object.keys(presMap).length ? presMap : undefined,
+              scheme: schMap && Object.keys(schMap).length ? schMap : undefined,
+              bloc: Array.isArray(evalOut.bloc) && blocs.includes(evalOut.bloc[0]) && clampN(evalOut.bloc[1], -10, 10) ? [evalOut.bloc[0], clampN(evalOut.bloc[1], -10, 10)] : undefined,
+              province: Array.isArray(evalOut.province) && provNames.includes(evalOut.province[0]) && clampN(evalOut.province[1], -10, 10) ? [evalOut.province[0], clampN(evalOut.province[1], -10, 10)] : undefined,
+              foreign: Array.isArray(evalOut.foreign) && ['罗斯拉维亚战备', '瓦尔登工潮', '西欧金融渗透', '通敌留痕'].includes(evalOut.foreign[0]) && clampN(evalOut.foreign[1], -16, 12) ? [evalOut.foreign[0], clampN(evalOut.foreign[1], -16, 12)] : undefined
             }
-          } catch {
-            // 兜底由 council.resolveDispatch 给予温和基准收益
+            if (typeof evalOut.summary === 'string' && evalOut.summary.trim()) {
+              customSummary = evalOut.summary.trim().slice(0, 140)
+            }
           }
+        } catch {
+          // 兜底由 council.resolveDispatch 给予预设或温和基准收益
         }
       }
 
-      const res = council.resolveDispatch(g, names, choiceId, customNote, customFx)
+      const res = council.resolveDispatch(g, names, choiceId, customNote, customFx, customSummary)
       guard(s)
       council.brief(g, '公文签批')
+      if (customSummary) {
+        g.memory = (String(g.memory || '') + '\n【红头公文签批】第' + w.天数 + '天' + w.时刻 + '签批《' + res.record.title + '》：' + customSummary).slice(-1800)
+      }
       const snapshot = resources(pr, w)
       const deltas = []
       const reason = '公文批复 · ' + res.record.title.slice(0, 14)
       for (const [k, v] of Object.entries(snapshot)) if (v !== before[k]) deltas.push({ label: k, from: before[k], to: v, delta: v - before[k], reason, category: 'resource' })
       for (const [n, v] of Object.entries(m)) if (v.对玩家态度 !== beforeAtt[n]) deltas.push({ label: n.split('·').at(-1) + '态度', from: beforeAtt[n], to: v.对玩家态度, delta: v.对玩家态度 - beforeAtt[n], reason, category: 'attitude' })
       for (const [k, v] of Object.entries(s.地方与部门票仓)) if (v.倾向 !== beforeBlocs[k]) deltas.push({ label: k + '倾向', from: beforeBlocs[k], to: v.倾向, delta: v.倾向 - beforeBlocs[k], reason, category: 'bloc' })
-      g.lastDispatchResult = { title: res.record.title, choice: res.record.choice, notes: res.notes, deltas: deltas.slice(0, 8), ts: Date.now() }
+      g.lastDispatchResult = { title: res.record.title, choice: res.record.choice, summary: res.record.summary || '', notes: res.notes, deltas: deltas.slice(0, 8), ts: Date.now() }
       g._history = [...prevHistory, preSnap].slice(-MAX_HISTORY)
       return g
     }
