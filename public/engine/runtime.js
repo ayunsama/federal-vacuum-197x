@@ -747,37 +747,95 @@
         g._history = [...prevHistory, preTurnSnapshot].slice(-MAX_HISTORY)
         return g
       }
+      let classifiedNote = ''
+      let resolvedFreeStat = ['意志', '手腕', '威望', '机密'].includes(b.stat) ? b.stat : ''
       if (kind === '自由行动') {
         check(t, '请输入行动')
         const actionOnlyList = actions.filter(a => !['自由讨论', '应对危机', '表决政敌议案'].includes(a))
-        const fallbackKind = () => {
-          who = active.find(n => t.includes(n.split('·').pop())) || who
-          kind = /全会表决/.test(t) ? '全会表决' : /调查|查阅|追问|核验|侦查/.test(t) ? '调查政敌' : /谈|游说|联络|联系|说服/.test(t) ? '游说委员' : /休整|休息/.test(t) ? '休整' : '自由行动'
+        const unusedFiles = Object.keys(h.机密档案库 || {}).filter(x => !h.机密档案库[x].已使用 && !h.机密档案库[x].已销毁)
+        const provNames = (g.provinces || []).map(p => p.name)
+        const canRouteKind = (candKind, cand) => {
+          if (!actionOnlyList.includes(candKind) || candKind === '自由行动') return false
+          if (candKind === '全会表决') return !!(g.auth && w.天数 >= 5)
+          if (candKind === '军推') return ['强攻', '断补', '策反'].includes(cand.method) && ['联邦大厦', '广播塔', '电话总局', '灰楼', '三号桥'].includes(cand.node)
+          if (['公开卷宗', '交易卷宗', '核验卷宗', '销毁卷宗'].includes(candKind)) return unusedFiles.includes(cand.file)
+          if (['争取地方', '地方稳控'].includes(candKind)) return provNames.includes(cand.region) && (candKind !== '地方稳控' || pr.政治资本 >= 5)
+          if (candKind === '起草修正案') return pr.政治资本 >= 5 && active.includes(cand.who)
+          if (candKind === '缔结同盟') {
+            const targetM = m[cand.who]
+            return !!(targetM && targetM.状态 === '在任' && !g.pacts?.[cand.who] && targetM.对玩家态度 >= -15 && pr.政治资本 >= (targetM.对玩家态度 < 0 ? 10 : 8))
+          }
+          if (candKind === '接触配角') return npc.some(n => n.name === cand.other)
+          if (candKind === '技能') return Object.hasOwn(h.技能, cand.skill) && active.includes(cand.who)
+          if (candKind === '隔离审查' || candKind === '先攻') return active.includes(cand.who)
+          return true
         }
-        if (!demo && !b.stat) {
+        const fallbackKind = () => {
+          const hitWho = active.find(n => t.includes(n.split('·').pop())) || who
+          const hitProv = provNames.find(p => t.includes(p.slice(0, 3))) || b.region
+          const hitFile = unusedFiles.find(f => t.includes(f)) || b.file
+          const hitNpc = npc.find(n => t.includes(n.name.split('·').at(-1)))?.name || other
+          const hitBloc = blocs.find(bl => t.includes(bl.slice(0, 2))) || bloc
+          let candKind = '自由行动'
+          if (/全会表决/.test(t)) candKind = '全会表决'
+          else if (/主席团表决|发起表决|提交决议|投票表决/.test(t)) candKind = '主席团表决'
+          else if (/核验|查真伪/.test(t) && hitFile) candKind = '核验卷宗'
+          else if (/销毁.*卷宗|烧掉.*卷宗|毁灭证据/.test(t) && hitFile) candKind = '销毁卷宗'
+          else if (/公开.*卷宗|曝光.*黑料|公布证据/.test(t) && hitFile) candKind = '公开卷宗'
+          else if (/修正案|写入条款|附加条件/.test(t)) candKind = '起草修正案'
+          else if (/结盟|同盟|联手/.test(t)) candKind = '缔结同盟'
+          else if (/地方稳控|平息.*工潮|疏通.*铁路/.test(t) && hitProv) candKind = '地方稳控'
+          else if (/争取地方|地方代表|安抚.*共和国/.test(t) && hitProv) candKind = '争取地方'
+          else if (/调查|查阅|挖料|侦查|查底/.test(t)) candKind = '调查政敌'
+          else if (/公开发言|议场发言|当众表态/.test(t)) candKind = '议场发言'
+          else if (/游说|私谈|说服|拉拢.*委员/.test(t)) candKind = '游说委员'
+          else if (/拉拢.*票仓|争取.*代表团/.test(t)) candKind = '拉拢票仓'
+          else if (/白令海|威慑.*罗斯/.test(t)) candKind = '白令海威慑'
+          else if (/西欧贷款|外汇贷款/.test(t)) candKind = '西欧贷款'
+          else if (/安抚工潮|瓦尔登/.test(t)) candKind = '安抚工潮'
+          else if (/缓和局势|降温/.test(t)) candKind = '缓和局势'
+          else if (/隔离审查|双规|逮捕/.test(t)) candKind = '隔离审查'
+          else if (/休整|休息/.test(t)) candKind = '休整'
+          else if (hitNpc && /联络|接触|收买|召见/.test(t)) candKind = '接触配角'
+          who = hitWho; bloc = hitBloc; other = hitNpc
+          if (hitProv) b = { ...b, region: hitProv }
+          if (hitFile) b = { ...b, file: hitFile }
+          if (canRouteKind(candKind, { who, bloc, other, skill, region: b.region, file: b.file, node: b.node, method: b.method })) {
+            kind = candKind
+            classifiedNote = '【自由行动识别】已自动归类为「' + kind + '」执行结算'
+          }
+        }
+        if (!demo) {
           let plan = null
           try {
-            plan = await llm(c, '你是意图分类器。把玩家的话归为最贴切的一项。只返回 {kind,who,bloc,other,skill}，值严格取自列表。普通策略或复合行动用自由行动，不推测未下达的命令。', { 输入: t, 类别: actionOnlyList, 对象: active, 票仓: blocs, 配角: npc.map(v => v.name), 技能: Object.keys(h.技能) }, true)
+            plan = await llm(c, '你是联邦政斗意图分类器。把玩家在「自由行动」中输入的自然语言指令归类为最贴切的一项真实规则指令。只返回 JSON：{kind,who,bloc,other,skill,region,file,stat}，值严格取自给定候选列表（无关字段留空字符串）。如果玩家明确在进行游说、调查、公开/核验/销毁/交易卷宗、起草修正案、缔结同盟、争取/稳控地方、拉拢票仓、接触配角、公开发言、外交威慑、隔离审查、主席团表决或休整，必须精准归类到对应 kind 并填好参数；只有确实不属于上述任何具体指令的复合奇谋才保留 kind="自由行动" 并给出最贴切的 stat（手腕/威望/机密/意志）。', {
+              输入: t, 类别: actionOnlyList, 对象: active, 票仓: blocs, 配角: npc.map(v => v.name), 技能: Object.keys(h.技能), 加盟共和国: provNames, 在库卷宗: unusedFiles, 属性: ['手腕', '威望', '机密', '意志']
+            }, true)
           } catch (err) {
             if (!/JSON/.test(err?.message || '')) throw err
             fallbackKind()
           }
           if (plan) {
-            if (actionOnlyList.includes(plan.kind)) kind = plan.kind
-            if (['军推', '公开卷宗', '交易卷宗', '核验卷宗', '销毁卷宗', '缔结同盟', '起草修正案', '争取地方', '地方稳控'].includes(kind)) kind = '自由行动'
             if (active.includes(plan.who)) who = plan.who
             if (blocs.includes(plan.bloc)) bloc = plan.bloc
             if (npc.some(n => n.name === plan.other)) other = plan.other
             if (Object.hasOwn(h.技能, plan.skill)) skill = plan.skill
+            if (provNames.includes(plan.region)) b = { ...b, region: plan.region }
+            if (unusedFiles.includes(plan.file)) b = { ...b, file: plan.file }
+            if (!resolvedFreeStat && ['意志', '手腕', '威望', '机密'].includes(plan.stat)) resolvedFreeStat = plan.stat
+            if (canRouteKind(plan.kind, { who, bloc, other, skill, region: b.region, file: b.file, node: b.node, method: b.method })) {
+              kind = plan.kind
+              classifiedNote = '【自由行动识别】AI 已自动归类为「' + kind + '」执行结算'
+            }
           }
-        } else if (demo && !b.stat) {
+        } else {
           fallbackKind()
         }
       }
       const focuses = ['议场发言', '起草修正案', '缔结同盟', '交易卷宗', '游说委员', '调查政敌', '隔离审查', '技能', '先攻']
       if (focuses.includes(kind)) check(active.includes(who), '请选在任对象')
       check(kind !== '全会表决' || (g.auth && w.天数 >= 5), '须先取得主席团授权，且至少等到第 5 天（第 5–6 天为提前紧急全会，第 7 天为正式全会）')
-      const receipts = [], events = [], run = makeRunner(receipts, events)
+      const receipts = classifiedNote ? [classifiedNote] : [], events = [], run = makeRunner(receipts, events)
       const action = kind + ' ' + (['争取地方', '地方稳控'].includes(kind) ? b.region : ['公开卷宗', '交易卷宗', '核验卷宗', '销毁卷宗'].includes(kind) ? '《' + b.file + '》' : '') + (focuses.includes(kind) ? who : kind === '拉拢票仓' ? bloc : kind === '接触配角' ? other : '') + ' ' + t
       const roll = (k, n = dc) => ['成功', '大成功'].includes(run('@roll(主角,' + k + ',DC=' + n + ')').outcome)
       const tick = kind === '休整' || pr.AP.当前 === 1
@@ -940,7 +998,8 @@
           break
         }
         case '自由行动': {
-          const stat = ['意志', '手腕', '威望', '机密'].includes(b.stat) ? b.stat : '意志'
+          const stat = resolvedFreeStat || '意志'
+          receipts.push('【自由行动判定】以「' + stat + '」执行复合政治行动')
           roll(stat)
           break
         }
