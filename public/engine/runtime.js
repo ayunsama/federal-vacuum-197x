@@ -559,7 +559,7 @@
         const isCrisisPoison = res.motion.type === 'crisis_poison'
         guard(s); g.turn++; council.sync(g); council.brief(g, kind)
         if (pr.合法性 <= 0 || h.身份状态 !== '在任') council.evaluateEnding(g, names)
-        const motionPrefix = isCrisisTruce ? '表决危机共治决议《' : isCrisisPoison ? '表决紧急扩权毒丸案《' : isAllyMotion ? '表决同盟联名议案《' : '表决政敌议案《'
+        const motionPrefix = (isCrisisTruce || isCrisisPoison) ? '表决紧急提案《' : isAllyMotion ? '表决同盟联名议案《' : '表决政敌议案《'
         const action = motionPrefix + res.motion.title + '》（我方：' + res.choice + (res.lobbied ? ' · 紧急拉拢' + res.lobbied.split('·').at(-1) : '') + '）' + (t ? ' ' + t : '')
         let next = {
           title: isCrisisTruce ? ('危机共治表决 · ' + (res.passed ? '休战救火通过' : '共识流产'))
@@ -1057,6 +1057,7 @@
       if (pmCheckMsg) receipts.push(pmCheckMsg)
       council.sync(g)
       const activeRivals = active.filter(n => m[n].状态 === '在任')
+      const activeCrisis = c.mode === 'multi' ? council.detectActiveCrisis(g) : null
       const decisions = []
       const batchSize = c.mode === 'multi' ? 3 : activeRivals.length || 1
       for (let idx = 0; idx < activeRivals.length; idx += batchSize) {
@@ -1067,9 +1068,11 @@
           const fallback = { action: profile.trust < 0 ? '窃听挖料' : rand(3) ? plots[preferred] : pick(plots), bloc: rand(3) ? blocs[[0, 2, 1, 3, 0, 1, 4][names.indexOf(n)]] : pick(blocs), intent: profile.goal }
           let v = fallback
           if (c.mode === 'multi') {
+            const canFirefight = !!(activeCrisis && (g.rivalAP?.[n]?.cur ?? 0) > 0 && g.firefightPeriod !== w.治丧倒计时小时)
+            const candidatePlots = canFirefight ? [...plots, '对口救火'] : plots
             try {
-              const out = await llm(c, '扮演单一政敌，依据自己立场和有限情报作独立决定。结合个人记忆、与主角的单独密谈记忆与已生效主席团决议修正判断。本剧为 1974 年北美「新大陆联邦（首都华盛顿）」现代党政军背景，speech 与 judgment 严禁使用「诸侯」「进京」「入京」「京城」「朝堂」「藩镇」等中国古代封建词汇，请称「地方第一书记/地方代表/华盛顿/首都/赴首都」。返回 {action,bloc,intent,judgment,speech,partner,move,location}，partner选同僚关系中的一人，move从结盟、交易、密谋、背叛中选择，背叛需盟约，结盟需信任至少20，judgment是私下对玩家的评价，speech是30字内的本轮公开发言，不得泄露私下情报，location为本轮你在华盛顿的去向（若你尚在匹兹堡未抵华盛顿则保持原地），行动和票仓必须从候选选取，意图限50字。', { 姓名: n, 当前地点: g.locations?.[n] || '联邦大厦', 合法地点: council.CAPITAL_LOCATIONS, 已生效的主席团决议: g.resolutions || [], 我方所受程序约束: g.restraints?.[n] || null, 同僚关系: factions.own(g, n), 独立记忆: profile, 与主角的单独密谈记忆_仅你我二人知情: g.privateMemories?.[n] || '', 本人: strip(W[901 + names.indexOf(n)]), 状态: a, 公开局势: forecast(g, kind === '议场发言' ? action : '未披露'), 上轮意图: g.minds[n], 候选: plots, 票仓: blocs }, true)
-              if (out && plots.includes(out.action) && blocs.includes(out.bloc)) v = out
+              const out = await llm(c, '扮演单一政敌，依据自己立场和有限情报作独立决定。结合个人记忆、与主角的单独密谈记忆与已生效主席团决议修正判断。本剧为 1974 年北美「新大陆联邦（首都华盛顿）」现代党政军背景，speech 与 judgment 严禁使用「诸侯」「进京」「入京」「京城」「朝堂」「藩镇」等中国古代封建词汇，请称「地方第一书记/地方代表/华盛顿/首都/赴首都」。' + (canFirefight ? '当前爆发国家紧急危机「' + activeCrisis.label + '」，你可结合自身性格与利益自主权衡：选择「对口救火」亲自消耗 1 AP 出手压危机并立功赚威信（失手会背责），或继续选择常规政斗行动坐观局势/趁火打劫。' : '') + '返回 {action,bloc,intent,judgment,speech,partner,move,location}，partner选同僚关系中的一人，move从结盟、交易、密谋、背叛中选择，背叛需盟约，结盟需信任至少20，judgment是私下对玩家的评价，speech是30字内的本轮公开发言，不得泄露私下情报，location为本轮你在华盛顿的去向（若你尚在匹兹堡未抵华盛顿则保持原地），行动和票仓必须从候选选取，意图限50字。', { 姓名: n, 当前地点: g.locations?.[n] || '联邦大厦', 合法地点: council.CAPITAL_LOCATIONS, 当前国家紧急危机: canFirefight ? { 危机: activeCrisis.label, 严重度: activeCrisis.level } : null, 已生效的主席团决议: g.resolutions || [], 我方所受程序约束: g.restraints?.[n] || null, 同僚关系: factions.own(g, n), 独立记忆: profile, 与主角的单独密谈记忆_仅你我二人知情: g.privateMemories?.[n] || '', 本人: strip(W[901 + names.indexOf(n)]), 状态: a, 公开局势: forecast(g, kind === '议场发言' ? action : '未披露'), 上轮意图: g.minds[n], 候选: candidatePlots, 票仓: blocs }, true)
+              if (out && candidatePlots.includes(out.action) && blocs.includes(out.bloc)) v = out
             } catch {
               // 单个政敌接口触发限流/超时/JSON 异常时静默降级为本地规则决策，避免整轮雪崩
             }
@@ -1080,7 +1083,19 @@
         decisions.push(...settledBatch)
       }
       decisions.sort((a, b) => b.priority - a.priority)
-      for (const v of decisions.filter(v => m[v.n].对玩家态度 < 0 && (g.rivalAP?.[v.n]?.cur ?? 0) > 0).slice(0, tick ? 2 : 1)) {
+      // 仅多代理模式下，由自主选择「对口救火」的委员 AI 执行救火（规则引擎不自动代劳）
+      if (c.mode === 'multi') {
+        const volunteer = decisions.find(v => v.action === '对口救火' && (g.rivalAP?.[v.n]?.cur ?? 0) > 0)
+        if (volunteer) {
+          const ff = council.runCrisisFirefighting(g, names, rand, volunteer.n)
+          if (ff?.receipt) {
+            volunteer.executed = true
+            volunteer.success = ff.ok
+            receipts.push(ff.receipt)
+          }
+        }
+      }
+      for (const v of decisions.filter(v => v.action !== '对口救火' && m[v.n].对玩家态度 < 0 && (g.rivalAP?.[v.n]?.cur ?? 0) > 0).slice(0, tick ? 2 : 1)) {
         if (!council.spendRivalAP(g, v.n, 1)) continue
         const ev = run('@plot(' + v.n + ',行动=' + v.action + ',票仓=' + v.bloc + ',隐蔽=是)')
         v.executed = true; v.leaked = ev.leaked; v.success = ev.success
@@ -1100,17 +1115,10 @@
       const locAlerts = council.updateLocations(g, names, decisions, kind, tick)
       for (const aText of locAlerts) receipts.push(aText)
       guard(s); g.turn++; g.actionTurn = (g.actionTurn ?? 0) + 1; council.sync(g); council.finish(g, names, decisions, kind, who, t)
-      const ff = council.runCrisisFirefighting(g, names, rand)
-      if (ff?.receipt) {
-        receipts.push(ff.receipt)
-        council.sync(g)
-      }
       const rivalMotion = council.maybeProposeRivalMotion(g, names, decisions, rand)
       if (rivalMotion) {
-        receipts.push(rivalMotion.type === 'crisis_truce'
-          ? '【危机共治紧急动议 · 耗 1 AP】' + rivalMotion.sponsor + ' 呼吁暂时停火，提交《' + rivalMotion.title + '》，请立刻进入 0 AP 即时唱票！'
-          : rivalMotion.type === 'crisis_poison'
-          ? '【借危机扩权毒丸动议 · 耗 1 AP】' + rivalMotion.sponsor + ' 趁局势告急抛出《' + rivalMotion.title + '》，企图借救火夺取特权，请立刻 0 AP 唱票应对！'
+        receipts.push(rivalMotion.isCrisis
+          ? '【主席团紧急提案 · 耗 1 AP】' + rivalMotion.sponsor + ' 针对当前危局提交紧急提案《' + rivalMotion.title + '》，请自行研判条款并进入 0 AP 即时唱票！'
           : rivalMotion.isAlly
           ? '【同盟联名动议 · 耗 1 AP】' + rivalMotion.sponsor + ' 主动发起联名议案《' + rivalMotion.title + '》，请立刻进入 0 AP 即时唱票！'
           : '【政敌拍桌动议 · 耗 1 AP】' + rivalMotion.sponsor + ' 正式提交议案《' + rivalMotion.title + '》，请立刻进入 0 AP 即时表决！')

@@ -968,22 +968,20 @@
   }
 
   /**
-   * 设计 1：中枢委员对口救火（暗骰）
-   * 外部/地方危机超警戒线时，主管系统的在任委员可耗 1 AP 主动出手救火：
-   * - 成功：压低国家危机，但该委员顺势赚取威信并拉走对应票仓（同盟则反哺玩家）
+   * 设计 1（仅多代理模式 AI 自主触发）：中枢委员对口救火（暗骰）
+   * 仅当多代理模式下某位委员 AI 自主决定选择「对口救火」时执行，规则引擎不自动代劳：
+   * - 成功：压低国家危机，该委员顺势赚取威信并拉走对应票仓（同盟则反哺玩家）
    * - 失败：危机恶化，该委员威信受挫并留下可被玩家追责的把柄
    */
-  function runCrisisFirefighting(g, names, rand) {
+  function runCrisisFirefighting(g, names, rand, chosenActor) {
     const s = g.sd, w = s.世界状态, m = s.主席团成员, blocs = s.地方与部门票仓 || {}
-    if (g.end || g.turn < 2) return null
+    if (g.end || !chosenActor) return null
     if (g.firefightPeriod === w.治丧倒计时小时) return null
     const crisis = detectActiveCrisis(g)
     if (!crisis) return null
-    const candidates = crisis.surnames
-      .map(sn => findSeatBySurname(m, [sn]))
-      .filter(n => n && m[n]?.状态 === '在任' && (g.rivalAP?.[n]?.cur ?? 0) > 0)
-    if (!candidates.length || rand(100) >= 65) return null
-    const actor = candidates[0]
+    if (!m[chosenActor] || m[chosenActor].状态 !== '在任') return null
+    if ((g.rivalAP?.[chosenActor]?.cur ?? 0) <= 0) return null
+    const actor = chosenActor
     if (!spendRivalAP(g, actor, 1)) return null
     g.firefightPeriod = w.治丧倒计时小时
     const roll = 1 + rand(20)
@@ -1048,8 +1046,8 @@
             tension: '华盛顿紧急状态治安特权案'
           }
           const title = titleMap[activeCrisis.key] || '国家紧急状态特别授权案'
-          const text = sponsor + '以应对「' + activeCrisis.label + '」为名提出紧急动议：要求主席团立刻授予本系统临时戒严、越级调度与特别审查全权，称“非常时期不得拘泥文官程序”。'
-          const passHint = '毒丸提案 · 若通过：危机大幅降温，但 ' + spShort + ' 借机夺权（威信 +10、阴谋 +18，我方合法性 −10）；若否决：挡住扩权但危机继续恶化'
+          const text = sponsor + '针对「' + activeCrisis.label + '」提交紧急议案：鉴于非常时期形势紧迫，提请主席团授予本系统临时紧急调度、联合戒备与特别核查权限，以缩短常规审批链条、迅速稳控局势。'
+          const passHint = '紧急提案 · 请结合提案人立场、条款措辞与当前危机自行研判利弊，再决定投赞成、反对或弃权。'
           const motion = {
             id: 'cm_' + g.turn + '_' + rand(9999),
             sponsor, type: 'crisis_poison', isAlly: false, isCrisis: true, crisisKind: 'poison',
@@ -1063,7 +1061,6 @@
         const sponsor = truceCandidates[0]
         if (spendRivalAP(g, sponsor, 1)) {
           g.motionPeriod = w.治丧倒计时小时
-          const spShort = sponsor.split('·').at(-1)
           const titleMap = {
             bering: '白令海战备协同与中枢停火决议',
             labor: '瓦尔登工潮紧急调粮与稳控决议',
@@ -1071,9 +1068,9 @@
             province: (activeCrisis.prov?.name || '地方') + '铁路抢修与保供联合决议',
             tension: '华盛顿秩序稳定临时休战宣言'
           }
-          const title = titleMap[activeCrisis.key] || '应对国家危机临时休战决议'
-          const text = sponsor + '呼吁主席团暂时搁置派系争议：立刻联合调拨资源压制「' + activeCrisis.label + '」，待稳住联邦大局后再议中枢人事。'
-          const passHint = '危机共治提案 · 若通过：危机大幅降温，我方获「顾全大局」合法性 +6、' + spShort + '态度 +12；若我方投反对拆台：危机恶化且背负骂名（合法性 −6）'
+          const title = titleMap[activeCrisis.key] || '应对国家危机紧急协同决议'
+          const text = sponsor + '针对「' + activeCrisis.label + '」提交紧急议案：呼吁主席团暂且搁置派系争议，在主席团集体监督下联合调拨资源、共克时艰，待局势回稳后再议中枢人事。'
+          const passHint = '紧急提案 · 请结合提案人立场、条款措辞与当前危机自行研判利弊，再决定投赞成、反对或弃权。'
           const motion = {
             id: 'cm_' + g.turn + '_' + rand(9999),
             sponsor, type: 'crisis_truce', isAlly: true, isCrisis: true, crisisKind: 'truce',
@@ -1629,6 +1626,6 @@
     contact, voices, getSchedule, dossierChains, createInvestigationDossier, tickProvinces, ensureDossiers,
     ensureLocations, updateLocations, applyDirectorLocations, presenceMap, CAPITAL_LOCATIONS, deptName,
     refillRivalAP, spendRivalAP, createAllyMotion, maybeProposeRivalMotion, resolveRivalMotion, checkPendingMotion, sanitizeArchiveTitles,
-    checkEndgameCoup, evaluateEnding, runCrisisFirefighting
+    checkEndgameCoup, evaluateEnding, detectActiveCrisis, runCrisisFirefighting
   }
 })
