@@ -516,3 +516,23 @@ dialog:has(.tut-shell) section{height:100%;display:flex;flex-direction:column}
  .bs-agenda{flex-direction:column}
  .ballot-table th:nth-child(2),.ballot-table td:nth-child(2){display:none}
 }
+
+/* 问号圆圈帮助入口 & 二级浅显教程弹窗 */
+.inline-title{display:inline-flex;align-items:center;gap:7px}
+.sum-row{display:inline-flex;align-items:center;justify-content:space-between;gap:8px;width:calc(100% - 16px);vertical-align:middle}
+.qa-pill{position:relative}
+.help-q{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:50%;font:700 11.5px/1 Consolas,sans-serif;color:#cbb893;background:#161d22;border:1px solid #d4b27455;cursor:pointer;flex-shrink:0;transition:all .16s ease;user-select:none}
+.help-q:hover,.help-q:focus-visible{color:#fff3d6;background:#2f2616;border-color:#f0c770;box-shadow:0 0 0 2px #d4b27433;outline:none}
+.help-q.qa-q{position:absolute;top:6px;right:6px;width:17px;height:17px;font-size:11px;opacity:.72}
+.qa-pill:hover .help-q.qa-q,.help-q.qa-q:hover{opacity:1}
+.help-sheet{display:flex;flex-direction:column;gap:14px;padding:4px 2px;color:#e8dfd0}
+.hs-head{padding-bottom:10px;border-bottom:1px solid #ffffff1a}
+.hs-tag{display:inline-block;font:700 11px/1.3 Consolas,monospace;letter-spacing:.05em;padding:2px 8px;border-radius:2px;background:#272013;border:1px solid #d4a24c77;color:#f3cf80;margin-bottom:6px}
+.hs-head h3{margin:0;font:700 18px/1.35 var(--serif);color:#f9edd7}
+.hs-block{background:#12171b;border:1px solid #ffffff12;border-radius:3px;padding:11px 13px}
+.hs-sub{font:700 12px/1.3 var(--serif);color:#dfc286;letter-spacing:.04em;margin-bottom:6px}
+.hs-block p{margin:0;font-size:13.5px;line-height:1.7;color:#e5dccd}
+.hs-steps{margin:0;padding:0 0 0 18px;display:flex;flex-direction:column;gap:7px;font-size:13.2px;line-height:1.68;color:#e2d9c9}
+.hs-tip{padding:10px 13px;background:linear-gradient(135deg,#241f14,#15181b);border:1px solid #d4a24c55;border-left:3px solid #e5b961;border-radius:3px;font-size:13px;line-height:1.65;color:#f1dfba}
+.hs-tip b{color:#ffe09c}
+.hs-foot{display:flex;justify-content:flex-end;gap:8px;padding-top:4px}

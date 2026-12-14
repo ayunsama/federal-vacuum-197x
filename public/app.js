@@ -1,7 +1,7 @@
 const $=q=>document.querySelector(q),esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;'),val=id=>$('#'+id)?.value
 const img=(id,cl='portrait')=>`<img class="${cl}" src="img/${esc(id)}.png" alt="" onerror="this.style.display='none'">`
 const sel=(id,a,v)=>`<select id="${id}">${a.map(x=>{let [k,n]=Array.isArray(x)?x:[x,x];return `<option value="${esc(k)}" ${k===v?'selected':''}>${esc(n)}</option>`}).join('')}</select>`
-const field=(name,t)=>`<label>${name}${t}</label>`,info=(title,t)=>`<details><summary>${esc(title)}</summary>${t}</details>`
+const field=(name,t)=>`<label>${name}${t}</label>`,info=(title,t,helpKey='')=>`<details><summary><span class="sum-row"><span>${esc(title)}</span>${helpKey?helpBtn(helpKey):''}</span></summary>${t}</details>`
 let data,g,slot=1,index=0,busy=false,currentLogIndex=0,directorOpen=false,privateChatOpen=false,privateChatTarget=''
 let useStaticHost=location.protocol==='file:'||location.hostname.endsWith('.github.io')||location.hostname.endsWith('.pages.dev')||location.hostname.endsWith('.vercel.app')
 const modes=[['demo','本地演示 · 无模型'],['single','单模型 · 规则政敌'],['multi','多代理 · 独立政敌']]
@@ -88,6 +88,173 @@ const ARCHIVE_CATS=[
  ['配角','中枢棋子','♟️']
 ]
 
+const HELP_TOPICS={
+ turn_flow:{
+  title:'拟定指令与行动点（AP）',
+  tag:'核心操作',
+  what:'这里是你每轮下达政治指令的指挥台。每 6 小时你拥有 3 点行动点（AP）。',
+  steps:[
+   '0 AP 指令（免费不跳时间）：先用「赶路 / 现场议事」或顶栏「红机私聊」摸清同僚底细、换好地点，不扣行动点。',
+   '1 AP 指令（正式拍板）：谈妥条件或看准破绽后，再点「自由行动」「自拟决议」「游说」「调查」正式出手。',
+   '推进时间：用完 3 点 AP 或点击「休整」，国丧时钟前进 6 小时并回满 AP，政敌暗动与地方动态同步结算。'
+  ],
+  tip:'手头只剩最后 1 点 AP 时别白白点休整——直接办一件最要紧的事，办完一样会自动推进 6 小时并回满 AP。'
+ },
+ action_自由讨论:{
+  title:'赶路 / 现场议事（0 AP）',
+  tag:'免费行动 · 不跳时间',
+  what:'免费前往华盛顿各权力地标，并与当前同场的委员当面公开讨论。',
+  steps:[
+   '想切换地点（如从一号官邸赶往联邦大厦或灰楼），直接在下方「前往地点」里选好就能免费动身。',
+   '议事范围默认「全体在场委员」，适合公开试探口风、质询同僚，切中要害还能小幅撬动态度。',
+   '若想单独找某位委员说绝密悄悄话，直接点旁边的「打开红机私聊小窗」。'
+  ],
+  tip:'每次正式表决或游说前，先赶到现场免费聊几句摸清动向，几乎零成本。'
+ },
+ action_自由行动:{
+  title:'自由行动（1 AP）',
+  tag:'高自由度奇谋',
+  what:'你想干的任何政治手腕都能直接打字下令——例如放风造谣抹黑对手、挑拨两派、暗中牵制、公开造势或秘密筹资。',
+  steps:[
+   '在输入框用大白话写清「对谁、做什么、想达到什么效果」（例如：对外散布霍恩的黑料和谣言）。',
+   '下方属性默认「自动判定」，会按你的做法挑选最贴切的属性；也可以手动指定你角色最强的四维。',
+   '掷骰成功后会立刻产生对应的真实后果（扣对手威信与阴谋、撬动票仓、提升合法性等），失败则会承受相应反噬。'
+  ],
+  tip:'顺着你扮演角色的强项出招（比如宣传部擅长威望与舆论、保卫部擅长机密与暗线），成功率高得多。'
+ },
+ action_主席团表决:{
+  title:'自拟决议 / 主席团表决（1 AP）',
+  tag:'红木长桌正式唱票',
+  what:'在 7 人主席团发起正式表决，拿到 ≥ 4 票即通过生效。',
+  steps:[
+   '输入框留空：直接表决主线「推举治丧/代理主席」，过 4 票即可取得主席团授权。',
+   '输入框写文字：可自拟任意主席团决议——如限制某部门调警须报批、写入盟友修正案条款、或对某政敌合法立案审查。',
+   '表决通过的决议会正式归档，并持续约束相关委员的后续行动。'
+  ],
+  tip:'别在没把握时硬表决！先看右侧栏各位委员的态度，至少稳住 3 位同僚（加上你自己刚好 4 票）再拍桌。'
+ },
+ action_游说委员:{
+  title:'游说 / 缔结同盟（1 AP）',
+  tag:'拉票与结盟',
+  what:'花 1 AP 正式拉拢某位委员，大幅提升对方态度；勾选下方开关可直接提议结盟。',
+  steps:[
+   '选中目标委员，在输入框写明你准备给出的条件、岗位承诺或政策交换。',
+   '若勾选「同时正式提议结盟」（需 8–10 政治资本），成盟后对方会在关键表决时坚定站你这边。',
+   '同盟委员在手头有行动点时，还会在主席团主动为你发起联名推举或限制共同政敌的提案。'
+  ],
+  tip:'先打开「红机私聊」问出对方最在意的底线条件，再转正式游说，成功率会明显提高。'
+ },
+ action_调查政敌:{
+  title:'调查挖料（1 AP）',
+  tag:'打断阴谋 · 获取卷宗',
+  what:'暗中调查某位对手的动向，既能压低对方阴谋进度，又能挖出新的机密卷宗。',
+  steps:[
+   '盯紧右侧栏政敌最右边的红色进度条——一旦接近或超过 60%，立刻用「调查挖料」打断他的幕后布局。',
+   '调查成功可挖出新卷宗入库，或揭开对手之间私下串联的隐蔽关系。'
+  ],
+  tip:'千万别放任高阴谋的军警强硬派不管——就算你赢了中央全会，他们也可能半夜带兵掀桌子！'
+ },
+ action_休整:{
+  title:'休整（推进 6 小时）',
+  tag:'切换时段 · 回满 AP',
+  what:'主动结束当前 6 小时时段，进入下一时段并立刻回满 3 点行动点。',
+  steps:[
+   '当当前时段没有急事、或者想推进时间等待外地委员抵达华盛顿、或者等到第 5–7 天召开全会时使用。',
+   '休整同时会小幅缓和首都局势紧张度并恢复自身状态。'
+  ],
+  tip:'如果手头刚好剩 1 点 AP，做任意 1 AP 行动同样会自动推进 6 小时并回满 AP，不必浪费。'
+ },
+ ballot_sheet:{
+  title:'主席团即时唱票表（0 AP）',
+  tag:'突发 / 同盟 / 紧急提案',
+  what:'有委员在主席团拍桌递案时，这里会直接展开 7 席实时唱票预估表，表决不消耗 AP。',
+  steps:[
+   '先读清议案正文与提案人——遇到「紧急提案」要自己从措辞和提案人立场辨别，是真心救火还是借危机夺权。',
+   '直接在表格第 1 行点选「赞成 / 反对 / 弃权」，顶部的 4 票过半预估条会实时变化。',
+   '若差 1 票就能翻盘，可直接点表格里摇摆委员旁的「+ 紧急拉拢 (5政资)」稳住这一席，再点下方按钮正式唱票。'
+  ],
+  tip:'紧急拉票不耗行动点、只花 5 政治资本，在 3:3 僵局时非常致命。'
+ },
+ rivals_panel:{
+  title:'主席团六席状态栏',
+  tag:'局势监控',
+  what:'集中展示除你之外另外 6 位中枢实权人物的当前位置、行动点、态度与阴谋动向。',
+  steps:[
+   '地点标签：绿色「同场」表示和你在一处，可当面交谈；橙色表示在外地，只能打红机电话。',
+   'AP 标签：显示对方本 6 小时时段还剩几点行动点，决定他还能否暗动或发起提案。',
+   '数字与红条：右侧数字是对你的态度（越高越容易投赞成）；最右红条是阴谋进度，超 65% 务必尽快调查压制。',
+   '密谈 / 红机按钮：点击即可免费打开与该委员的一对一加密私聊小窗。'
+  ],
+  tip:'把鼠标悬停在某位委员行上，可以直接看到他当前的约束状态与核心诉求。'
+ },
+ plenum_blocs:{
+  title:'全会票仓 · 120 席',
+  tag:'最终接班决战',
+  what:'展示联邦大厦二层 120 名中央委员的阵营倾向，第 5–7 天召开全会拿到 ≥ 61 票即可正式接任最高主席。',
+  steps:[
+   '顶部进度条实时估算「如果现在召开全会」你能拿到的赞成票数，虚线是 61 票过半线。',
+   '绿色倾向偏向你，红色偏向政敌；展开下方「专业指令」可用「拉拢票仓」「争取地方」「地方稳控」拉高对应系统支持率。'
+  ],
+  tip:'别只顾着在 7 人主席团里凑 4 票！如果四大加盟共和国票仓跌成负数，赢了全会也会面临地方抗命僵局。'
+ },
+ dossiers_panel:{
+  title:'机密档案与承诺',
+  tag:'底牌与证据链',
+  what:'保存你手头的先主席秘闻、政敌黑料卷宗与密室承诺。',
+  steps:[
+   '核验真伪：新到手的卷宗可能有伪造破绽，公开前建议先展开专业指令做一次「核验卷宗」，贸然公开假材料会严重反噬自己。',
+   '三种用法：真卷宗可以「公开卷宗」当众重创对手，也可以「交易卷宗」送给第三方换票，或直接拿去私下要挟当事人本人。',
+   '销毁伪件：若核验出是假卷宗，尽早「销毁卷宗」以免惹祸上身。'
+  ],
+  tip:'同一条证据链下的两份真卷宗同时核验后公开，会触发威力翻倍的联证爆破！'
+ },
+ foreign_panel:{
+  title:'境外与首都战区',
+  tag:'外部危机与武装态势',
+  what:'监控白令海战备、瓦尔登工潮、西欧金融渗透等境外压力，以及华盛顿五处战略节点的武装控制情况。',
+  steps:[
+   '境外危机过高（≥ 65）会推高紧张度、触发主席团紧急提案，甚至影响最终结局走向。',
+   '展开下方「专业指令」可用「安抚工潮」「白令海威慑」「缓和局势」主动降温；局势失控或遭遇终局政变时，可打开顶栏「首都军推」争夺华盛顿要冲。'
+  ],
+  tip:'局势紧张度未到 60 前强行调兵军推会被视作越权政变，招致强烈反噬。'
+ },
+ private_chat:{
+  title:'红机加密私聊（0 AP）',
+  tag:'一对一密谈 · 不跳时间',
+  what:'与单名委员建立绝对保密的一对一红机专线，不花 AP、不推进时间。',
+  steps:[
+   '这里的所有对话严格保密，其余 5 位委员绝对不会知道你们谈了什么。',
+   '适合先摸清对方真实底线、打听别派风声、谈妥利益交换后，再点下方按钮一键转正式游说或结盟。',
+   '面对同盟或友善委员（态度 ≥ 25），可以直接请他出面在主席团发起联名提案（如推举你当代理主席）。'
+  ],
+  tip:'聊到对方心坎上能直接涨态度，聊崩了也会扣态度，出言试探时注意分寸。'
+ },
+ director_studio:{
+  title:'导演室（0 AP）',
+  tag:'场外编剧台',
+  what:'你可以随时跳出角色，直接指挥幕后导演修逻辑、改正文、补全议案或调整局势。',
+  steps:[
+   '遇到人物出戏、地点穿帮、议案条款想修改、或想手动调整同盟与决议时，直接用大白话告诉导演即可。',
+   '只想讨论剧情不想改数据，点「仅讨论不改文」或直接说明「先别改」。',
+   '每次修改都会自动保存快照，不满意随时点顶栏「回退上一轮」一键撤回。'
+  ],
+  tip:'可以切到历史任意一轮再打开导演室，精准锚定并修订那一轮的内容。'
+ }
+}
+function helpBtn(key,extraCls=''){
+ return `<span role="button" tabindex="0" class="help-q ${extraCls}" onclick="event.preventDefault();event.stopPropagation();openHelp('${esc(key)}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();event.stopPropagation();openHelp('${esc(key)}')}" title="点击查看使用说明" aria-label="查看使用说明">?</span>`
+}
+function openHelp(key){
+ const h=HELP_TOPICS[key]
+ if(!h)return
+ modal(`<div class="help-sheet">
+  <div class="hs-head"><span class="hs-tag">${esc(h.tag||'使用说明')}</span><h3>${esc(h.title)}</h3></div>
+  <div class="hs-block"><div class="hs-sub">这里是做什么的</div><p>${esc(h.what)}</p></div>
+  <div class="hs-block"><div class="hs-sub">怎么使用最顺手</div><ol class="hs-steps">${h.steps.map(s=>`<li>${esc(s)}</li>`).join('')}</ol></div>
+  ${h.tip?`<div class="hs-tip"><b>实战小贴士：</b>${esc(h.tip)}</div>`:''}
+  <div class="hs-foot"><button type="button" onclick="$('dialog').close()">明白了</button><button type="button" onclick="openTutorial(0)">查看完整图文手册 →</button></div>
+ </div>`)
+}
 const CORE_QUICK_ACTIONS=[
  ['自由讨论','🚶 赶路 / 现场议事','0 AP · 换地点 / 全体讨论','免费赶路换场景，或在现场与在场委员公开交锋（可小幅松动态度）；1v1 密谈与约同盟提案请用红机私聊'],
  ['自由行动','⚡ 自由行动','1 AP · 万能政令','任意政令/外交/放风，自选四维检定'],
@@ -653,7 +820,7 @@ function renderBlocsPanel(blocs){
  }).join('')
  const pct=total?Math.min(100,est/total*100):0
  const head=`<div class="sb-plenum-sum"><div class="between"><small>预计赞成</small><strong class="${est>=61?'good':'warn'}">${est} / ${total||120} 席（过半 61）</strong></div><div class="sb-plenum-bar"><i style="width:${pct}%"></i><span title="61 票法定线"></span></div></div>`
- return info('全会票仓 · 120 席',head+rows)
+ return info('全会票仓 · 120 席',head+rows,'plenum_blocs')
 }
 
 function renderDossiersPanel(lib,pacts,lastAudience){
@@ -666,7 +833,7 @@ function renderDossiersPanel(lib,pacts,lastAudience){
  }).join(''):'<div class="sb-empty">暂无在库机密卷宗</div>'
  const pactList=Object.entries(pacts||{})
  const pactHtml=pactList.length?`<div class="sb-pacts"><div class="sb-subhead">密室承诺</div>${pactList.map(([k,v])=>`<div class="sb-pact"><b>${esc(k.split('·').at(-1))}</b><span>${esc(v)}</span></div>`).join('')}</div>`:''
- return info('机密档案与承诺',memHtml+docHtml+pactHtml)
+ return info('机密档案与承诺',memHtml+docHtml+pactHtml,'dossiers_panel')
 }
 
 function renderForeignPanel(foreign,warzone){
@@ -682,7 +849,7 @@ function renderForeignPanel(foreign,warzone){
  }
  const wzEntries=Object.entries(warzone||{})
  const wzHtml=wzEntries.length?`<div class="sb-wz">${wzEntries.map(([k,v])=>`<span class="chip">${esc(k)} · ${esc(typeof v==='object'?JSON.stringify(v):v)}</span>`).join('')}</div>`:'<div class="sb-wz-empty">战区态势 · 暂无武装异动</div>'
- return info('境外与战区',gauges.join('')+notes.join('')+wzHtml)
+ return info('境外与战区',gauges.join('')+notes.join('')+wzHtml,'foreign_panel')
 }
 
 function status(){
@@ -693,7 +860,7 @@ function status(){
  const apCur=Math.max(0,Math.min(6,Number(p.AP?.当前)||0))
  return `<aside class="status"><div class="box clock"><div class="days">${Array.from({length:7},(_,j)=>'<span class="'+(j+1===w.天数?'now':j<w.天数?'done':'')+'">0'+(j+1)+'</span>').join('')}</div><div class="between"><div class="meta">DAY 0${esc(w.天数)} · ${esc(w.时刻)} · ${esc(w.治丧倒计时小时)}H</div>${alertTag}</div><div class="chair">${img(data.people[g.i]?.id||'gregory')}<div><h3>${esc(h.姓名)}</h3><em>行动点　${'◆ '.repeat(apCur)}${'◇ '.repeat(Math.max(0,3-apCur))}</em></div></div><div class="funds">${Object.entries(p).filter(([k])=>k!=='AP').map(([k,v])=>'<span>'+esc(k)+'<b>'+esc(v)+'</b></span>').join('')}</div>${bar('局势紧张度',w.局势紧张度)}<small>主席团${g.auth?'已授权':'需4票'} · 全会${g.ratified?'已追认':'第7天需61票'}</small><details><summary>如何接班</summary>按每日日程推进：清晨读简报、上午批文核验、午后议场谈判并起草修正案、傍晚稳控地方票仓、深夜处理密谋与证据链。每次行动用 1 AP，用尽或休整推进 6 小时并回满。</details><div class="warn">${esc(s.待处理事件)}</div><button class="mobile" onclick="this.closest('aside').classList.toggle('show')">展开 / 收起政务侧栏</button></div>
  ${info('我方资源 · 个人能力',Object.entries(p).slice(1).map(([k,v])=>bar(k,v)).join('')+Object.entries(h.基础状态).map(([k,v])=>bar(k,v.当前,v.最大)).join('')+Object.entries({...h.属性,...h.六维}).map(([k,v])=>`<span class="chip">${esc(k)} ${esc(v)}</span>`).join('')+'<p>技能 · '+esc(Object.keys(h.技能).join('、'))+'</p>')}
- <div class="rivals"><div class="meta">主席团席位　/　地点 · 政敌AP · 口风 · 态度 · 阴谋 · 私聊</div>${Object.entries(s.主席团成员).map(([k,m])=>{const seat=g.seats?.[k];const loc=seat?.location||'联邦大厦';const same=m.状态==='在任'&&loc===(w.地点||'一号官邸');const res=g.restraints?.[k];const rap=seat?.ap??2,rapMax=seat?.apMax??2;const pid=data.people.find(a=>a.姓名===k)?.id||'gregory';const pCnt=(g.privateChats?.[k]||[]).length;const canChat=m.状态==='在任'&&!g.end;return `<div class="line" title="所在地点：${esc(loc)}｜政敌剩余行动点：${esc(rap)}/${esc(rapMax)}${res?'｜受决议约束：'+esc(res.title):''}｜政治压力：${esc(seat?.pressure||'')}">${img(pid)}<div>${esc(k.split('·').at(-1))} <span class="loc-tag ${same?'here':/匹兹堡|途中|未抵京|未抵华盛顿|未抵首都/.test(loc)?'far':''}">${same?'同场·':''}${esc(loc)}</span><span class="loc-tag ${rap>0?'rap':'rap-zero'}" title="本 6 小时时段政敌剩余行动点">AP ${esc(rap)}/${esc(rapMax)}</span>${res?'<span class="loc-tag bound">受约束</span>':''}${canChat?`<button type="button" class="pc-mini-btn ${pCnt?'has-msg':''}" onclick="openPrivateChat('${esc(k)}')" title="打开与 ${esc(k)} 的一对一独立私聊小窗（0 AP，独立记忆）">${same?'密谈':'红机'}${pCnt?'·'+Math.ceil(pCnt/2):''}</button>`:''}<small>${esc(seat?.publicStance||m.状态)}${seat?.conditionMet?' · 已允条件':''}</small></div><em>${esc(m.对玩家态度)}</em><span class="bar" title="阴谋 ${esc(m.阴谋进度)}%"><i style="width:${pct(m.阴谋进度)}%"></i></span></div>`}).join('')}</div>
+ <div class="rivals"><div class="meta between"><span>主席团席位　/　地点 · AP · 态度 · 阴谋 · 私聊</span>${helpBtn('rivals_panel')}</div>${Object.entries(s.主席团成员).map(([k,m])=>{const seat=g.seats?.[k];const loc=seat?.location||'联邦大厦';const same=m.状态==='在任'&&loc===(w.地点||'一号官邸');const res=g.restraints?.[k];const rap=seat?.ap??2,rapMax=seat?.apMax??2;const pid=data.people.find(a=>a.姓名===k)?.id||'gregory';const pCnt=(g.privateChats?.[k]||[]).length;const canChat=m.状态==='在任'&&!g.end;return `<div class="line" title="所在地点：${esc(loc)}｜政敌剩余行动点：${esc(rap)}/${esc(rapMax)}${res?'｜受决议约束：'+esc(res.title):''}｜政治压力：${esc(seat?.pressure||'')}">${img(pid)}<div>${esc(k.split('·').at(-1))} <span class="loc-tag ${same?'here':/匹兹堡|途中|未抵京|未抵华盛顿|未抵首都/.test(loc)?'far':''}">${same?'同场·':''}${esc(loc)}</span><span class="loc-tag ${rap>0?'rap':'rap-zero'}" title="本 6 小时时段政敌剩余行动点">AP ${esc(rap)}/${esc(rapMax)}</span>${res?'<span class="loc-tag bound">受约束</span>':''}${canChat?`<button type="button" class="pc-mini-btn ${pCnt?'has-msg':''}" onclick="openPrivateChat('${esc(k)}')" title="打开与 ${esc(k)} 的一对一独立私聊小窗（0 AP，独立记忆）">${same?'密谈':'红机'}${pCnt?'·'+Math.ceil(pCnt/2):''}</button>`:''}<small>${esc(seat?.publicStance||m.状态)}${seat?.conditionMet?' · 已允条件':''}</small></div><em>${esc(m.对玩家态度)}</em><span class="bar" title="阴谋 ${esc(m.阴谋进度)}%"><i style="width:${pct(m.阴谋进度)}%"></i></span></div>`}).join('')}</div>
  ${renderBlocsPanel(s.地方与部门票仓)}
  ${renderDossiersPanel(h.机密档案库,h.密谋承诺,g.lastAudience)}
  ${renderForeignPanel(s.境外态势,s.战区)}
@@ -1305,7 +1472,7 @@ function renderPrivateChatDrawer(){
  }).join(''):`<div class="dir-empty">这是你与 <b>${esc(who)}</b> 的一对一加密红机频道（<b>0 AP · 不推进时间</b>）：<br>• 本频道严格保密，其余委员无从知晓<br>• 谈妥的默契与条件将持续影响局势；盟友还可在此受邀发起主席团联名提案</div>`
 
  el.innerHTML=`<div class="dir-head pc-head">
-  <div><div class="meta">一对一加密频道 · 0 AP · 独立档案与记忆</div><h3>红机密谈 · ${esc(who)}</h3></div>
+  <div><div class="meta">一对一加密频道 · 0 AP</div><h3 class="inline-title">红机密谈 · ${esc(who)} ${helpBtn('private_chat')}</h3></div>
   <button type="button" id="pcClose">关闭 ×</button>
  </div>
  <div class="pc-tabs">${tabs}</div>
@@ -1387,7 +1554,7 @@ function renderDirectorDrawer(){
  const msgs=g.directorChat||[]
  const isDemo=data?.config?.mode==='demo'
  el.innerHTML=`<div class="dir-head">
-  <div><div class="meta">OOC 元叙事控制台 · 0 AP · 全权限</div><h3>🎬 导演室（全权限直改）</h3></div>
+  <div><div class="meta">场外编剧台 · 0 AP</div><h3 class="inline-title">🎬 导演室 ${helpBtn('director_studio')}</h3></div>
   <button type="button" id="dirClose">关闭 ×</button>
  </div>
  <div class="dir-target"><span>当前锚定：第 ${currentLogIndex} 轮 · ${esc(target?.title||'')}</span><small>支持直改原文、议案/唱票档案、生效决议/程序约束、同盟/态度/地点/资源，均可一键「回退上一轮」撤销</small></div>
@@ -1473,7 +1640,7 @@ function play(i=g.log.length-1){
   </section>`
  }
  $('main').innerHTML=`<div class="between rail"><div class="meta">档案 0${slot}　/　${esc(w.当前阶段)}　/　${past?'回看第 '+i+' 轮 · 侧栏为当前局势':'第 '+esc(g.turn)+' 轮'}</div><div><button onclick="play()">最新进度 · 第 ${esc(g.turn)} 轮</button> ${undoBtn} ${privBtn} ${dirBtn} ${past||g.end?'':'<button class="red" onclick="document.getElementById(\'choice\').scrollIntoView({behavior:\'smooth\'})">拟定指令 ↓</button>'}</div></div>${past?'':guideBanner()}${politicalTools()}<div class="two"><div>${report(v)}
- ${past?'<button onclick="play()">返回最新进度</button>':g.end?renderEndingCard():`<section id="choice" class="box"><div class="between"><h2>拟定${esc(deptLabel(h))}指令</h2><span class="ap-pill-badge">剩余 ${h.政治资源.AP.当前}/3 AP</span></div>${coupBox}${pmBox}${crisisBox}<div class="choice-hint">${esc(nextStepHint())}</div>${v.options.map((o,k)=>`<button class="opt" data-k="${k}">0${k+1}　${esc(o)}</button>`).join('')}<div class="core-grid">${specialBtns}${CORE_QUICK_ACTIONS.map(([k,label,sub,tip])=>`<button type="button" class="qa-pill" data-kind="${esc(k)}" title="${esc(tip)}"><b>${esc(label)}</b><small>${esc(sub)}</small></button>`).join('')}</div><textarea id="text" rows="3" placeholder="输入行动，或点选上方建议后修改。"></textarea><div class="row" id="args"></div><details id="advActions" class="adv-drawer"><summary>展开专业 / 掀桌指令（卷宗 · 地方 · 外交 · 军推 · 1v1 技能）</summary><div class="adv-inner">${field('全部 28 项指令（已分组）',renderKindSelect(defaultKind))}</div></details><div id="actionPreview"></div><div class="between"><small>${data.config.mode==='demo'?'本地演示模式 · 建议点选明确按钮':'已接入模型叙事'} · 自动存档</small><button class="red" id="send">发起讨论（0 AP）→</button></div></section>`}</div>${status()}</div>
+ ${past?'<button onclick="play()">返回最新进度</button>':g.end?renderEndingCard():`<section id="choice" class="box"><div class="between"><h2 class="inline-title">拟定${esc(deptLabel(h))}指令 ${helpBtn('turn_flow')}</h2><span class="ap-pill-badge">剩余 ${h.政治资源.AP.当前}/3 AP</span></div>${coupBox}${pmBox}${crisisBox}<div class="choice-hint">${esc(nextStepHint())}</div>${v.options.map((o,k)=>`<button class="opt" data-k="${k}">0${k+1}　${esc(o)}</button>`).join('')}<div class="core-grid">${specialBtns}${CORE_QUICK_ACTIONS.map(([k,label,sub,tip])=>`<button type="button" class="qa-pill" data-kind="${esc(k)}" title="${esc(tip)}">${HELP_TOPICS['action_'+k]?helpBtn('action_'+k,'qa-q'):''}<b>${esc(label)}</b><small>${esc(sub)}</small></button>`).join('')}</div><textarea id="text" rows="3" placeholder="输入行动，或点选上方建议后修改。"></textarea><div class="row" id="args"></div><details id="advActions" class="adv-drawer"><summary>展开专业 / 掀桌指令（卷宗 · 地方 · 外交 · 军推 · 1v1 技能）</summary><div class="adv-inner">${field('全部 28 项指令（已分组）',renderKindSelect(defaultKind))}</div></details><div id="actionPreview"></div><div class="between"><small>${data.config.mode==='demo'?'离线演示模式':'实时推演'} · 自动存档</small><button class="red" id="send">发起讨论（0 AP）→</button></div></section>`}</div>${status()}</div>
  ${past||g.end?'':`<div class="mobile-dock"><button onclick="meeting()">会议厅</button><button onclick="$('#map').click()">地图</button><button onclick="vault()">档案室</button><button onclick="bulletin()">简报</button><button class="red" onclick="document.getElementById('choice').scrollIntoView({behavior:'smooth'})">下达指令</button></div>`}`
  if($('#hideGuide'))$('#hideGuide').onclick=()=>{try{localStorage.setItem('fed197x_guide_hide','1')}catch{}$('#guideBanner')?.remove()}
  if(directorOpen)renderDirectorDrawer()
@@ -1663,6 +1830,7 @@ function play(i=g.log.length-1){
     <div class="bs-head-l">
      <span class="bs-docket">${esc(docketNo)} · 第 ${esc(w.天数)} 天 ${esc(w.时刻)}</span>
      <span class="bs-badge ${themeCls}">${esc(badgeText)}</span>
+     ${helpBtn('ballot_sheet')}
     </div>
     <div class="bs-head-r">${passVerdict}</div>
    </div>
