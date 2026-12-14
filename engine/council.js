@@ -2502,6 +2502,103 @@
     return { record, notes }
   }
 
+  /**
+   * 筛选本轮最适合主动致电玩家串联/求结盟/做密室交易的委员
+   */
+  function pickProactiveCaller(g, names, rand) {
+    const s = g.sd, w = s.世界状态, m = s.主席团成员
+    if (!m || g.end || g.turn < 2) return null
+    if (g.proactivePrivatePeriod === w.治丧倒计时小时) return null
+    const unreadKeys = Object.keys(g.unreadPrivate || {}).filter(k => g.unreadPrivate[k])
+    if (unreadKeys.length >= 2) return null
+
+    const highEnemy = Object.entries(m)
+      .filter(([, a]) => a.状态 === '在任' && (a.阴谋进度 >= 60 || a.对玩家态度 <= -40))
+      .sort((x, y) => y[1].阴谋进度 - x[1].阴谋进度)[0]?.[0] || ''
+    const lastSes = (g.sessions || []).at(-1)
+    const closeVote = !!(lastSes && lastSes.scope === '主席团' && Math.abs((lastSes.yes || 0) - (lastSes.no || 0)) <= 1 && ((g.turn || 0) - (lastSes.turn || 0)) <= 4)
+
+    const cands = []
+    for (const [n, a] of Object.entries(m)) {
+      if (a.状态 !== '在任') continue
+      if (g.unreadPrivate?.[n]) continue
+      const lastCallTurn = g.proactiveCallHistory?.[n] || -99
+      if ((g.turn || 0) - lastCallTurn < 6) continue
+      const hasPact = !!g.pacts?.[n]
+      const press = g.profiles?.[n]?.pressure || '核心政治条件'
+      const opposedEnemy = highEnemy && (g.profiles?.[n]?.opposes || []).includes(highEnemy)
+      const commonEnemy = highEnemy && highEnemy !== n && (opposedEnemy || a.对玩家态度 >= 5) ? highEnemy : ''
+
+      // 1. 主动求结盟：未结盟且态度友好，或面对共同高危强敌愿意抱团
+      if (!hasPact && (a.对玩家态度 >= 12 || (commonEnemy && a.对玩家态度 >= -8))) {
+        const score = 88 + Math.min(20, Math.max(0, a.对玩家态度)) + (commonEnemy ? 16 : 0) + (closeVote ? 10 : 0)
+        cands.push({
+          who: n, offerType: 'pact', targetEnemy: commonEnemy,
+          defaultTerms: press + (commonEnemy ? '，并联手压制' + commonEnemy.split('·').at(-1) + '一系' : '，在主席团关键表决中互为声援'),
+          score
+        })
+        continue
+      }
+      // 2. 主动串联倒敌 / 筹备联名提案：已有同盟或高好感，瞄准共同威胁
+      if (hasPact && (commonEnemy || closeVote) && !g.pendingMotion) {
+        const score = 78 + (commonEnemy ? 15 : 0) + (closeVote ? 12 : 0)
+        cands.push({
+          who: n, offerType: 'coalition', targetEnemy: commonEnemy,
+          defaultTerms: commonEnemy ? ('联手在主席团串联压制' + commonEnemy.split('·').at(-1)) : '协调下一轮主席团联名议程',
+          score
+        })
+        continue
+      }
+      // 3. 现实主义密室交易：摇摆或冷对峙席位在高压局势下主动试探交换筹码
+      if (!hasPact && a.对玩家态度 >= -28 && a.对玩家态度 < 12 && (w.局势紧张度 >= 50 || closeVote)) {
+        const score = 72 + (closeVote ? 16 : 0) + (w.局势紧张度 >= 75 ? 10 : 0)
+        cands.push({
+          who: n, offerType: 'deal', targetEnemy: commonEnemy,
+          defaultTerms: '围绕「' + press + '」达成私下默契，换取下一次主席团关键票',
+          score
+        })
+      }
+    }
+    if (!cands.length) return null
+    cands.sort((a, b) => b.score - a.score)
+    const topPool = cands.slice(0, Math.min(2, cands.length))
+    return topPool[rand(topPool.length)]
+  }
+
+  /**
+   * 在红机私聊中当场签署正式同盟（0 AP，消耗 8 或 10 政资），直接写入 g.pacts 并生效
+   */
+  function acceptPrivatePact(g, who, termsText, checkFn) {
+    const s = g.sd, h = s.主角, w = s.世界状态, m = s.主席团成员, pr = h.政治资源
+    const a = m[who]
+    checkFn(a && a.状态 === '在任', '对方当前不在任，无法缔结同盟')
+    checkFn(!g.pacts?.[who], '你与 ' + who + ' 已经存在正式同盟')
+    const cost = a.对玩家态度 < 0 ? 10 : 8
+    checkFn((pr.政治资本 ?? 0) >= cost, '缔结正式同盟需要至少 ' + cost + ' 点政治资本（当前 ' + (pr.政治资本 ?? 0) + '）')
+    const fragile = a.对玩家态度 < 0
+    pr.政治资本 -= cost
+    const cleanTerms = String(termsText || g.profiles?.[who]?.pressure || '在主席团与中央全会关键表决中互为声援').trim().slice(0, 180)
+    const curAction = g.actionTurn ?? g.turn
+    const duration = fragile ? 6 : 8
+    g.pacts ??= {}
+    g.pacts[who] = {
+      terms: cleanTerms,
+      since: g.turn,
+      expiresTurn: curAction + duration,
+      fragile
+    }
+    const attBoost = fragile ? 14 : 16
+    a.对玩家态度 = limit((a.对玩家态度 || 0) + attBoost)
+    if (g.profiles?.[who]) {
+      g.profiles[who].trust = limit((g.profiles[who].trust || 0) + 12)
+      g.profiles[who].history = [...(g.profiles[who].history || []), '第' + g.turn + '轮 · 红机密谈正式缔结同盟（' + cleanTerms.slice(0, 26) + '）'].slice(-16)
+    }
+    g.contacts = [...(g.contacts || []), { name: who, text: '第' + g.turn + '轮 · 红机密谈达成' + (fragile ? '脆弱同盟' : '正式同盟') + '（' + cleanTerms.slice(0, 32) + '）' }].slice(-24)
+    g.chronicle = [...(g.chronicle || []), '第' + w.天数 + '天 ' + w.时刻 + '｜红机立约｜与' + who + '秘密缔结' + (fragile ? '脆弱利益同盟' : '正式政治同盟') + '（' + cleanTerms.slice(0, 42) + '）'].slice(-28)
+    sync(g)
+    return { cost, fragile, terms: cleanTerms, attBoost, expiresTurn: curAction + duration }
+  }
+
   return {
     ensure, prepare, sync, privateView, finish, brief, relation, stance, publicStance,
     contact, voices, getSchedule, dossierChains, createInvestigationDossier, tickProvinces, ensureDossiers,
@@ -2510,6 +2607,6 @@
     checkEndgameCoup, evaluateEnding, detectActiveCrisis, runCrisisFirefighting,
     shouldTriggerDispatch, maybeGenerateDispatch, resolveDispatch,
     syncWorldNarrativeState, adjustFear, computePurgeSupport, executeAssistedPurge,
-    computePrivateWhispers, computeMapAlerts
+    computePrivateWhispers, computeMapAlerts, pickProactiveCaller, acceptPrivatePact
   }
 })

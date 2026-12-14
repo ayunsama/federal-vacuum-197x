@@ -1462,29 +1462,48 @@ function renderPrivateChatDrawer(){
 
  const whispers=g.privateWhispers||[]
  const whisperMap=Object.fromEntries(whispers.map(x=>[x.who,x]))
+ const unreadMap=g.unreadPrivate||{}
  const curWhisper=whisperMap[who]||null
+ if(unreadMap[who]){
+  delete unreadMap[who]
+  api('privateChat',{id:g.id,turn:g.turn,who,action:'markRead'}).then(ng=>{if(ng&&ng.unreadPrivate)g.unreadPrivate=ng.unreadPrivate}).catch(()=>{})
+ }
  const tabs=rivals.map(n=>{
   const st=s.主席团成员[n],sp=data.people.find(a=>a.姓名===n)||{id:'gregory'}
   const cnt=(g.privateChats?.[n]||[]).length
   const locN=g.seats?.[n]?.location||'联邦大厦'
   const here=st?.状态==='在任'&&locN===(w.地点||'一号官邸')
   const off=st?.状态!=='在任'
+  const hasUnread=!!unreadMap[n]
   const hasWh=!!whisperMap[n]
-  return `<button type="button" class="pc-tab ${n===who?'active':''} ${off?'off':''}" data-who="${esc(n)}" title="${esc(n)}（${esc(st?.状态||'在任')} · ${esc(locN)}）">${img(sp.id)}<span>${esc(n.split('·').at(-1))}</span>${hasWh?'<i class="dot whisper" title="有私下传话/递纸条"></i>':here?'<i class="dot here" title="同场"></i>':''}${cnt?`<em>${Math.ceil(cnt/2)}</em>`:''}</button>`
+  return `<button type="button" class="pc-tab ${n===who?'active':''} ${off?'off':''}" data-who="${esc(n)}" title="${esc(n)}（${esc(st?.状态||'在任')} · ${esc(locN)}）">${img(sp.id)}<span>${esc(n.split('·').at(-1))}</span>${hasUnread?'<i class="dot incoming" title="主动红机加密来电（未读）"></i>':hasWh?'<i class="dot whisper" title="有私下传话/递纸条"></i>':here?'<i class="dot here" title="同场"></i>':''}${cnt?`<em>${Math.ceil(cnt/2)}</em>`:''}</button>`
  }).join('')
 
+ const pactCost=m&&m.对玩家态度<0?10:8
+ const canAffordPact=(s.主角?.政治资源?.政治资本??0)>=pactCost
  const msgHtml=msgs.length?msgs.map((item,idx)=>{
   const isUser=item.role==='user'
   const deltaTag=!isUser&&item.delta?`<span class="pc-delta ${item.delta>0?'pos':'neg'}">态度 ${item.delta>0?'+':''}${item.delta}</span>`:''
+  const proTag=!isUser&&item.proactive?`<span class="pc-pro-tag">📞 主动来电 · ${item.offerType==='pact'?'求结盟':item.offerType==='coalition'?'串联倒敌':'密室交易'}</span>`:''
   const ttsBtn=!isUser?`<button type="button" class="pc-speak-btn" data-msg-idx="${idx}">朗读</button>`:''
   const motionBtn=!isUser&&item.proposedTitle?`<div class="pc-hint"><button type="button" class="pc-goto-vote" style="margin-top:4px">🤝 已在主席团发起联名议案《${esc(item.proposedTitle)}》→ 立即 0 AP 表决</button></div>`:''
-  return `<div class="pc-msg ${isUser?'user':'rival'}">
-   <div class="pc-meta"><b>${isUser?esc(s.主角.姓名.split('·').at(-1))+'（我方私密）':esc(who)+(item.mood?' · '+esc(item.mood):'')}</b><span>${item.day?'第'+item.day+'天 ':''}${esc(item.time||'')}</span>${deltaTag}${ttsBtn}</div>
+  const pactOfferBox=!isUser&&item.offerType==='pact'?(
+   item.offerState==='accepted'||g.pacts?.[who]
+    ?`<div class="pc-pact-card signed"><b>✓ 已在红机密室正式立约结盟</b><small>条款：${esc(g.pacts?.[who]?.terms||item.offerTerms||'互为声援、共进退')}</small></div>`
+    :item.offerState==='declined'
+     ?`<div class="pc-pact-card declined"><b>已暂缓本次结盟邀约</b><small>仍可随时通过对话继续讨价还价</small></div>`
+     :!g.end&&active
+      ?`<div class="pc-pact-card"><div><b>🤝 对方发出正式结盟邀约（0 AP 当场立约）</b><small>拟定条款：${esc(item.offerTerms||'在主席团关键表决中互为声援、共进退')}</small></div><div class="pc-pact-btns"><button type="button" class="red pc-accept-pact" data-terms="${esc(item.offerTerms||'')}" ${!canAffordPact?'disabled title="政治资本不足 '+pactCost+'"':''}>签字缔结同盟（耗 ${pactCost} 政资）</button><button type="button" class="pc-decline-pact">暂缓婉拒</button></div></div>`
+      :''
+  ):''
+  return `<div class="pc-msg ${isUser?'user':'rival'} ${item.proactive?'proactive':''}">
+   <div class="pc-meta"><b>${isUser?esc(s.主角.姓名.split('·').at(-1))+'（我方私密）':esc(who)+(item.mood?' · '+esc(item.mood):'')}</b>${proTag}<span>${item.day?'第'+item.day+'天 ':''}${esc(item.time||'')}</span>${deltaTag}${ttsBtn}</div>
    <div class="pc-txt">${esc(item.text)}</div>
    ${!isUser&&item.stanceHint?`<div class="pc-hint">私下口风：${esc(item.stanceHint)}</div>`:''}
+   ${pactOfferBox}
    ${motionBtn}
   </div>`
- }).join(''):`<div class="dir-empty">这是你与 <b>${esc(who)}</b> 的一对一加密红机频道（<b>0 AP · 不推进时间</b>）：<br>• 本频道严格保密，其余委员无从知晓<br>• 谈妥的默契与条件将持续影响局势；盟友还可在此受邀发起主席团联名提案</div>`
+ }).join(''):`<div class="dir-empty">这是你与 <b>${esc(who)}</b> 的一对一加密红机频道（<b>0 AP · 不推进时间</b>）：<br>• 本频道严格保密，其余委员无从知晓；AI 委员也会在关键局势下<b>主动拨通你的红机串联或求结盟</b><br>• 谈妥条件后可在窗内当场签字立约，盟友还可在此受邀发起主席团联名提案</div>`
 
  el.innerHTML=`<div class="dir-head pc-head">
   <div><div class="meta">一对一加密频道 · 0 AP</div><h3 class="inline-title">红机密谈 · ${esc(who)} ${helpBtn('private_chat')}</h3></div>
@@ -1539,6 +1558,20 @@ function renderPrivateChatDrawer(){
   play()
   document.getElementById('choice')?.scrollIntoView({behavior:'smooth'})
  })
+ el.querySelectorAll('.pc-accept-pact').forEach(b=>b.onclick=()=>task(async()=>{
+  const terms=b.dataset.terms||''
+  $('#notice').textContent='正在与 '+who.split('·').at(-1)+' 密室签署同盟…'
+  const prevAtt=g.sd.主席团成员[who]?.对玩家态度||0
+  g=await api('privateChat',{id:g.id,turn:g.turn,who,action:'acceptPact',terms})
+  const sideEl=$('aside.status');if(sideEl){const tmp=document.createElement('div');tmp.innerHTML=status();if(tmp.firstElementChild)sideEl.replaceWith(tmp.firstElementChild)}
+  renderPrivateChatDrawer()
+  const newAtt=g.sd.主席团成员[who]?.对玩家态度||prevAtt
+  flashTransition('红机密室立约生效','已与 '+who+' 正式缔结同盟 · 态度 '+(newAtt>=prevAtt?'+':'')+(newAtt-prevAtt),'gold')
+ }))
+ el.querySelectorAll('.pc-decline-pact').forEach(b=>b.onclick=()=>task(async()=>{
+  g=await api('privateChat',{id:g.id,turn:g.turn,who,action:'declinePact'})
+  renderPrivateChatDrawer()
+ }))
  const logBox=$('#pcLog');if(logBox)logBox.scrollTop=logBox.scrollHeight
 
  const sendPriv=()=>task(async()=>{
@@ -1670,13 +1703,21 @@ function play(i=g.log.length-1){
  const undoBtn=`<button type="button" onclick="undoTurn()" ${g.canUndo?'':'disabled'} title="${g.canUndo?'撤销最近一轮或导演修订（可连续回退 '+g.undoCount+' 轮）':'当前已在最早可回退节点'}">↶ 回退上一轮${g.canUndo?' ('+g.undoCount+')':''}</button>`
  const dirBtn=`<button type="button" onclick="toggleDirector()" title="在右侧开启元叙事导演室，直接要求 AI 修正逻辑并改写原文">🎬 导演室</button>`
  const whispers=g.privateWhispers||[]
- const privBtn=`<button type="button" onclick="togglePrivateChat()" title="开启与中央委员的一对一红机密谈小窗（0 AP，独立人物档案与私人记忆）">红机私聊${whispers.length?` <span class="nav-badge-dot">${whispers.length}</span>`:''}</button>`
+ const unreadCalls=Object.values(g.unreadPrivate||{}).filter(Boolean).sort((a,b)=>(b.ts||0)-(a.ts||0))
+ const badgeCount=unreadCalls.length||whispers.length
+ const privBtn=`<button type="button" onclick="${unreadCalls.length?`openPrivateChat('${esc(unreadCalls[0].who)}')`:'togglePrivateChat()'}" class="${unreadCalls.length?'has-incoming-call':''}" title="开启与中央委员的一对一红机密谈小窗（0 AP，AI 委员也会主动拨号串联/求结盟）">${unreadCalls.length?'📞 红机来电':'红机私聊'}${badgeCount?` <span class="nav-badge-dot ${unreadCalls.length?'ringing':''}">${badgeCount}</span>`:''}</button>`
  const hasCrisis=!!s.待处理事件
  const pm=g.pendingMotion||null
  const pd=g.pendingDispatch||null
  const pdStrip=pd?`<div class="dispatch-strip"><div><span class="ds-stamp">${esc(pd.stamp||'特急')}</span><b>案头待批公文（0 AP）：《${esc(pd.title)}》</b><small>${esc(pd.sender)} · 需以「${esc(h.职务)}」身份签署批示</small></div><button type="button" class="red" id="openDispatchBtn">展开宗卷签批 →</button></div>`:''
- const topWhisper=!past&&!g.end&&whispers.length?whispers[0]:null
- const whisperStrip=topWhisper?`<div class="whisper-strip"><div><span class="ws-tag">${esc(topWhisper.tag)}</span><b>${esc(topWhisper.short)}私下传话：</b><span>${esc(topWhisper.text)}</span></div><button type="button" id="openWhisperBtn" data-who="${esc(topWhisper.who)}">密室接听 →</button></div>`:''
+ const topCall=!past&&!g.end&&unreadCalls.length?unreadCalls[0]:null
+ const topCallObj=topCall?(data.people.find(p=>p.姓名===topCall.who)||{id:'gregory'}):null
+ const topWhisper=!past&&!g.end&&!topCall&&whispers.length?whispers[0]:null
+ const whisperStrip=topCall
+  ?`<div class="incoming-call-strip"><div class="ic-left">${img(topCallObj.id)}<div><div><span class="ic-tag">📞 红机加密来电 · ${esc(topCall.tag||'主动联络')}</span><b>${esc(topCall.who)}</b><small> · ${esc(topCall.via||'红机专线')}</small></div><p>“${esc(topCall.preview||'有要事需私下商议，请立刻接听加密红机。')}”</p></div></div><button type="button" class="red" id="openWhisperBtn" data-who="${esc(topCall.who)}">接听密电（0 AP）→</button></div>`
+  :topWhisper
+   ?`<div class="whisper-strip"><div><span class="ws-tag">${esc(topWhisper.tag)}</span><b>${esc(topWhisper.short)}私下传话：</b><span>${esc(topWhisper.text)}</span></div><button type="button" id="openWhisperBtn" data-who="${esc(topWhisper.who)}">密室接听 →</button></div>`
+   :''
  const mapAlerts=!past&&!g.end?(g.mapAlerts||[]):[]
  const topMapAlert=mapAlerts.length?mapAlerts[0]:null
  const mapAlertStrip=topMapAlert?`<div class="map-alert-strip"><div><span class="ma-tag">地方急电</span><b>${esc(topMapAlert.name)}（${topMapAlert.seats}席）· ${esc(topMapAlert.crisis)}</b><small>工人 ${topMapAlert.labor} / 铁路 ${topMapAlert.rail} · ${esc(topMapAlert.routeStatus||'')}</small></div><button type="button" id="openMapAlertBtn">查看联邦地图 →</button></div>`:''

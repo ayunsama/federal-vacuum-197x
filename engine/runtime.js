@@ -517,6 +517,7 @@
         directorChat: (g.directorChat || []).slice(-20),
         privateChats: g.privateChats || {},
         privateMemories: g.privateMemories || {},
+        unreadPrivate: g.unreadPrivate || {},
         privateWhispers: council.computePrivateWhispers(g, names),
         mapAlerts: council.computeMapAlerts(g),
         lastAudience: codex?.LAST_AUDIENCES?.[g.i] || null,
@@ -721,6 +722,11 @@
         for (const [k, v] of Object.entries(snapshot)) if (v !== before[k]) deltas.push({ label: k, from: before[k], to: v, delta: v - before[k], reason: '政敌提案表决', category: 'resource' })
         for (const [n, v] of Object.entries(m)) if (v.对玩家态度 !== beforeAtt[n]) deltas.push({ label: n.split('·').at(-1) + '态度', from: beforeAtt[n], to: v.对玩家态度, delta: v.对玩家态度 - beforeAtt[n], reason: '政敌提案表决', category: 'attitude' })
         pushChronicle('政敌提案表决', '《' + res.motion.title + '》' + (res.passed ? '通过' : '否决') + '（' + res.yes + ':' + res.no + '）')
+        const postVoteCall = await maybeTriggerProactivePrivateChat(g, c, false, false)
+        if (postVoteCall) {
+          const callTag = postVoteCall.offerType === 'pact' ? '主动求结盟' : postVoteCall.offerType === 'coalition' ? '串联联名/倒敌' : '密室试探交易'
+          res.receipts.push('【红机加密来电 · 0 AP】' + postVoteCall.who + '借散会间隙主动接通了你的加密专线（' + callTag + '）——请随时点击顶栏「红机私聊」接听！')
+        }
         const voteEvent = { type: 'vote', scope: '主席团', motion: res.motion.title, yes: res.yes, no: res.no, abstain: res.abstain, threshold: 4, passed: res.passed, votes: Object.entries(res.votes).map(([k, v]) => k + ':' + v) }
         g.log.push({ ...next, kind, isReaction: true, action, location: w.地点, receipts: res.receipts, events: [voteEvent], day: w.天数, time: w.时刻, changes, deltas })
         g._history = [...prevHistory, preTurnSnapshot].slice(-MAX_HISTORY)
@@ -1440,6 +1446,12 @@
       if (newDoc) {
         receipts.push('【案头急件 · 0 AP】' + newDoc.sender + '呈送《' + newDoc.title + '》，请随时批阅落印。')
       }
+      // AI 委员主动发起红机加密来电串联 / 求结盟 / 密室交易（每 6 小时时段最多 1 次）
+      const incomingCall = await maybeTriggerProactivePrivateChat(g, c, tick, false)
+      if (incomingCall) {
+        const callTag = incomingCall.offerType === 'pact' ? '主动求结盟' : incomingCall.offerType === 'coalition' ? '串联联名/倒敌' : '密室试探交易'
+        receipts.push('【红机加密来电 · 0 AP】' + incomingCall.who + '主动接通了你的加密专线（' + callTag + '）——请随时点击顶栏「红机私聊」接听！')
+      }
       // 跨 6 小时时段结束本时段结算后，再统一为新时段回满政敌 AP
       if (tick) council.refillRivalAP(g)
       const tier = [30, 60, 85].filter(k => w.局势紧张度 >= k).length, stage = w.当前阶段 === '丧期第一夜' ? 0 : w.当前阶段 === '主席团拉锯' ? 1 : 2
@@ -1846,8 +1858,123 @@
     }
 
     /**
+     * AI 委员主动发起红机加密来电（主动串联、主动求结盟、主动密室交换筹码）
+     */
+    async function maybeTriggerProactivePrivateChat(g, c, tick = false, force = false) {
+      if (g.end) return null
+      const pick = council.pickProactiveCaller(g, names, rand)
+      if (!pick) return null
+      const s = g.sd, h = s.主角, w = s.世界状态, m = s.主席团成员
+      const lastSes = (g.sessions || []).at(-1)
+      const closeVote = !!(lastSes && lastSes.scope === '主席团' && Math.abs((lastSes.yes || 0) - (lastSes.no || 0)) <= 1 && ((g.turn || 0) - (lastSes.turn || 0)) <= 3)
+      const prob = force ? 100 : (tick || closeVote || pick.offerType === 'pact') ? 68 : 38
+      if (!force && rand(100) >= prob) return null
+
+      const who = pick.who
+      const rivalIdx = names.indexOf(who)
+      const presence = council.presenceMap(g, names)
+      const samePlace = presence.here.includes(who)
+      const targetLoc = g.locations?.[who] || '联邦大厦'
+      const via = samePlace ? ('走廊密谈 · 主动寻你') : ('红机加密来电 · 拨自' + targetLoc)
+      const prevMsgs = Array.isArray(g.privateChats?.[who]) ? g.privateChats[who] : []
+      const prevMem = String(g.privateMemories?.[who] || '')
+      const stripCombatLines = text => text
+        .split('\n')
+        .filter(line => !/^(?:战斗定位|六维|血条|政治四维|技能[:：]?|- [^：:]+（(?:攻击|控制|恢复|战术))/.test(line.trim()))
+        .join('\n')
+      const personaText = W[901 + rivalIdx] ? stripCombatLines(strip(W[901 + rivalIdx])) : ''
+      const playerShort = h.姓名.split('·').at(-1)
+      const enemyShort = pick.targetEnemy ? pick.targetEnemy.split('·').at(-1) : ''
+
+      let text = ''
+      let mood = pick.offerType === 'pact' ? '郑重试探' : pick.offerType === 'coalition' ? '冷峻紧迫' : '权衡试探'
+      let offerTerms = pick.defaultTerms
+      let stanceHint = pick.offerType === 'pact' ? '主动提议正式结盟' : pick.offerType === 'coalition' ? '邀你秘密串联' : '试探私下交换筹码'
+      let nextMem = prevMem
+
+      if (c && c.mode !== 'demo') {
+        try {
+          const intentDesc = pick.offerType === 'pact'
+            ? '主动向玩家提议缔结正式政治同盟，说明你愿意共同进退的政治理由与具体结盟条款'
+            : pick.offerType === 'coalition'
+              ? '主动拉玩家私下串联，商议如何联合压制共同强敌' + (enemyShort ? '（' + enemyShort + '）' : '') + '或协调下一步主席团联名议案'
+              : '以老练现实主义政客的姿态主动试探密室交易，开出你的政治条件并询问玩家能否交换关键支持'
+          const v = await llm(c,
+            '你现在完全沉浸扮演《联邦真空：197X》中的主席团委员【' + who + '】。此刻你决定【主动】通过加密红机或走廊私语联系【' + h.姓名 + '】（' + h.职务 + '），你的本次来电意图是：' + intentDesc + '。\n' +
+            '严格要求：\n' +
+            '1. 严守 1974 年北美「新大陆联邦（首都华盛顿）」现代党政军语境，严禁「诸侯」「进京」「京城」「朝堂」等封建词。\n' +
+            '2. 【纯对白铁律】reply 字段（110至240字）只写你开口说出的纯对白，严禁任何动作、神态、环境描写或括号/引号/角色前缀。\n' +
+            '3. 只输出合法 JSON：{ "reply": "110至240字纯对白主动来电", "mood": "2至4字神态", "offerTerms": "20至55字具体盟约或交易条款", "stanceHint": "12字内意图标签", "privateMemory": "更新后的200至420字两人私密记忆摘要" }。',
+            {
+              你扮演的委员: who,
+              你的专属人物档案: personaText,
+              通信方式: via,
+              来电意图: pick.offerType,
+              共同潜在威胁: pick.targetEnemy || null,
+              参考条款方向: pick.defaultTerms,
+              你的当前状态: { 态度: m[who].对玩家态度, 阴谋: m[who].阴谋进度, 核心诉求: g.profiles?.[who]?.pressure || '', 所在地点: targetLoc },
+              玩家身份: { 姓名: h.姓名, 职务: h.职务, 合法性: h.政治资源?.合法性, 已获授权: !!g.auth },
+              近期大事编年: (g.chronicle || []).slice(-6),
+              你与玩家的既往私聊记忆: prevMem || '（此前尚未加密通话）'
+            },
+            true
+          )
+          const candText = String(v?.reply || v?.body || '').replace(/^\{[^}]+\}[：:]\s*/, '').replace(/<[^>]+>/g, '').trim()
+          if (candText.length >= 20) {
+            text = candText
+            if (typeof v.mood === 'string' && v.mood.trim()) mood = v.mood.trim().slice(0, 8)
+            if (typeof v.offerTerms === 'string' && v.offerTerms.trim()) offerTerms = v.offerTerms.trim().slice(0, 120)
+            if (typeof v.stanceHint === 'string' && v.stanceHint.trim()) stanceHint = v.stanceHint.trim().slice(0, 20)
+            if (typeof v.privateMemory === 'string' && v.privateMemory.trim()) nextMem = v.privateMemory.trim().slice(0, 600)
+          }
+        } catch {
+          // 轻量主动来电调用失败时静默回退到精品人设兜底台词，不阻断主线回合
+        }
+      }
+
+      if (!text) {
+        if (pick.offerType === 'pact') {
+          text = playerShort + '同志，这条线经过加密，只有你我能听见。' + (enemyShort ? enemyShort + '一系最近动作越来越出格，再各自为战迟早要被逐个击破。' : '主席团里的风向变得太快，光靠临时默契已经撑不住下一轮唱票了。') + '只要你肯把「' + (g.profiles?.[who]?.pressure || '我的核心底线') + '」落到实处，我愿意现在就与你正式立约结盟，接下来的主席团表决和全会布局，我们拧成一股绳。'
+        } else if (pick.offerType === 'coalition') {
+          text = playerShort + '同志，趁散会间隙我直接接通了你的红机。' + (enemyShort ? '刚才的动向你也看到了，' + enemyShort + '绝不会善罢甘休。' : '局势正处在最微妙的窗口期。') + '我们得提前把下一轮的主席团口径对死——如果你同意，我随时可以在私聊里听你拍板，直接由我出面在主席团挂出联名议案把对手锁死。'
+        } else {
+          text = playerShort + '同志，不必惊讶我会主动拨通你的红机。政治账向来是随时重算的，' + (enemyShort ? '与其让' + enemyShort + '把局面搅成一滩浑水，不如我们先把桌面下的条件谈清楚。' : '眼下华盛顿每一票都值千金。') + '关于「' + (g.profiles?.[who]?.pressure || '我关切的条款') + '」，你如果能给我一个够分量的承诺，下一次关键唱票我可以重新考虑立场。'
+        }
+        nextMem = (prevMem ? prevMem + '；' : '') + '第' + w.天数 + '天' + w.时刻 + '我主动致电玩家（' + stanceHint + '），提出「' + offerTerms.slice(0, 50) + '」'
+        nextMem = nextMem.slice(-560)
+      }
+
+      g.privateChats ??= {}
+      g.privateMemories ??= {}
+      g.unreadPrivate ??= {}
+      g.proactiveCallHistory ??= {}
+      const msgObj = {
+        id: 'pc_' + g.turn + '_' + rand(9999),
+        role: 'rival',
+        proactive: true,
+        offerType: pick.offerType,
+        offerTerms,
+        offerState: pick.offerType === 'pact' ? 'pending' : '',
+        text, mood, via,
+        day: w.天数, time: w.时刻, delta: 0, stanceHint,
+        ts: Date.now()
+      }
+      g.privateChats[who] = [...prevMsgs, msgObj].slice(-30)
+      g.privateMemories[who] = nextMem
+      g.unreadPrivate[who] = {
+        who, short: who.split('·').at(-1), offerType: pick.offerType,
+        tag: pick.offerType === 'pact' ? '主动求结盟' : pick.offerType === 'coalition' ? '主动串联' : '密室交易邀约',
+        preview: text.slice(0, 72) + (text.length > 72 ? '…' : ''),
+        mood, via, day: w.天数, time: w.时刻, ts: msgObj.ts
+      }
+      g.proactivePrivatePeriod = w.治丧倒计时小时
+      g.proactiveCallHistory[who] = g.turn
+      return { who, offerType: pick.offerType, offerTerms, text }
+    }
+
+    /**
      * 独立委员私聊密谈接口（0 AP、不推进国丧时钟、不写入主线剧情流）
-     * 为每位中央委员单独载入人物世界书档案、私人关系与专属密谈记忆上下文，并反哺主线与政敌思考。
+     * 支持：常规私聊（AI 可主动发出结盟邀约）、当场应允/婉拒结盟邀约（acceptPact/declinePact）、已读消除（markRead）
      */
     async function privateChat(g, b, c) {
       check(!g.end, '本局已结束')
@@ -1855,13 +1982,62 @@
       const s = g.sd, h = s.主角, w = s.世界状态, m = s.主席团成员
       const who = String(b.who || '').trim()
       check(Object.hasOwn(m, who), '请先选择一位中央委员')
-      check(m[who].状态 === '在任', who + ' 当前处于「' + m[who].状态 + '」状态，无法直接私聊')
-      const msg = String(b.message || '').trim().slice(0, 800)
-      check(msg, '请输入想私下交谈的内容')
 
       g.privateChats ??= {}
       g.privateMemories ??= {}
       g.privateQuota ??= {}
+      g.unreadPrivate ??= {}
+
+      // 1. 清除某委员红机未读红点
+      if (b.action === 'markRead') {
+        if (g.unreadPrivate[who]) delete g.unreadPrivate[who]
+        return g
+      }
+
+      check(m[who].状态 === '在任', who + ' 当前处于「' + m[who].状态 + '」状态，无法直接私聊')
+
+      // 2. 在私聊窗口当场接受对方的结盟邀约（0 AP 密室立约）
+      if (b.action === 'acceptPact') {
+        const res = council.acceptPrivatePact(g, who, b.terms || '', check)
+        if (g.unreadPrivate[who]) delete g.unreadPrivate[who]
+        const prevMsgs = Array.isArray(g.privateChats[who]) ? g.privateChats[who] : []
+        for (const it of prevMsgs) {
+          if (it && it.offerType === 'pact' && it.offerState === 'pending') it.offerState = 'accepted'
+        }
+        const shortPlayer = h.姓名.split('·').at(-1)
+        const confirmReply = shortPlayer + '同志，一言为定。既然你已经拍板签字，这条线就正式绑在一起了——盟约条款「' + res.terms + '」我记在心里，接下来主席团唱票和幕后协调，我们互相兜底、共进退。'
+        g.privateChats[who] = [
+          ...prevMsgs,
+          { role: 'user', text: '我接受你的提议。按「' + res.terms + '」正式缔结同盟，即日起我们在主席团共进退。', via: '红机密室立约', day: w.天数, time: w.时刻, ts: Date.now() },
+          { role: 'rival', text: confirmReply, mood: '沉稳立约', via: '红机密室立约', day: w.天数, time: w.时刻, delta: res.attBoost, stanceHint: res.fragile ? '已结脆弱同盟' : '已结正式同盟', pactSigned: true, pactCost: res.cost, ts: Date.now() }
+        ].slice(-30)
+        const prevMem = String(g.privateMemories[who] || '')
+        g.privateMemories[who] = ((prevMem ? prevMem + '；' : '') + '第' + w.天数 + '天' + w.时刻 + '双方已在红机密谈中正式缔结同盟（耗政资' + res.cost + '），条款：「' + res.terms + '」，有效期至第' + res.expiresTurn + '行动轮').slice(-580)
+        council.syncWorldNarrativeState(g, names)
+        return g
+      }
+
+      // 3. 婉拒结盟邀约（不撕破脸，继续保留讨价还价空间）
+      if (b.action === 'declinePact') {
+        if (g.unreadPrivate[who]) delete g.unreadPrivate[who]
+        const prevMsgs = Array.isArray(g.privateChats[who]) ? g.privateChats[who] : []
+        for (const it of prevMsgs) {
+          if (it && it.offerType === 'pact' && it.offerState === 'pending') it.offerState = 'declined'
+        }
+        g.proactiveCallHistory ??= {}
+        g.proactiveCallHistory[who] = g.turn + 6
+        g.privateChats[who] = [
+          ...prevMsgs,
+          { role: 'user', text: '此事牵扯太大，眼下我还不便仓促签下正式盟约，我们先把眼前的议案谈妥再议。', via: '红机加密专线', day: w.天数, time: w.时刻, ts: Date.now() },
+          { role: 'rival', text: '谨慎不是坏事，我也不强人所难。不过华盛顿的窗口期不会永远敞开，等你改变主意了，随时再拨这条红机。', mood: '冷静收回', via: '红机加密专线', day: w.天数, time: w.时刻, delta: 0, stanceHint: '暂缓结盟 · 留有余地', ts: Date.now() }
+        ].slice(-30)
+        return g
+      }
+
+      if (g.unreadPrivate[who]) delete g.unreadPrivate[who]
+      const msg = String(b.message || '').trim().slice(0, 800)
+      check(msg, '请输入想私下交谈的内容')
+
       const prevMsgs = Array.isArray(g.privateChats[who]) ? g.privateChats[who] : []
       const prevMem = String(g.privateMemories[who] || '')
       const presence = council.presenceMap(g, names)
@@ -1883,6 +2059,8 @@
       let delta = 0
       let stanceHint = ''
       let proposedMotion = null
+      let offeredPactTerms = ''
+      const canOfferPact = !g.pacts?.[who] && m[who].对玩家态度 >= -12
       const canSponsorAllyMotion = !!(
         !g.end && !g.pendingMotion &&
         (g.pacts?.[who] || m[who].对玩家态度 >= 25) &&
@@ -1900,6 +2078,9 @@
         const allyMotionRule = canSponsorAllyMotion
           ? '5. 【同盟联名提案权】你当前是玩家的盟友/友善派系且在首都、手头尚有行动点，若玩家在私聊中请你出面在主席团发起联名草案（如推举玩家出任代理主席、联名限制某政敌越权、或共同起草施政法案）且你同意合作，可在 JSON 中附带可选字段 "proposeAllyMotion": { "type": "ally_nominate"|"ally_restraint_enemy"|"ally_joint_law", "title": "18字内提案名", "text": "提案正文", "target": "若为限制政敌则填敌对委员全名，否则空字符串" }，系统将立刻消耗你 1 点 AP 在主席团挂出该联名议案供立即表决；若不同意或未谈及提案，请设为 null。\n'
           : ''
+        const pactOfferRule = canOfferPact
+          ? '6. 【私聊主动求结盟/发盟约邀约】你尚未与玩家正式结盟。若本轮交谈中玩家展现出足够诚意、满足了你的关键顾虑或你们面对共同政敌，而你愿意正式结盟，可在 JSON 中附带可选字段 "offerPact": { "terms": "20至60字具体同盟条款" }，前端将直接弹出「当场签字缔结同盟」按钮供玩家拍板；若条件尚未成熟则设为 null。\n'
+          : ''
         const v = await llm(c,
           '你现在完全沉浸扮演《联邦真空：197X》中的主席团委员【' + who + '】，正在与【' + h.姓名 + '】（' + h.职务 + '）进行一对一秘密私聊（' + via + '）。\n' +
           '【绝对保密与视角隔离铁律】\n' +
@@ -1907,8 +2088,8 @@
           '2. 本次私聊为 0 AP 密室/红机商议，不结算正式表决、抓捕或时间推进；若玩家提出筹码交换、拉票或试探，你可以冷峻讨价还价、开出真实政治条件、试探虚实或给出私下默契，但必须保持 1974 年冷战政治老手的克制与锋芒，严禁 OOC 或变成客服口吻。\n' +
           '3. 若双方异地（红机专线），对话中应自然体现电话连线语境，绝不写成面对面递文件或拍桌子；本剧为 1974 年北美「新大陆联邦（首都华盛顿）」现代党政军背景，严禁使用「诸侯」「进京」「入京」「抵京」「京城」「朝堂」「藩镇」等古代封建词汇，请称「地方第一书记 / 地方大员 / 地方代表 / 华盛顿 / 首都 / 赶赴华盛顿」。\n' +
           '4. 【纯对白铁律】reply 字段（100至280字）只写角色亲口说出的纯对白，严禁夹带任何动作描写、神态描写、心理活动、声音描写、环境描写或第三人称旁白；严禁使用括号（）/()、外层引号、角色名前缀或XML标签——整段文字就是对方直接对你开口说的话。\n' +
-          allyMotionRule +
-          '严格输出 JSON：{ "reply": "100至280字纯对白回应（只写说出口的话，绝不写任何动作/神态/心理/旁白，不用括号或外层引号，不加角色名前缀或XML标签）", "mood": "2至4字神态词", "privateMemory": "更新后的仅属于你我两人的200至450字私人密谈记忆摘要（保留既往关键承诺、交换条件、威胁与试探结果，供后续私聊和主线决策延续）", "attitudeDelta": -5到+5的整数（普通试探填0；说到痛点/给出实质诚意可+2至+5；冒犯威胁则-2至-5）, "stanceHint": "可选15字内私下口风备注"' + (canSponsorAllyMotion ? ', "proposeAllyMotion": null或上述联名提案对象' : '') + ' }。',
+          allyMotionRule + pactOfferRule +
+          '严格输出 JSON：{ "reply": "100至280字纯对白回应（只写说出口的话，绝不写任何动作/神态/心理/旁白，不用括号或外层引号，不加角色名前缀或XML标签）", "mood": "2至4字神态词", "privateMemory": "更新后的仅属于你我两人的200至450字私人密谈记忆摘要（保留既往关键承诺、交换条件、威胁与试探结果，供后续私聊和主线决策延续）", "attitudeDelta": -5到+5的整数（普通试探填0；说到痛点/给出实质诚意可+2至+5；冒犯威胁则-2至-5）, "stanceHint": "可选15字内私下口风备注"' + (canSponsorAllyMotion ? ', "proposeAllyMotion": null或上述联名提案对象' : '') + (canOfferPact ? ', "offerPact": null或{"terms":"同盟条款"}' : '') + ' }。',
           {
             你扮演的委员: who,
             你的专属人物档案: personaText,
@@ -1923,7 +2104,8 @@
               条件是否已被写入修正案: !!seat.conditionMet,
               与玩家是否存在正式盟约: g.pacts?.[who] || null,
               你受到的主席团程序约束: g.restraints?.[who] || null,
-              是否可立即发起同盟联名提案: canSponsorAllyMotion
+              是否可立即发起同盟联名提案: canSponsorAllyMotion,
+              是否可发出正式结盟邀约: canOfferPact
             },
             你所知的同僚关系: factions.own(g, who),
             你自己的独立履历记忆: profile,
@@ -1953,18 +2135,25 @@
         if (canSponsorAllyMotion && v.proposeAllyMotion && typeof v.proposeAllyMotion === 'object') {
           proposedMotion = council.createAllyMotion(g, who, v.proposeAllyMotion, rand)
         }
+        if (canOfferPact && v.offerPact && typeof v.offerPact === 'object' && String(v.offerPact.terms || '').trim()) {
+          offeredPactTerms = String(v.offerPact.terms).trim().slice(0, 140)
+        }
       } else {
         // 本地演示模式兜底回应（保持可交互，同时引导配置模型体验完整记忆）
         mood = m[who].对玩家态度 >= 15 ? '审慎权衡' : '冷淡试探'
         if (canSponsorAllyMotion && /代理主席|推举|联名|提案|立法|法案|限制/.test(msg)) {
           const demoType = /代理主席|推举/.test(msg) ? 'ally_nominate' : /限制|约束|审查/.test(msg) ? 'ally_restraint_enemy' : 'ally_joint_law'
           proposedMotion = council.createAllyMotion(g, who, { type: demoType }, rand)
+        } else if (canOfferPact && /结盟|同盟|联手|合作|共进退/.test(msg)) {
+          offeredPactTerms = (seat.pressure || '互保核心利益') + '，并在主席团关键表决中一致行动'
         }
         replyText = proposedMotion
           ? h.姓名.split('·').at(-1) + '同志，既然我们立场一致，这件事由我出面递案。我已经向主席团正式提交了《' + proposedMotion.title + '》，现在就能上桌唱票，你务必把赞成票稳住。'
-          : h.姓名.split('·').at(-1) + '同志，私下说话就不必绕弯子了。你提到的意思我听明白了，但我的底线很清楚——' +
-            (seat.pressure || '先拿出看得见的政治诚意') + '。把条件落到修正案或实际筹码上，主席团表决时我自然知道该怎么举手。'
-        nextMem = (prevMem ? prevMem + '；' : '') + '第' + w.天数 + '天' + w.时刻 + '私聊：玩家提及「' + msg.slice(0, 40) + '」，' + (proposedMotion ? '我方已发起联名议案《' + proposedMotion.title + '》' : '我方重申底线「' + (seat.pressure || '要求实质筹码') + '」')
+          : offeredPactTerms
+            ? h.姓名.split('·').at(-1) + '同志，既然你把话挑明了，我也不藏着掖着。只要你肯签下「' + offeredPactTerms + '」这份政治默契，我现在就能在这条红机上与你正式结盟，接下来主席团唱票我们共进退。'
+            : h.姓名.split('·').at(-1) + '同志，私下说话就不必绕弯子了。你提到的意思我听明白了，但我的底线很清楚——' +
+              (seat.pressure || '先拿出看得见的政治诚意') + '。把条件落到修正案或实际筹码上，主席团表决时我自然知道该怎么举手。'
+        nextMem = (prevMem ? prevMem + '；' : '') + '第' + w.天数 + '天' + w.时刻 + '私聊：玩家提及「' + msg.slice(0, 40) + '」，' + (proposedMotion ? '我方已发起联名议案《' + proposedMotion.title + '》' : offeredPactTerms ? '我方发出正式结盟邀约「' + offeredPactTerms.slice(0, 40) + '」' : '我方重申底线「' + (seat.pressure || '要求实质筹码') + '」')
         nextMem = nextMem.slice(-560)
       }
 
@@ -1985,7 +2174,12 @@
       g.privateChats[who] = [
         ...prevMsgs,
         { role: 'user', text: msg, via, day: w.天数, time: w.时刻, ts: Date.now() },
-        { role: 'rival', text: replyText, mood, via, day: w.天数, time: w.时刻, delta, stanceHint, proposedTitle: proposedMotion?.title || '', ts: Date.now() }
+        {
+          role: 'rival', text: replyText, mood, via, day: w.天数, time: w.时刻, delta, stanceHint,
+          proposedTitle: proposedMotion?.title || '',
+          ...(offeredPactTerms ? { offerType: 'pact', offerTerms: offeredPactTerms, offerState: 'pending' } : {}),
+          ts: Date.now()
+        }
       ].slice(-30)
       // 仅记入该当事委员的独立履历（绝不广播给其他政敌），确保后续主线与政敌思考连贯
       if (g.profiles?.[who]) {
