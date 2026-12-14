@@ -1433,14 +1433,41 @@ function play(i=g.log.length-1){
  const privBtn=`<button type="button" onclick="togglePrivateChat()" title="开启与中央委员的一对一红机密谈小窗（0 AP，独立人物档案与私人记忆）">红机私聊</button>`
  const hasCrisis=!!s.待处理事件
  const pm=g.pendingMotion||null
- const canPlenum=!!(g.auth&&w.天数>=5)
- const defaultKind=pm?'表决政敌议案':hasCrisis?'应对危机':'自由讨论'
+ const coup=g.endgameCoup?.active?g.endgameCoup:null
+ const canPlenum=!!(g.auth&&w.天数>=5&&!g.ratified)
+ const defaultKind=pm?'表决政敌议案':hasCrisis?'应对危机':coup?'军推':'自由讨论'
  const pmSponsorObj=pm?data.people.find(p=>p.姓名===pm.sponsor):null
  const pmBox=pm?`<div class="rival-motion-box" ${pm.isAlly?'style="border-color:rgba(216,166,72,.55);background:rgba(216,166,72,.08)"':''}>${pmSponsorObj?img(pmSponsorObj.id):''}<div><b>${pm.isAlly?'🤝 同盟联名提案（0 AP 即时唱票）':'🏛 政敌突发提案（0 AP 即时表决）'} · ${esc(pm.sponsor)} 动议《${esc(pm.title)}》</b><p>${esc(pm.text)}</p><small>${esc(pm.passHint||(pm.isAlly?'请在下方附议赞成，可耗 5 政资紧急拉拢 1 席促成过半。':'请在下方选择反对/赞成/弃权，可耗 5 政资紧急拉拢 1 席。'))}</small></div></div>`:''
+ const coupLeaderObj=coup?data.people.find(p=>p.姓名===coup.leader):null
+ const coupCaptured=coup?(g.wargameNodes||[]).filter(n=>n.owner==='进攻部队').length:0
+ const coupBox=coup?`<div class="rival-motion-box" style="border-color:rgba(232,76,61,.85);background:rgba(180,32,24,.18)">${coupLeaderObj?img(coupLeaderObj.id):''}<div><b>⚔️ 终局午夜反扑 · ${esc(coup.leader)} 发动武装政变！（剩余 ${esc(coup.roundsLeft)} 轮）</b><p>全会虽已追认你的任命，但未获清算的 ${esc(coup.leader)} 悍然宣布「国家紧急状态」封锁首都！你必须平定反扑才能真正坐稳最高主席之位。</p><small>平叛条件（任选其一）：掌控首都军推节点 <b>${coupCaptured}/3</b> ｜ 连续成功反制行动 <b>${esc(coup.counterScore||0)}/2</b>（军推/隔离审查/应对危机/1v1 技能/调查） ｜ 直接隔离抓捕或击溃主谋</small></div></div>`:''
  const crisisBox=hasCrisis?`<div class="crisis-alert-box"><b>🚨 突发危机 · 需先进行反应检定（0 AP）</b><p>${esc(s.待处理事件)}</p><small>已自动切至「应对危机」：成功则化解危机并保住剩余 AP，失败才会承受合法性或时间代价。</small></div>`:''
- const specialBtns=(pm?`<button type="button" class="qa-pill ${pm.isAlly?'special-plenum':'special-crisis'}" data-kind="表决政敌议案"><b>${pm.isAlly?'🤝 表决同盟议案':'🏛 表决政敌议案'}</b><small>0 AP · ${pm.isAlly?'联名唱票':'即时唱票'}</small></button>`:'')+(hasCrisis?`<button type="button" class="qa-pill special-crisis" data-kind="应对危机"><b>🚨 应对危机</b><small>0 AP · 反应检定</small></button>`:'')+(canPlenum?`<button type="button" class="qa-pill special-plenum" data-kind="全会表决"><b>🏆 召开全会表决</b><small>${w.天数<7?'提前紧急全会':'最终接班决战'}</small></button>`:'')
+ const specialBtns=(coup?`<button type="button" class="qa-pill special-crisis" data-kind="军推"><b>⚔️ 首都军推平叛</b><small>夺控 3 节点即胜</small></button><button type="button" class="qa-pill special-crisis" data-kind="隔离审查"><b>⚖ 抓捕政变首脑</b><small>直取主谋破局</small></button>`:'')+(pm?`<button type="button" class="qa-pill ${pm.isAlly?'special-plenum':'special-crisis'}" data-kind="表决政敌议案"><b>${pm.isAlly?'🤝 表决同盟议案':'🏛 表决政敌议案'}</b><small>0 AP · ${pm.isAlly?'联名唱票':'即时唱票'}</small></button>`:'')+(hasCrisis?`<button type="button" class="qa-pill special-crisis" data-kind="应对危机"><b>🚨 应对危机</b><small>0 AP · 反应检定</small></button>`:'')+(canPlenum?`<button type="button" class="qa-pill special-plenum" data-kind="全会表决"><b>🏆 召开全会表决</b><small>${w.天数<7?'提前紧急全会':'最终接班决战'}</small></button>`:'')
+ const renderEndingCard=()=>{
+  const ed=g.ending
+  if(!ed)return `<section class="box"><div class="between"><h2>${esc(g.end)}</h2>${g.canUndo?'<button type="button" class="red" onclick="undoTurn()">↶ 回退上一轮重选</button>':''}</div></section>`
+  const tierColor=ed.tier==='S'?'#f3c969':ed.tier==='A'?'#6ed19c':ed.tier==='B'?'#e09d52':'#e8655a'
+  const tagsHtml=(ed.legacyTags||[]).map(t=>`<span style="display:inline-block;padding:3px 9px;border:1px solid rgba(255,255,255,.16);border-radius:999px;font-size:12px;margin:0 6px 6px 0;background:rgba(255,255,255,.04)">${esc(t)}</span>`).join('')
+  const epiHtml=(ed.epilogues||[]).map(ep=>{
+   const pObj=data.people.find(a=>a.姓名===ep.name)||{id:'gregory'}
+   return `<div style="display:flex;gap:10px;align-items:flex-start;padding:10px;border:1px solid rgba(255,255,255,.08);border-radius:6px;background:rgba(0,0,0,.22)">${img(pObj.id)}<div style="flex:1;min-width:0"><div class="between"><b>${esc(ep.name)}</b><span style="font-size:12px;padding:1px 7px;border-radius:4px;background:rgba(255,255,255,.08);color:${tierColor}">${esc(ep.fate)}</span></div><p style="margin:5px 0 0;font-size:13px;line-height:1.55;opacity:.88">${esc(ep.detail)}</p></div></div>`
+  }).join('')
+  return `<section class="box" style="border-color:${tierColor}">
+   <div class="between" style="align-items:flex-start;gap:12px">
+    <div>
+     <div style="font-size:12px;letter-spacing:.08em;color:${tierColor};font-weight:700;margin-bottom:4px">★ ${esc(ed.badge||'终局档案')}</div>
+     <h2 style="margin:0 0 6px">${esc(ed.title)}</h2>
+     ${ed.subtitle?`<div style="font-size:13px;opacity:.78;margin-bottom:10px">${esc(ed.subtitle)}</div>`:''}
+    </div>
+    <div style="display:flex;gap:8px;flex-shrink:0">${g.canUndo?'<button type="button" class="red" onclick="undoTurn()">↶ 回退上一轮重选</button>':''}<button type="button" onclick="$('#new').click()">开启新局</button></div>
+   </div>
+   <p style="margin:0 0 12px;line-height:1.75">${esc(ed.summary)}</p>
+   ${tagsHtml?`<div style="margin-bottom:14px">${tagsHtml}</div>`:''}
+   ${epiHtml?`<div style="border-top:1px solid rgba(255,255,255,.1);padding-top:12px"><div class="meta" style="margin-bottom:8px">联邦历史档案 · 主席团六席最终去向</div><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px">${epiHtml}</div></div>`:''}
+  </section>`
+ }
  $('main').innerHTML=`<div class="between rail"><div class="meta">档案 0${slot}　/　${esc(w.当前阶段)}　/　${past?'回看第 '+i+' 轮 · 侧栏为当前局势':'第 '+esc(g.turn)+' 轮'}</div><div><button onclick="play()">最新进度 · 第 ${esc(g.turn)} 轮</button> ${undoBtn} ${privBtn} ${dirBtn} ${past||g.end?'':'<button class="red" onclick="document.getElementById(\'choice\').scrollIntoView({behavior:\'smooth\'})">拟定指令 ↓</button>'}</div></div>${past?'':guideBanner()}${politicalTools()}<div class="two"><div>${report(v)}
- ${past?'<button onclick="play()">返回最新进度</button>':g.end?`<section class="box"><div class="between"><h2>${esc(g.end)}</h2>${g.canUndo?'<button type="button" class="red" onclick="undoTurn()">↶ 回退上一轮重选</button>':''}</div></section>`:`<section id="choice" class="box"><div class="between"><h2>拟定${esc(deptLabel(h))}指令</h2><span class="ap-pill-badge">剩余 ${h.政治资源.AP.当前}/3 AP</span></div>${pmBox}${crisisBox}<div class="choice-hint">${esc(nextStepHint())}</div>${v.options.map((o,k)=>`<button class="opt" data-k="${k}">0${k+1}　${esc(o)}</button>`).join('')}<div class="core-grid">${specialBtns}${CORE_QUICK_ACTIONS.map(([k,label,sub,tip])=>`<button type="button" class="qa-pill" data-kind="${esc(k)}" title="${esc(tip)}"><b>${esc(label)}</b><small>${esc(sub)}</small></button>`).join('')}</div><textarea id="text" rows="3" placeholder="输入行动，或点选上方建议后修改。"></textarea><div class="row" id="args"></div><details id="advActions" class="adv-drawer"><summary>展开专业 / 掀桌指令（卷宗 · 地方 · 外交 · 军推 · 1v1 技能）</summary><div class="adv-inner">${field('全部 28 项指令（已分组）',renderKindSelect(defaultKind))}</div></details><div id="actionPreview"></div><div class="between"><small>${data.config.mode==='demo'?'本地演示模式 · 建议点选明确按钮':'已接入模型叙事'} · 自动存档</small><button class="red" id="send">发起讨论（0 AP）→</button></div></section>`}</div>${status()}</div>
+ ${past?'<button onclick="play()">返回最新进度</button>':g.end?renderEndingCard():`<section id="choice" class="box"><div class="between"><h2>拟定${esc(deptLabel(h))}指令</h2><span class="ap-pill-badge">剩余 ${h.政治资源.AP.当前}/3 AP</span></div>${coupBox}${pmBox}${crisisBox}<div class="choice-hint">${esc(nextStepHint())}</div>${v.options.map((o,k)=>`<button class="opt" data-k="${k}">0${k+1}　${esc(o)}</button>`).join('')}<div class="core-grid">${specialBtns}${CORE_QUICK_ACTIONS.map(([k,label,sub,tip])=>`<button type="button" class="qa-pill" data-kind="${esc(k)}" title="${esc(tip)}"><b>${esc(label)}</b><small>${esc(sub)}</small></button>`).join('')}</div><textarea id="text" rows="3" placeholder="输入行动，或点选上方建议后修改。"></textarea><div class="row" id="args"></div><details id="advActions" class="adv-drawer"><summary>展开专业 / 掀桌指令（卷宗 · 地方 · 外交 · 军推 · 1v1 技能）</summary><div class="adv-inner">${field('全部 28 项指令（已分组）',renderKindSelect(defaultKind))}</div></details><div id="actionPreview"></div><div class="between"><small>${data.config.mode==='demo'?'本地演示模式 · 建议点选明确按钮':'已接入模型叙事'} · 自动存档</small><button class="red" id="send">发起讨论（0 AP）→</button></div></section>`}</div>${status()}</div>
  ${past||g.end?'':`<div class="mobile-dock"><button onclick="meeting()">会议厅</button><button onclick="$('#map').click()">地图</button><button onclick="vault()">档案室</button><button onclick="bulletin()">简报</button><button class="red" onclick="document.getElementById('choice').scrollIntoView({behavior:'smooth'})">下达指令</button></div>`}`
  if($('#hideGuide'))$('#hideGuide').onclick=()=>{try{localStorage.setItem('fed197x_guide_hide','1')}catch{}$('#guideBanner')?.remove()}
  if(directorOpen)renderDirectorDrawer()

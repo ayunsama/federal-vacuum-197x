@@ -1090,8 +1090,12 @@
           money.政治资本 = Math.min(100, money.政治资本 + 5)
           m[motion.sponsor].对玩家态度 = limit(m[motion.sponsor].对玩家态度 + 10)
           const allyBloc = g.profiles?.[motion.sponsor]?.bloc
-          if (allyBloc && g.sd.中央全会票仓?.[allyBloc]) {
-            g.sd.中央全会票仓[allyBloc].倾向 = limit(g.sd.中央全会票仓[allyBloc].倾向 + 10)
+          const blocStore = g.sd.地方与部门票仓
+          if (allyBloc && blocStore?.[allyBloc]) {
+            blocStore[allyBloc].倾向 = limit(blocStore[allyBloc].倾向 + 10)
+            if (allyBloc === local && Array.isArray(g.provinces)) {
+              for (const pv of g.provinces) pv.score = limit(pv.score + 10)
+            }
             effects.push('共同立法落地：' + allyBloc + '倾向 +10，合法性 +8，政资 +5，' + motion.sponsor.split('·').at(-1) + '态度 +10')
           } else {
             effects.push('共同立法落地：合法性 +8，政资 +5，' + motion.sponsor.split('·').at(-1) + '态度 +10')
@@ -1184,10 +1188,234 @@
     }
   }
 
+  const ARMED_SEATS = ['露西娅·凯恩', '克莱尔·霍恩', '海因里希·克劳斯']
+
+  function countPlayerWarNodes(g) {
+    const wz = g.sd.战区 || {}
+    return ['灰楼', '联邦大厦', '广播塔', '电话总局', '三号桥'].filter(n => wz[n]?.归属 === '进攻部队').length
+  }
+
+  /**
+   * 终局「午夜反扑」检测与推进：
+   * 全会 61 票追认后，若仍有未清算、未结盟、未受约束的高威胁强力政敌在任，触发 3 轮首都午夜政变危机
+   */
+  function checkEndgameCoup(g, names, kind, receipts, actionOk = true) {
+    const s = g.sd, w = s.世界状态, h = s.主角, m = s.主席团成员
+    if (g.end) return ''
+    if (!g.endgameCoup) {
+      if (!(g.auth && g.ratified)) return ''
+      const threats = Object.entries(m).filter(([n, a]) => {
+        if (!a || a.状态 !== '在任') return false
+        if (g.pacts?.[n] || g.restraints?.[n]) return false
+        const isArmed = ARMED_SEATS.includes(n)
+        if (isArmed) return a.阴谋进度 >= 60 || (a.对玩家态度 <= -25 && a.阴谋进度 >= 40)
+        return a.阴谋进度 >= 75 && a.对玩家态度 <= -20
+      }).sort((x, y) => {
+        const ax = (ARMED_SEATS.includes(x[0]) ? 30 : 0) + x[1].阴谋进度 - x[1].对玩家态度
+        const ay = (ARMED_SEATS.includes(y[0]) ? 30 : 0) + y[1].阴谋进度 - y[1].对玩家态度
+        return ay - ax
+      })
+      if (!threats.length) return ''
+      const leader = threats[0][0]
+      const conspirators = threats.slice(1).map(x => x[0])
+      g.endgameCoup = {
+        active: true,
+        leader,
+        conspirators,
+        roundsLeft: 3,
+        counterScore: 0,
+        triggeredTurn: g.turn,
+        result: ''
+      }
+      w.局势紧张度 = Math.max(w.局势紧张度 || 0, 78)
+      w.当前阶段 = '终局反扑 · 午夜政变'
+      s.待处理事件 = leader + ' 拒绝承认全会追认结果，宣布「国家紧急状态」并调动武装封锁华盛顿要冲！请于 3 轮内打赢首都军推（夺控 ≥ 3 节点）、隔离审查首脑或连克两次反制行动！'
+      receipts.push('【终局午夜反扑！】全会虽已通过你的任命，但未获清算的 ' + leader + (conspirators.length ? '（联手 ' + conspirators.map(x => x.split('·').at(-1)).join('、') + '）' : '') + ' 悍然发动武装政变！必须在 3 轮内平定反扑，否则全会任命将沦为废纸！')
+      return 'coup_started'
+    }
+
+    if (!g.endgameCoup.active) return ''
+    const coup = g.endgameCoup
+    const leader = coup.leader
+    const lm = m[leader]
+    const captured = countPlayerWarNodes(g)
+    const counterKinds = ['军推', '隔离审查', '应对危机', '技能', '先攻', '调查政敌', '公开卷宗', '白令海威慑', '自由行动']
+    if (counterKinds.includes(kind) && actionOk !== false) {
+      coup.counterScore = (coup.counterScore || 0) + 1
+    }
+    const leaderDown = !lm || lm.状态 !== '在任' || (typeof lm.HP === 'number' && lm.HP <= 0) || (lm.阴谋进度 ?? 100) <= 20
+    if (leaderDown || captured >= 3 || coup.counterScore >= 2) {
+      coup.active = false
+      coup.result = 'defeated'
+      if (lm && lm.状态 === '在任') {
+        lm.状态 = '隔离审查'
+        lm.阴谋进度 = 0
+      }
+      s.待处理事件 = ''
+      w.当前阶段 = '戡乱告捷 · 权柄落定'
+      receipts.push('【午夜戡乱告捷！】' + leader + ' 发动的终局政变被彻底粉碎，主谋已移交隔离审查，华盛顿军政大权全面落定！')
+      return 'coup_defeated'
+    }
+
+    const freeKinds = ['自由讨论', '表决政敌议案']
+    if (!freeKinds.includes(kind)) {
+      coup.roundsLeft = Math.max(0, (coup.roundsLeft ?? 3) - 1)
+    }
+    if (coup.roundsLeft <= 0 || (h.政治资源?.合法性 ?? 0) <= 0 || h.身份状态 !== '在任') {
+      coup.active = false
+      coup.result = 'lost'
+      receipts.push('【终局政变失守】未能及时镇压 ' + leader + ' 的武装反扑，联邦大厦与广播塔相继失守，你的全会任命沦为废纸！')
+      return 'coup_lost'
+    }
+    receipts.push('【午夜反扑僵持】' + leader + ' 的政变部队仍在首都施压（剩余 ' + coup.roundsLeft + ' 轮｜有效反制 ' + coup.counterScore + '/2｜掌控首都节点 ' + captured + '/3）。')
+    return 'coup_ongoing'
+  }
+
+  /**
+   * 多维度政治遗产与多结局结算引擎：
+   * 综合评估「午夜政变」「权力独立度/盟友掣肘」「四大加盟共和国稳控（地方抗命）」「境外与黑料危机」，输出结构化结局档案与六席后日谈
+   */
+  function evaluateEnding(g, names) {
+    const s = g.sd, w = s.世界状态, h = s.主角, m = s.主席团成员, money = h.政治资源 || {}
+    const ext = s.境外态势 || {}
+    const provinces = Array.isArray(g.provinces) ? g.provinces : []
+    const captured = countPlayerWarNodes(g)
+    const pactNames = Object.keys(g.pacts || {}).filter(k => m[k]?.状态 === '在任')
+    const clausesCount = (g.motion?.clauses || []).length
+    const rebelProvs = provinces.filter(p => p.score < 0 || p.loyalty < 42 || p.rail < 48)
+    const localBlocScore = s.地方与部门票仓?.[local]?.倾向 ?? 0
+    const stoneHostile = m['帕维尔·斯通']?.状态 === '在任' && m['帕维尔·斯通'].对玩家态度 <= -10 && !g.pacts?.['帕维尔·斯通']
+    const regionalCrisis = rebelProvs.length >= 2 || (stoneHostile && localBlocScore < 0)
+    const foreignCrisis = (ext.罗斯拉维亚战备 || 0) >= 70 || (ext.瓦尔登工潮 || 0) >= 70 || (ext.通敌留痕 || 0) >= 35
+    const activeHostiles = Object.entries(m).filter(([n, a]) => a.状态 === '在任' && !g.pacts?.[n] && !g.restraints?.[n] && (a.对玩家态度 <= -15 || a.阴谋进度 >= 55))
+    const entrenchedPower = Object.entries(m).filter(([n, a]) => a.状态 === '在任' && !g.restraints?.[n] && a.威信 >= 70 && ['亚历山德拉·格雷戈里', '维多利亚·兰伯特', '海因里希·克劳斯'].includes(n))
+    const playerShort = h.姓名.split('·').at(-1)
+    const coupRes = g.endgameCoup?.result || ''
+    const coupLeader = g.endgameCoup?.leader || ''
+
+    const legacyTags = []
+    if (coupRes === 'defeated') legacyTags.push('粉碎午夜政变')
+    if (coupRes === 'lost') legacyTags.push('午夜反扑失守')
+    if (pactNames.length >= 2) legacyTags.push('多派同盟执政（' + pactNames.length + ' 席）')
+    if (clausesCount >= 2) legacyTags.push('妥协条款掣肘（' + clausesCount + ' 条）')
+    if (regionalCrisis) legacyTags.push('地方四共和国离心（' + Math.max(rebelProvs.length, 1) + ' 区告急）')
+    else if (g.auth && g.ratified) legacyTags.push('四大共和国稳控')
+    if ((ext.罗斯拉维亚战备 || 0) >= 70) legacyTags.push('白令海战云密布')
+    if ((ext.瓦尔登工潮 || 0) >= 70) legacyTags.push('瓦尔登工潮蔓延')
+    if ((ext.通敌留痕 || 0) >= 35) legacyTags.push('境外密电留痕隐患')
+    if (captured >= 2) legacyTags.push('首都军管节点（' + captured + '/5）')
+    if ((money.合法性 ?? 0) >= 75) legacyTags.push('高法理正统')
+
+    let ending = null
+    if (coupRes === 'lost') {
+      ending = {
+        id: 'coup_overthrown', tier: 'C', badge: '政变败局 · 终局翻盘', cg: 'ending_purged',
+        title: '午夜政变失守：被软禁的「名义主席」',
+        subtitle: '全会 61 票的掌声尚未散尽，装甲车已停在联邦大厦正门',
+        summary: '你在纸面上赢得了中央全会追认，却留下了未获清算的强力对手。当夜 ' + coupLeader + ' 宣布国家紧急状态、接管广播塔与电话总局，将你软禁于联邦大厦顶层。历史档案里，你成了新大陆联邦任期最短的一任「十二小时主席」。'
+      }
+    } else if ((money.合法性 ?? 0) <= 0 || h.身份状态 !== '在任') {
+      const exiled = (w.局势紧张度 || 0) >= 75
+      ending = {
+        id: exiled ? 'exile_fall' : 'purged_fall', tier: 'C', badge: exiled ? '败局 · 仓皇流亡' : '败局 · 隔离清算', cg: exiled ? 'ending_exile' : 'ending_purged',
+        title: exiled ? '首都失控：连夜撤离华盛顿' : '失去执政资格：灰楼铁窗与党内清算',
+        subtitle: exiled ? '波托马克河桥面拉响防空警报，专车驶离灯火熄灭的中枢' : '主席团决议宣读完毕，你的办公室封条在十分钟内贴上了红蜡',
+        summary: exiled
+          ? '你的政治合法性在连番危机与激进博弈中彻底耗尽，中枢秩序滑向失控。在残部掩护下，你仓促撤离华盛顿，七日国丧成了旧秩序崩塌的序幕。'
+          : '在红木长桌的残酷清算中，你失去了主席团的法理掩护与政治根基。一纸停职审查令落地，你在华盛顿二十年的政治生涯就此画上句号。'
+      }
+    } else if (g.auth && g.ratified) {
+      if (coupRes === 'defeated' && !regionalCrisis && (money.合法性 ?? 0) >= 50) {
+        ending = {
+          id: 'iron_victory_coup', tier: 'S', badge: 'S 级真结局 · 铁血戡乱', cg: 'ending_iron_hand',
+          title: '铁血戡乱，独揽乾坤',
+          subtitle: '白天赢得全会选票，黑夜折断政变刺刀——双线加冕的新大陆最高领袖',
+          summary: '全会追认当夜，' + coupLeader + ' 企图以武装戒严推翻决议，却被你雷霆反制彻底击溃。法理正统与铁血手腕在同一夜合二为一，华盛顿与四大加盟共和国再无任何人敢于质疑' + playerShort + '时代的到来。'
+        }
+      } else if (regionalCrisis) {
+        ending = {
+          id: 'regional_deadlock', tier: 'B', badge: 'B 级结局 · 地方离心僵局', cg: 'ending_vacuum_split',
+          title: '政令不出波托马克河',
+          subtitle: '你赢下了联邦大厦的 61 张选票，却输掉了钢厂、铁路与加盟共和国',
+          summary: '尽管主席团与中央全会追认了你的最高主席任命，但五大湖等地方工业区陷入罢工、铁路梗阻与财政抗命（' + (rebelProvs.map(p => p.name).join('、') || '地方工业系统') + '态度恶化）。你坐进了维尔纳的办公室，迎接你的第一份急电却是全国钢煤配给停摆与地方书记联合讨价还价。'
+        }
+      } else if (foreignCrisis || (w.局势紧张度 || 0) >= 68 || captured >= 2) {
+        ending = {
+          id: 'martial_regime', tier: 'B', badge: 'B 级结局 · 铁幕戒严体制', cg: 'ending_iron_hand',
+          title: '铁幕戒严，刺刀下的最高主席',
+          subtitle: '紧急状态令代替了党章辩论，新大陆联邦滑入高度战备的军管时代',
+          summary: '你凭借强硬手腕与资本/武装压制拿下了双重授权，但高企的首都紧张度' + (foreignCrisis ? '与白令海/瓦尔登境外危机' : '') + '迫使新政权长期维持戒严管制。你在恐惧与铁腕中坐稳了位置，却也将联邦绑上了随时擦枪走火的战车。'
+        }
+      } else if ((money.合法性 ?? 0) >= 72 && !activeHostiles.length && clausesCount <= 1) {
+        ending = {
+          id: 'supreme_consolidation', tier: 'S', badge: 'S 级真结局 · 法统独尊', cg: 'ending_successor',
+          title: '铁腕大一统，法统独尊',
+          subtitle: '未动一兵一卒而清肃强敌，以绝对合法性平稳接过维尔纳衣钵',
+          summary: '七日国丧之内，你以无可挑剔的程序手腕折服主席团、横扫中央全会，将主要政敌逐一锁死或收编，同时稳住了四大加盟共和国与境外战线。华盛顿的红木长桌前，属于' + playerShort + '的新时代正式开幕。'
+        }
+      } else if (pactNames.length >= 2 && (money.合法性 ?? 0) >= 60 && (w.局势紧张度 || 0) <= 50) {
+        ending = {
+          id: 'collective_pact', tier: 'A', badge: 'A 级结局 · 集体领导共治', cg: 'ending_reform_pact',
+          title: '集体领导，多派共治',
+          subtitle: '告别一人独裁的威权时代，红木长桌达成脆弱而体面的新平衡',
+          summary: '你与 ' + pactNames.map(x => x.split('·').at(-1)).join('、') + ' 组成的执政同盟顺利通过全会追认。你成了主席团「平等者中的首席」，虽无法像维尔纳般一言九鼎，却为联邦换来了和平过渡与集体纠错的制度空间。'
+        }
+      } else {
+        ending = {
+          id: 'puppet_compromise', tier: 'B', badge: 'B 级结局 · 权臣掣肘', cg: 'ending_reform_pact',
+          title: '权臣掣肘的过渡主席',
+          subtitle: '你戴上了最高主席的桂冠，人事与财政的印章却仍捏在同僚手中',
+          summary: '靠着多轮修正案让步与险胜选票，你勉强跨过了主席团与中央全会的门槛。但' + (entrenchedPower.length ? entrenchedPower.map(x => x[0].split('·').at(-1)).join('、') + '等实权元老依旧根深蒂固，' : '主席团内部暗流未平，') + '你的一纸主席令往往需要多方副署，真正的权力角力将在就职典礼之后才刚刚开始。'
+        }
+      }
+    } else {
+      ending = {
+        id: 'vacuum_expired', tier: 'C', badge: '败局 · 权力真空延续', cg: 'ending_vacuum_split',
+        title: '七日国丧期满：悬而未决的权力真空',
+        subtitle: '哀乐落幕，最高主席之位依旧空悬，联邦滑入漫长内耗',
+        summary: '一百六十八小时国丧倒计时耗尽，你始终未能凑齐主席团与中央全会的双重法定授权。各派大员各自退回本系统筑垒自守，华盛顿陷入无人拍板的长期僵局，一场更惨烈的暗战已在所难免。'
+      }
+    }
+
+    // 生成主席团其余 6 席专属后日谈
+    const won = ending.tier === 'S' || ending.tier === 'A' || ending.tier === 'B'
+    const epilogues = Object.entries(m).map(([n, a]) => {
+      const short = n.split('·').at(-1)
+      let fate = '留任观望', detail = ''
+      if (n === coupLeader && coupRes === 'lost') {
+        fate = '政变掌权'; detail = '以「国家紧急状态委员会」核心身份接管首都实权，改写了后维尔纳时代的走向。'
+      } else if (n === coupLeader && coupRes === 'defeated') {
+        fate = '叛乱清算'; detail = '午夜政变败露后被剥夺全部党政军职务，移交特别法庭秘密审讯。'
+      } else if (a.状态 !== '在任') {
+        fate = '隔离审查'; detail = '国丧结束前即遭停职隔离，其在中枢经营多年的派系网络被迅速拆解。'
+      } else if (won && g.pacts?.[n]) {
+        fate = '入阁共治'; detail = '作为你的核心执政盟友保留并扩大了系统话语权，在新一届主席团中举足轻重。'
+      } else if (won && g.restraints?.[n]) {
+        fate = '架空受控'; detail = '虽保住席位名义，但核心权限被主席团联署决议牢牢锁死，沦为礼仪性陪衬。'
+      } else if (won && n === '帕维尔·斯通' && regionalCrisis) {
+        fate = '地方坐大'; detail = '借四大加盟共和国的工业与铁路筹码在华盛顿之外形成事实割据，持续向中枢施压。'
+      } else if (won && a.对玩家态度 <= -15) {
+        fate = '潜伏待变'; detail = '在全会投票后被迫表面服从，却仍在原系统内保留班底，静待你执政后的第一场危机。'
+      } else if (!won && a.威信 >= 68) {
+        fate = '趁势扩张'; detail = '在你出局或僵局之际迅速收编摇摆票仓，成为下一轮角逐的最大受益者。'
+      } else {
+        fate = '明哲保身'; detail = '在新旧交替的风暴中成功保全自身与派系体面，继续担任主席团常规委员。'
+      }
+      return { name: n, short, fate, detail, attitude: a.对玩家态度, status: a.状态 }
+    })
+
+    ending.legacyTags = legacyTags
+    ending.epilogues = epilogues
+    g.ending = ending
+    g.end = ending.title
+    return ending
+  }
+
   return {
     ensure, prepare, sync, privateView, finish, brief, relation, stance, publicStance,
     contact, voices, getSchedule, dossierChains, createInvestigationDossier, tickProvinces, ensureDossiers,
     ensureLocations, updateLocations, applyDirectorLocations, presenceMap, CAPITAL_LOCATIONS, deptName,
-    refillRivalAP, spendRivalAP, createAllyMotion, maybeProposeRivalMotion, resolveRivalMotion, checkPendingMotion, sanitizeArchiveTitles
+    refillRivalAP, spendRivalAP, createAllyMotion, maybeProposeRivalMotion, resolveRivalMotion, checkPendingMotion, sanitizeArchiveTitles,
+    checkEndgameCoup, evaluateEnding
   }
 })

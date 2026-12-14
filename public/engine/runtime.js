@@ -287,23 +287,25 @@
      */
     const firstValidCg = (...cands) => cands.find(k => k && scenes.includes(k)) || ''
     function pickFallbackCg(g, kind, receipts = [], actionText = '', extra = {}) {
-      const w = g.sd.世界状态, pr = g.sd.主角属性
+      const w = g.sd.世界状态, pr = g.sd.主角?.政治资源 || {}
       const recStr = (receipts || []).join(' ')
       const textAll = [actionText || '', recStr].join(' ')
-      // 1. 结局专属 CG（最高优先级）
+      // 1. 结局与终局政变专属 CG（最高优先级）
       if (g.end) {
+        if (g.ending?.cg) return firstValidCg(g.ending.cg, 'ending_successor', 'federal_hall')
         if (g.auth && g.ratified) {
-          const ctrlNodes = Object.values(g.sd.战区?.节点 || {}).filter(n => n?.控制方 === '我方').length
+          const ctrlNodes = ['灰楼', '联邦大厦', '广播塔', '电话总局', '三号桥'].filter(n => g.sd.战区?.[n]?.归属 === '进攻部队').length
           if (w.局势紧张度 >= 65 || ctrlNodes >= 3) return firstValidCg('ending_iron_hand', 'ending_successor', 'red_star_square', 'federal_hall')
-          if (w.局势紧张度 <= 30 && pr.合法性 >= 75) return firstValidCg('ending_reform_pact', 'ending_successor', 'federal_hall', 'red_star_square')
+          if (w.局势紧张度 <= 30 && (pr.合法性 ?? 0) >= 75) return firstValidCg('ending_reform_pact', 'ending_successor', 'federal_hall', 'red_star_square')
           return firstValidCg('ending_successor', 'red_star_square', 'federal_hall')
         }
-        if (g.end.includes('失去执政资格')) {
+        if (g.end.includes('失去执政资格') || g.end.includes('软禁')) {
           if (w.局势紧张度 >= 80) return firstValidCg('ending_exile', 'ending_purged', 'gray_house')
           return firstValidCg('ending_purged', 'gray_house')
         }
         return firstValidCg('ending_vacuum_split', 'werner_memorial', 'federal_hall')
       }
+      if (g.endgameCoup?.active) return firstValidCg('capital_martial_law', 'guards_base', 'federal_hall')
       // 2. 高光事件与表决/军推/物品专属 CG
       if (extra.targetAway) return firstValidCg('red_phone', SCENE_PLACES[w.地点])
       if (recStr.includes('已乘专机/专列抵达华盛顿') || recStr.includes('抵达华盛顿')) return firstValidCg('special_plane', 'federal_hall')
@@ -447,6 +449,8 @@
         chains: council.dossierChains(g),
         motion: g.motion,
         pendingMotion: g.pendingMotion || null,
+        ending: g.ending || null,
+        endgameCoup: g.endgameCoup || null,
         resolutions: g.resolutions || [],
         restraints: g.restraints || {},
         wargameNodes: buildWargameNodes(g),
@@ -552,7 +556,7 @@
         const res = council.resolveRivalMotion(g, names, b.voteChoice || defaultVote, b.lobbyTarget || '', rand)
         const isAllyMotion = !!res.motion.isAlly
         guard(s); g.turn++; council.sync(g); council.brief(g, kind)
-        if (pr.合法性 <= 0 || h.身份状态 !== '在任') g.end = '失去执政资格'
+        if (pr.合法性 <= 0 || h.身份状态 !== '在任') council.evaluateEnding(g, names)
         const action = (isAllyMotion ? '表决同盟联名议案《' : '表决政敌议案《') + res.motion.title + '》（我方：' + res.choice + (res.lobbied ? ' · 紧急拉拢' + res.lobbied.split('·').at(-1) : '') + '）' + (t ? ' ' + t : '')
         let next = {
           title: (isAllyMotion ? '同盟联名表决 · ' + (res.passed ? '联名通过' : '暂未过半') : '政敌提案表决 · ' + (res.passed ? '对方强行通过' : '成功否决')),
@@ -627,7 +631,10 @@
         }
         s.待处理事件 = ''
         guard(s); g.turn++; council.sync(g); council.brief(g, kind)
-        if (pr.合法性 <= 0 || h.身份状态 !== '在任') g.end = '失去执政资格'
+        const crisisCoupState = council.checkEndgameCoup(g, names, '应对危机', receipts, ok)
+        if (crisisCoupState === 'coup_defeated' || crisisCoupState === 'coup_lost' || pr.合法性 <= 0 || h.身份状态 !== '在任') {
+          council.evaluateEnding(g, names)
+        }
         const action = '应对危机（' + stat + '） ' + (t || '当场沉着应对突发局势')
         let next = {
           title: '危机应对 · ' + (ok ? '化险为夷' : '仓促受挫'),
@@ -1097,22 +1104,30 @@
       if (tick) council.refillRivalAP(g)
       const tier = [30, 60, 85].filter(k => w.局势紧张度 >= k).length, stage = w.当前阶段 === '丧期第一夜' ? 0 : w.当前阶段 === '主席团拉锯' ? 1 : 2
       const crisis = (W[30] || '').split('\n').filter(l => /^- \d/.test(l))[stage * 4 + tier]?.split('：').pop()?.split('；')[0] || ''
-      if (pr.合法性 <= 0 || h.身份状态 !== '在任') g.end = '失去执政资格'
-      else if (g.auth && g.ratified) g.end = '获得主席团与中央全会双重授权，正式接任最高主席'
-      else if (!w.治丧倒计时小时) g.end = '国丧结束，未能获得双重授权'
+      const lastMainEv = events.find(e => e.type === 'check' || e.type === 'wargame' || e.type === 'vote')
+      const mainActionOk = lastMainEv ? (lastMainEv.passed !== false && lastMainEv.ok !== false && lastMainEv.success !== false) : true
+      const coupState = council.checkEndgameCoup(g, names, kind, receipts, mainActionOk)
+      if (coupState === 'coup_started' || coupState === 'coup_ongoing') {
+        // 终局午夜反扑进行中：暂不直接结算胜利，进入首都平叛决战
+      } else if (coupState === 'coup_defeated' || coupState === 'coup_lost' || pr.合法性 <= 0 || h.身份状态 !== '在任' || (g.auth && g.ratified) || !w.治丧倒计时小时) {
+        council.evaluateEnding(g, names)
+      }
       council.brief(g, kind)
       const fallbackCg = pickFallbackCg(g, kind, receipts, action)
-      let next = { title: kind, body: (tick ? crisis + '\n\n' : '') + '【本地推演】' + (g.end || '本轮行动已结算。请查阅回执，决定下一步。'), options: [], cg: fallbackCg }
+      let next = { title: g.ending ? ('终局 · ' + g.ending.title) : (coupState === 'coup_started' ? '终局午夜反扑 · 首都政变爆发' : kind), body: (tick ? crisis + '\n\n' : '') + (g.ending ? '【' + g.ending.badge + '】' + g.ending.summary : ('【本地推演】' + (g.end || '本轮行动已结算。请查阅回执，决定下一步。'))), options: [], cg: fallbackCg }
       if (!demo) {
         const scope = [action, w.地点, g.log.at(-1).body.slice(-800)].join(' ')
         const lore = card.character_book.entries.filter(a => a.enabled && ![3, 4, 5, 6, 7, 8, 30, 32, 33].includes(a.id) && (!s.替位原名 || !a.comment.includes(s.替位原名)) && (a.constant || a.id >= 901 || a.keys.some(k => scope.includes(k)))).map(a => a.comment + '\n' + strip(a.content))
         lore.push(strip(W[3].match(/<阶段规则_[^>]+>[\s\S]*?<\/阶段规则_[^>]+>/g)[stage]))
         const styles = bridge.styles(c, rand)
         if (c.mode === 'single' && kind === '议场发言') styles.push('本轮是公开讨论。另返回 speeches 对象，以在任委员全名为键，逐人写一句回应玩家发言的公开台词。不得公开密谋。')
+        if (coupState === 'coup_started') styles.push('【终局高潮】中央全会刚刚追认主角任命，但未清算的强力政敌 ' + g.endgameCoup.leader + ' 悍然发动午夜政变！请以极具压迫感的政变现场收束本轮，明确指出危机已爆发。')
+        if (g.ending) styles.push('【终局后日谈要求】本局已触发结局《' + g.ending.title + '》（' + g.ending.badge + '）：' + g.ending.summary + '。请严格按结构化结局档案与六席去向，写出极具历史厚重感的冷战政治实录终章与后日谈。')
         const presence = council.presenceMap(g, names)
         const v = await llm(c, '你是联邦真空叙事导演，仅负责小说叙事。以已结算回执为准，不修改变量，不打印数值、幕后推演或宏，不泄漏未被发现的密谋。不要代玩家决定。' + LOCATION_IRON_RULE + RESOLUTION_IRON_RULE + NPC_SPEECH_RULE + NO_CHOICE_ENDING + MEMORY_RULE + '输出 {title,body,options,cg,location,seatLocations,memory,mood,dispatch}。mood为场景氛围。dispatch是可选数组，最多两条“地点|同步发生的公开事件”，不可泄露秘密。body 600至1200字，分段，角色对白格式为{角色全名}：<头像代号|神态>台词</头像代号>，未执行的意图不能写成事实。只在证据充分后揭露死亡真相；options 为4条可点击的具体行动字符串；cg 只能从场景键选或留空，location为本轮落点。' + styles.join('\n'), {
           当前地点: w.地点, 当前在场委员: presence.here, 不在场委员与真实所在地点: presence.away,
           已生效的主席团决议: g.resolutions || [], 受程序约束的委员与禁令: g.restraints || {},
+          终局午夜政变状态: g.endgameCoup || null, 结构化结局档案: g.ending || null,
           政敌间往来仅导演可见_只有known为真才可公开: contacts, 各委员与主角的独立私聊记忆_仅对应当事委员知情_其余人不可得知: g.privateMemories || {}, 每日日程: council.getSchedule(g), 当前议案: g.motion, 证据链进度: council.dossierChains(g), 地方局势: g.provinces, 议场发言: g.speeches, 同盟: g.pacts, 本日简报: g.bulletins.at(-1), 主角与先主席最后一面: codex?.LAST_AUDIENCES?.[g.i] || null, 人物与副手代号: actorDirectory, 背景: lore, 身份: h, 实际局势: forecast(g, action), 境外: s.境外态势, 战区: s.战区, 配角: kind === '接触配角' ? (npc.find(v => v.name === other)?.raw || null) : null, 已替位: s.替位原名, 幕后情报仅供导演: decisions.map(v => ({ 角色: v.n, 所在地点: g.locations?.[v.n] || '联邦大厦', 受约束: !!g.restraints?.[v.n], 意图: g.minds[v.n], 行动: v.action, 票仓: v.bloc, 执行: !!v.executed, 成功: v.success, 暴露: v.leaked })), 客观事件编年_不可篡改: g.chronicle || [], 近期: compactRecent(g.log.slice(-3)), 摘要: g.memory, 行动: action, 回执: receipts, 时段事件候选: tick ? crisis : null, 待处理: s.待处理事件, 结局: g.end, 场景键: scenes
         })
         check(typeof v.body === 'string' && v.body.length, '叙事为空')
