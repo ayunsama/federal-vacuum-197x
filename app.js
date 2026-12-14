@@ -1957,7 +1957,9 @@ function play(i=g.log.length-1){
     reasonTxt=isLob?'已投入 5 政资会前稳住，大概率投反对':n===pm.target?'本案矛头直指该席，必然强烈抵制':isPact?'基于我方同盟默契，大概率站队我方':'对提案动机存疑，倾向反对'
    }else{
     estSwing++
-    reasonTxt=isLob?'已投入 5 政资施压，但仍受临场波动影响':'态度居中，是决定是否过 4 票的关键摇摆席'
+   const activeSeatsCount=1+Object.values(s.主席团成员||{}).filter(a=>a&&a.状态==='在任').length
+   const majorityThr=Math.floor(activeSeatsCount/2)+1
+   reasonTxt=isLob?'已投入 5 政资施压，但仍受临场波动影响':'态度居中，是决定是否过 '+majorityThr+' 票的关键摇摆席'
    }
    const relTag=isPact?'<span class="bs-meta-tag ally">同盟</span>':isRestr?'<span class="bs-meta-tag bound">受约束</span>':link?.allied?'<span class="bs-meta-tag warn">连线提案方</span>':`<span class="bs-meta-tag">态度 ${esc(a.对玩家态度)}</span>`
    const lobBtn=`<button type="button" class="bs-lobby-btn ${isLob?'active':''}" data-bs-lobby="${esc(n)}" ${!isLob&&!canAffordLobby?'disabled title="政治资本不足 5"':''}>${isLob?'✓ 已选拉拢（点此取消）':'+ 紧急拉拢 (5政资)'}</button>`
@@ -1997,8 +1999,10 @@ function play(i=g.log.length-1){
   }
 
   const totalSeats=Math.max(1,estYes+estNo+estSwing)
+  const majorityThr=Math.floor(totalSeats/2)+1
+  const thrPct=(majorityThr/totalSeats*100).toFixed(2)
   const pYes=Math.round(estYes/totalSeats*100),pSw=Math.round(estSwing/totalSeats*100),pNo=Math.max(0,100-pYes-pSw)
-  const passVerdict=estYes>=4?'<span class="bs-verdict pass">预估过半（≥ 4 票）</span>':(estYes+estSwing>=4?'<span class="bs-verdict close">胜负悬一线（看摇摆席）</span>':'<span class="bs-verdict fail">预估未过半（< 4 票）</span>')
+  const passVerdict=estYes>=majorityThr?`<span class="bs-verdict pass">预估过半（≥ ${majorityThr} 票）</span>`:(estYes+estSwing>=majorityThr?'<span class="bs-verdict close">胜负悬一线（看摇摆席）</span>':`<span class="bs-verdict fail">预估未过半（&lt; ${majorityThr} 票）</span>`)
 
   host.innerHTML=`<div class="ballot-sheet ${themeCls}">
    <div class="bs-head">
@@ -2012,7 +2016,7 @@ function play(i=g.log.length-1){
    <div class="bs-agenda">
     <div class="bs-sponsor-col">${pmSponsorObj?img(pmSponsorObj.id):''}</div>
     <div class="bs-agenda-body">
-     <div class="bs-agenda-meta">提案席位：<b>${esc(pm.sponsor)}</b>　｜　表决范围：最高主席团 7 席（≥ 4 票生效）</div>
+     <div class="bs-agenda-meta">提案席位：<b>${esc(pm.sponsor)}</b>　｜　表决范围：主席团在任 ${totalSeats} 席（≥ ${majorityThr} 票生效）</div>
      <h3 class="bs-title">《${esc(pm.title)}》</h3>
      ${clausesHtml}
     </div>
@@ -2020,13 +2024,13 @@ function play(i=g.log.length-1){
    <div class="bs-meter">
     <div class="bs-meter-top">
      <span>战前票数预估（含临场波动）</span>
-     <span><b class="c-yes">赞成 ${estYes}</b> · <b class="c-sw">观望 ${estSwing}</b> · <b class="c-no">反对 ${estNo}</b>　｜　过半门槛：4 票</span>
+     <span><b class="c-yes">赞成 ${estYes}</b> · <b class="c-sw">观望 ${estSwing}</b> · <b class="c-no">反对 ${estNo}</b>　｜　过半门槛：${majorityThr}/${totalSeats} 票</span>
     </div>
     <div class="bs-bar-track">
      <i class="seg-yes" style="width:${pYes}%"></i>
      <i class="seg-sw" style="width:${pSw}%"></i>
      <i class="seg-no" style="width:${pNo}%"></i>
-     <span class="bs-threshold" style="left:57.14%" title="法定过半线：4 / 7 席"></span>
+     <span class="bs-threshold" style="left:${thrPct}%" title="法定过半线：${majorityThr} / ${totalSeats} 席"></span>
     </div>
    </div>
    <div class="bs-table-wrap">
@@ -2036,8 +2040,8 @@ function play(i=g.log.length-1){
     </table>
    </div>
    <div class="bs-impact-grid">
-    <div class="bs-impact-card pass"><div class="bs-imp-head">▲ 若议案通过（≥ 4 票）可能施加的影响</div>${passEff}</div>
-    <div class="bs-impact-card fail"><div class="bs-imp-head">▼ 若议案否决（&lt; 4 票）可能施加的影响</div>${failEff}</div>
+    <div class="bs-impact-card pass"><div class="bs-imp-head">▲ 若议案通过（≥ ${majorityThr} 票）可能施加的影响</div>${passEff}</div>
+    <div class="bs-impact-card fail"><div class="bs-imp-head">▼ 若议案否决（&lt; ${majorityThr} 票）可能施加的影响</div>${failEff}</div>
    </div>
   </div>`
 

@@ -69,13 +69,15 @@ function meeting(replay = false) {
   if (!replay) flashTransition('书记处通知 · 主席团会议', '第 ' + g.sd.世界状态.天数 + ' 天 · 请核对议案条款与各席政治条件', 'gold')
   if (window.FedBGM) FedBGM.setScene('council')
 
+  const activePresSeats = 1 + Object.values(g.sd.主席团成员 || {}).filter(a => a && a.状态 === '在任').length
+  const majorityThr = Math.floor(activePresSeats / 2) + 1
   const roomActions = g.end ? '' : `<div class="roomactions">
     <button id="callvote" class="red">主席团表决 · 1 AP</button>
     <button id="customMotion">自拟决议表决 · 1 AP</button>
     <button id="congress" ${!g.auth || g.sd.世界状态.天数 < 5 ? 'disabled' : ''}>${g.sd.世界状态.天数 < 7 ? '提前紧急全会 · 1 AP' : '全会表决 · 1 AP'}</button>
     <button id="replaySpeech">轮流发言念诵</button>
     ${current ? '<button id="replayVote">重播逐席唱票</button>' : ''}
-    <small>通过须 4 票。点击「轮流发言念诵」或发起表决时，将按委员专属声线逐席亮灯念诵发言与唱票宣言。</small>
+    <small>当前主席团在任 ${activePresSeats} 席，过半通过须 ${majorityThr} 票。点击「轮流发言念诵」或发起表决时，将按委员专属声线逐席亮灯念诵发言与唱票宣言。</small>
   </div>`
 
   const resList = g.resolutions || []
@@ -227,7 +229,7 @@ function meeting(replay = false) {
   } else if (current) {
     count(7)
   } else {
-    $('#tally').textContent = g.auth ? '主席团已授权' : '等待表决（需 4 票）'
+    $('#tally').textContent = g.auth ? '主席团已授权' : '等待表决（当前 ' + activePresSeats + ' 席在任，需 ' + majorityThr + ' 票）'
   }
 
   if ($('#replayVote')) {
