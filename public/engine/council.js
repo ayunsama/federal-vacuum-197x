@@ -862,19 +862,90 @@
     return true
   }
 
+  function findStrongestEnemy(g, sponsor) {
+    const m = g.sd.主席团成员
+    return Object.entries(m)
+      .filter(([n, a]) => n !== sponsor && a.状态 === '在任' && !g.pacts?.[n] && !g.restraints?.[n] && (a.对玩家态度 <= -10 || a.阴谋进度 >= 35))
+      .sort((x, y) => (y[1].阴谋进度 - x[1].阴谋进度) || (x[1].对玩家态度 - y[1].对玩家态度))[0]?.[0] || ''
+  }
+
+  function createAllyMotion(g, sponsor, spec, rand) {
+    const w = g.sd.世界状态, m = g.sd.主席团成员, h = g.sd.主角
+    const a = m[sponsor]
+    if (!a || a.状态 !== '在任' || g.end || g.pendingMotion) return null
+    if (isOffCapital(g.locations?.[sponsor])) return null
+    if (!spendRivalAP(g, sponsor, 1)) return null
+    const p = g.profiles[sponsor] || {}
+    const playerShort = h.姓名.split('·').at(-1)
+    const sponsorShort = sponsor.split('·').at(-1)
+    const wantedType = spec?.type || ''
+    let target = (spec?.target && m[spec.target]?.状态 === '在任' && spec.target !== sponsor) ? spec.target : findStrongestEnemy(g, sponsor)
+    let type = wantedType
+    if (!['ally_nominate', 'ally_restraint_enemy', 'ally_joint_law'].includes(type)) {
+      if (!g.auth) type = 'ally_nominate'
+      else if (target) type = 'ally_restraint_enemy'
+      else type = 'ally_joint_law'
+    }
+    if (type === 'ally_restraint_enemy' && !target) type = !g.auth ? 'ally_nominate' : 'ally_joint_law'
+    let title = String(spec?.title || '').trim().slice(0, 28)
+    let text = String(spec?.text || '').trim().slice(0, 140)
+    let passHint = ''
+    if (type === 'ally_nominate') {
+      if (!title) title = '联名推举' + playerShort + '出任代理主席'
+      if (!text) text = sponsor + '与我方联名动议：鉴于国丧期间中枢不可无主，提请主席团正式推举' + h.姓名 + '出任代理主席，统筹七日国丧与全会筹备。'
+      passHint = '同盟提案 · 若通过：直接取得主席团授权（代理主席），合法性 +12、政治资本 +6，' + sponsorShort + '态度 +8'
+    } else if (type === 'ally_restraint_enemy') {
+      const targetShort = target.split('·').at(-1)
+      if (!title) title = '联名限制' + targetShort + '系越权法案'
+      if (!text) text = sponsor + '与我方联名动议：在最高主席产生前，' + target + '所属部门一切人事、抓捕与紧急调度指令须经主席团联署核准。'
+      passHint = '同盟提案 · 若通过：' + targetShort + '被程序锁死（阴谋 −15、威信 −6），我方合法性 +6、' + sponsorShort + '态度 +6'
+    } else {
+      if (!title) title = '联名制定《' + sponsorShort + '—' + playerShort + '共同施政纲领》'
+      if (!text) text = sponsor + '提议与我方共同立法，将「' + (p.pressure || p.goal || '双方共同政治纲领') + '」正式写入主席团联合决议，巩固同盟执政路线。'
+      passHint = '同盟提案 · 若通过：满足' + sponsorShort + '核心条件、态度 +10，我方合法性 +8、政治资本 +5，并拉动对应票仓 +10'
+    }
+    const motion = {
+      id: 'am_' + g.turn + '_' + rand(9999),
+      sponsor, type, isAlly: true, target: type === 'ally_restraint_enemy' ? target : '',
+      title, text, passHint,
+      day: w.天数, time: w.时刻, turn: g.turn
+    }
+    g.motionPeriod = w.治丧倒计时小时
+    g.pendingMotion = motion
+    return motion
+  }
+
   function maybeProposeRivalMotion(g, names, decisions, rand) {
     const w = g.sd.世界状态, m = g.sd.主席团成员, h = g.sd.主角
     if (g.end || g.pendingMotion || g.turn < 2) return null
     if (g.motionPeriod === w.治丧倒计时小时) return null
+
+    const allies = Object.keys(m).filter(n => {
+      const a = m[n]
+      if (!a || a.状态 !== '在任') return false
+      if (isOffCapital(g.locations?.[n])) return false
+      if ((g.rivalAP?.[n]?.cur ?? 0) <= 0) return false
+      return !!(g.pacts?.[n] || a.对玩家态度 >= 25)
+    }).sort((x, y) => ((g.pacts?.[y] ? 100 : 0) + m[y].对玩家态度) - ((g.pacts?.[x] ? 100 : 0) + m[x].对玩家态度))
+
     const eligible = (decisions || []).filter(d => {
       const a = m[d.n]
       if (!a || a.状态 !== '在任') return false
       if (isOffCapital(g.locations?.[d.n])) return false
       if ((g.rivalAP?.[d.n]?.cur ?? 0) <= 0) return false
+      if (g.pacts?.[d.n] || a.对玩家态度 >= 25) return false
       const hasAlly = (g.links || []).some(e => e.allied && [e.a, e.b].includes(d.n))
       return a.阴谋进度 >= 40 || a.对玩家态度 <= -10 || hasAlly
     })
-    if (!eligible.length || rand(100) >= 45) return null
+
+    if (!allies.length && !eligible.length) return null
+    if (rand(100) >= 52) return null
+
+    const pickAlly = allies.length && (!eligible.length || rand(100) < 55)
+    if (pickAlly) {
+      return createAllyMotion(g, allies[0], null, rand)
+    }
+
     const top = eligible[0]
     const sponsor = top.n
     const a = m[sponsor]
@@ -887,21 +958,21 @@
       type = 'restraint'
       title = '限制' + playerDept + '权限议案'
       text = sponsor + '提议：在最高主席未正式产生前，' + playerDept + '一切重大人事与审查指令须经主席团联署审批。'
-      passHint = '若通过：我方合法性 −10、政治资本 −5，并写入已生效决议限制我方话语权'
+      passHint = '政敌提案 · 若通过：我方合法性 −10、政治资本 −5，并写入已生效决议限制我方话语权'
     } else if (a.阴谋进度 >= 55 || a.威信 >= 72) {
       type = 'seize'
       title = '推举' + sponsor.split('·').at(-1) + '暂代主持权'
       text = sponsor + '提议：由本席暂代治丧委员会与主席团日常议程主持权，统筹七日国丧期间的中枢调度。'
-      passHint = '若通过：对方威信 +8、阴谋 +15，我方合法性 −12，对方将抢占主席团主导势能'
+      passHint = '政敌提案 · 若通过：对方威信 +8、阴谋 +15，我方合法性 −12，对方将抢占主席团主导势能'
     } else {
       type = 'patronage'
       title = '优先保障「' + (p.pressure || '派系核心条件').slice(0, 16) + '」'
       text = sponsor + '提议：主席团应立刻批准「' + (p.pressure || p.goal || '本系统核心诉求') + '」，以稳住前线与官僚体系。'
-      passHint = '若通过：对方威信 +5、拉走部分票仓（但我方若顺势投赞成，可换取对方态度 +14）'
+      passHint = '政敌提案 · 若通过：对方威信 +5、拉走部分票仓（但我方若顺势投赞成，可换取对方态度 +14）'
     }
     const motion = {
       id: 'rm_' + g.turn + '_' + rand(9999),
-      sponsor, type, title, text, passHint,
+      sponsor, type, isAlly: false, title, text, passHint,
       day: w.天数, time: w.时刻, turn: g.turn
     }
     g.pendingMotion = motion
@@ -909,33 +980,38 @@
   }
 
   /**
-   * 校验待表决政敌议案的生命周期：提案人离任自动作废；跨时段仍未表决则按程序搁置并小幅扣损合法性，防止永久卡死
+   * 校验待表决主席团动议的生命周期：提案人离任自动作废；跨时段仍未表决则按程序搁置，防止永久卡死
    */
   function checkPendingMotion(g, tick = false) {
     const pm = g.pendingMotion
     if (!pm) return ''
     const m = g.sd.主席团成员, money = g.sd.主角?.政治资源
+    const label = pm.isAlly ? '同盟动议' : '政敌动议'
     if (m[pm.sponsor]?.状态 !== '在任') {
       g.pendingMotion = null
-      return '【政敌动议作废】因提案人 ' + pm.sponsor + ' 已不在任，议案《' + pm.title + '》自动撤销。'
+      return '【' + label + '作废】因提案人 ' + pm.sponsor + ' 已不在任，议案《' + pm.title + '》自动撤销。'
     }
     if (tick && pm.turn < g.turn) {
       g.pendingMotion = null
-      if (money) money.合法性 = Math.max(0, money.合法性 - 4)
-      return '【政敌动议跨时段搁置】我方未及时响应 ' + pm.sponsor + ' 的议案《' + pm.title + '》，引发程序争议（合法性 −4），动议已移交归档。'
+      if (!pm.isAlly && money) money.合法性 = Math.max(0, money.合法性 - 4)
+      return pm.isAlly
+        ? '【同盟动议暂缓】因跨时段未付表决，' + pm.sponsor + '的联名动议《' + pm.title + '》已暂缓归档。'
+        : '【政敌动议跨时段搁置】我方未及时响应 ' + pm.sponsor + ' 的议案《' + pm.title + '》，引发程序争议（合法性 −4），动议已移交归档。'
     }
     return ''
   }
 
   function resolveRivalMotion(g, names, voteChoice, lobbyTarget, rand) {
     const motion = g.pendingMotion
-    if (!motion) throw Error('当前没有待表决的政敌议案')
+    if (!motion) throw Error('当前没有待表决的突发议案')
     const m = g.sd.主席团成员, h = g.sd.主角, w = g.sd.世界状态, money = h.政治资源
     if (m[motion.sponsor]?.状态 !== '在任') {
       g.pendingMotion = null
       throw Error('提案人 ' + motion.sponsor + ' 已不在任，该议案已自动作废')
     }
-    const choice = ['赞成', '反对', '弃权'].includes(voteChoice) ? voteChoice : '反对'
+    const isAlly = !!motion.isAlly
+    const defaultChoice = isAlly ? '赞成' : '反对'
+    const choice = ['赞成', '反对', '弃权'].includes(voteChoice) ? voteChoice : defaultChoice
     const receipts = []
     let lobbied = ''
     if (lobbyTarget && Object.hasOwn(m, lobbyTarget) && m[lobbyTarget].状态 === '在任' && lobbyTarget !== motion.sponsor) {
@@ -945,7 +1021,11 @@
       receipts.push('紧急投入 5 政治资本，在唱票前单独稳住了 ' + lobbyTarget + '。')
     }
     const votes = { [h.姓名]: choice + '(我方)' }
-    const reasons = { [h.姓名]: choice === '反对' ? '我方明确反对该项动议。' : choice === '赞成' ? '我方顺势附议，换取主席团妥协空间。' : '我方保留意见，本轮弃权。' }
+    const reasons = {
+      [h.姓名]: isAlly
+        ? (choice === '赞成' ? '我方正式附议同盟提案，力推决议落地。' : choice === '反对' ? '我方认为时机尚未成熟，暂且否决该项联名提案。' : '我方保持克制，本轮弃权。')
+        : (choice === '反对' ? '我方明确反对该项动议。' : choice === '赞成' ? '我方顺势附议，换取主席团妥协空间。' : '我方保留意见，本轮弃权。')
+    }
     let yes = choice === '赞成' ? 1 : 0
     let no = choice === '反对' ? 1 : 0
     let abstain = choice === '弃权' ? 1 : 0
@@ -953,19 +1033,30 @@
       if (a.状态 !== '在任') { votes[n] = '缺席'; reasons[n] = '本席缺席。'; continue }
       if (n === motion.sponsor) {
         votes[n] = '赞成'; yes++
-        reasons[n] = '「此项动议由本席提出，我自然投赞成。」'
+        reasons[n] = isAlly ? '「此项联名议案由我与同盟共同发起，我坚决投赞成。」' : '「此项动议由本席提出，我自然投赞成。」'
         continue
       }
       const link = (g.links || []).find(e => [e.a, e.b].includes(n) && [e.a, e.b].includes(motion.sponsor))
-      let score = (link?.allied ? 30 : 0) + Math.round((link?.trust || 0) * 0.45) - Math.round(a.对玩家态度 * 0.45) - (g.pacts?.[n] ? 24 : 0) + (rand(15) - 7)
-      if (choice === '赞成') score += 16
-      if (lobbied === n) score += (choice === '反对' ? -30 : choice === '赞成' ? 30 : 0)
+      let score = 0
+      if (isAlly) {
+        score = (g.pacts?.[n] ? 28 : 0) + Math.round(a.对玩家态度 * 0.5) + (link?.allied ? 18 : 0) + Math.round((link?.trust || 0) * 0.3) - (n === motion.target ? 45 : 0) + (rand(15) - 7)
+        if (choice === '反对') score -= 25
+        if (lobbied === n) score += (choice === '赞成' ? 32 : choice === '反对' ? -30 : 0)
+      } else {
+        score = (link?.allied ? 30 : 0) + Math.round((link?.trust || 0) * 0.45) - Math.round(a.对玩家态度 * 0.45) - (g.pacts?.[n] ? 24 : 0) + (rand(15) - 7)
+        if (choice === '赞成') score += 16
+        if (lobbied === n) score += (choice === '反对' ? -30 : choice === '赞成' ? 30 : 0)
+      }
       if (score >= 10) {
         votes[n] = '赞成'; yes++
-        reasons[n] = link?.allied ? '「我与提案方立场一致，投赞成。」' : '「权衡大局，我同意此项动议。」'
+        reasons[n] = isAlly
+          ? (lobbied === n ? '「既然条件谈妥，我附议这项联名议案。」' : g.pacts?.[n] ? '「基于同盟默契，我投赞成。」' : '「此议符合稳定大局，我投赞成。」')
+          : (link?.allied ? '「我与提案方立场一致，投赞成。」' : '「权衡大局，我同意此项动议。」')
       } else if (score <= -6) {
         votes[n] = '反对'; no++
-        reasons[n] = lobbied === n ? '「既已谈妥条件，这一票我投反对。」' : g.pacts?.[n] ? '「基于我方同盟默契，我反对这项动议。」' : '「时机不妥，我明确反对。」'
+        reasons[n] = isAlly
+          ? (n === motion.target ? '「这是赤裸裸的政治排挤，我坚决反对！」' : '「这项联名提案过于激进，我反对。」')
+          : (lobbied === n ? '「既已谈妥条件，这一票我投反对。」' : g.pacts?.[n] ? '「基于我方同盟默契，我反对这项动议。」' : '「时机不妥，我明确反对。」')
       } else {
         votes[n] = '弃权'; abstain++
         reasons[n] = '「此事争议过大，我暂且弃权。」'
@@ -973,7 +1064,49 @@
     }
     const passed = yes >= 4
     const effects = []
-    if (passed) {
+    if (isAlly) {
+      if (choice === '反对') {
+        m[motion.sponsor].对玩家态度 = limit(m[motion.sponsor].对玩家态度 - 12)
+        effects.push('我方当场否决同盟提案（' + motion.sponsor.split('·').at(-1) + '态度 −12）')
+      }
+      if (passed) {
+        if (motion.type === 'ally_nominate') {
+          g.auth = true
+          money.合法性 = Math.min(100, money.合法性 + 12)
+          money.政治资本 = Math.min(100, money.政治资本 + 6)
+          m[motion.sponsor].对玩家态度 = limit(m[motion.sponsor].对玩家态度 + 8)
+          effects.push('正式获得代理主席/主席团授权，合法性 +12，政治资本 +6，' + motion.sponsor.split('·').at(-1) + '态度 +8')
+        } else if (motion.type === 'ally_restraint_enemy' && motion.target && m[motion.target]) {
+          g.restraints ??= {}
+          g.restraints[motion.target] = { title: motion.title, text: motion.text, turn: g.turn + 1, day: w.天数 }
+          m[motion.target].阴谋进度 = Math.max(0, m[motion.target].阴谋进度 - 15)
+          m[motion.target].威信 = Math.max(0, m[motion.target].威信 - 6)
+          money.合法性 = Math.min(100, money.合法性 + 6)
+          m[motion.sponsor].对玩家态度 = limit(m[motion.sponsor].对玩家态度 + 6)
+          effects.push(motion.target.split('·').at(-1) + '受决议锁死（阴谋 −15、威信 −6），我方合法性 +6')
+        } else {
+          if (g.seats?.[motion.sponsor]) g.seats[motion.sponsor].conditionMet = true
+          money.合法性 = Math.min(100, money.合法性 + 8)
+          money.政治资本 = Math.min(100, money.政治资本 + 5)
+          m[motion.sponsor].对玩家态度 = limit(m[motion.sponsor].对玩家态度 + 10)
+          const allyBloc = g.profiles?.[motion.sponsor]?.bloc
+          if (allyBloc && g.sd.中央全会票仓?.[allyBloc]) {
+            g.sd.中央全会票仓[allyBloc].倾向 = limit(g.sd.中央全会票仓[allyBloc].倾向 + 10)
+            effects.push('共同立法落地：' + allyBloc + '倾向 +10，合法性 +8，政资 +5，' + motion.sponsor.split('·').at(-1) + '态度 +10')
+          } else {
+            effects.push('共同立法落地：合法性 +8，政资 +5，' + motion.sponsor.split('·').at(-1) + '态度 +10')
+          }
+        }
+        g.resolutions = [...(g.resolutions || []), {
+          title: motion.title, text: motion.text, by: motion.sponsor + '（同盟联名）', isCustom: true, isAlly: true,
+          day: w.天数, time: w.时刻, turn: g.turn + 1, yes, no, effects
+        }].slice(-12)
+        receipts.push('【同盟联名议案通过】《' + motion.title + '》以 ' + yes + ' 赞成 / ' + no + ' 反对 / ' + abstain + ' 弃权通过！' + effects.join('；'))
+      } else {
+        effects.push('同盟联名提案未过半数（需 4 票），建议先拉拢摇摆委员再行推动')
+        receipts.push('【同盟联名议案未获通过】《' + motion.title + '》仅获 ' + yes + ' 票（反对 ' + no + ' / 弃权 ' + abstain + '）未通过。')
+      }
+    } else if (passed) {
       if (motion.type === 'restraint') {
         money.合法性 = Math.max(0, money.合法性 - 10)
         money.政治资本 = Math.max(0, money.政治资本 - 5)
@@ -1009,8 +1142,8 @@
       if (n !== h.姓名) g.speeches[n] = '关于《' + motion.title + '》，这一票我投' + v + '。'
     }
     g.sessions.push({
-      type: 'vote', scope: '主席团', motion: motion.title + '（' + motion.sponsor.split('·').at(-1) + '提案）',
-      isRival: true, isCustom: true,
+      type: 'vote', scope: '主席团', motion: motion.title + '（' + motion.sponsor.split('·').at(-1) + (isAlly ? '联名提案' : '提案') + '）',
+      isRival: !isAlly, isAlly, isCustom: true,
       yes, no, abstain, threshold: 4, passed, votes, reasons, motionText: motion.text, effects,
       turn: g.turn + 1, day: w.天数, time: w.时刻
     })
@@ -1055,6 +1188,6 @@
     ensure, prepare, sync, privateView, finish, brief, relation, stance, publicStance,
     contact, voices, getSchedule, dossierChains, createInvestigationDossier, tickProvinces, ensureDossiers,
     ensureLocations, updateLocations, applyDirectorLocations, presenceMap, CAPITAL_LOCATIONS, deptName,
-    refillRivalAP, spendRivalAP, maybeProposeRivalMotion, resolveRivalMotion, checkPendingMotion, sanitizeArchiveTitles
+    refillRivalAP, spendRivalAP, createAllyMotion, maybeProposeRivalMotion, resolveRivalMotion, checkPendingMotion, sanitizeArchiveTitles
   }
 })

@@ -546,15 +546,22 @@
         ...(item.receipts ? { receipts: item.receipts } : {})
       }))
       if (kind === '表决政敌议案') {
-        check(g.pendingMotion, '当前没有待表决的政敌议案')
-        const res = council.resolveRivalMotion(g, names, b.voteChoice || '反对', b.lobbyTarget || '', rand)
+        check(g.pendingMotion, '当前没有待表决的突发议案')
+        const defaultVote = g.pendingMotion.isAlly ? '赞成' : '反对'
+        const res = council.resolveRivalMotion(g, names, b.voteChoice || defaultVote, b.lobbyTarget || '', rand)
+        const isAllyMotion = !!res.motion.isAlly
         guard(s); g.turn++; council.sync(g); council.brief(g, kind)
         if (pr.合法性 <= 0 || h.身份状态 !== '在任') g.end = '失去执政资格'
-        const action = '表决政敌议案《' + res.motion.title + '》（我方：' + res.choice + (res.lobbied ? ' · 紧急拉拢' + res.lobbied.split('·').at(-1) : '') + '）' + (t ? ' ' + t : '')
+        const action = (isAllyMotion ? '表决同盟联名议案《' : '表决政敌议案《') + res.motion.title + '》（我方：' + res.choice + (res.lobbied ? ' · 紧急拉拢' + res.lobbied.split('·').at(-1) : '') + '）' + (t ? ' ' + t : '')
         let next = {
-          title: '政敌提案表决 · ' + (res.passed ? '对方强行通过' : '成功否决'),
-          body: '【主席团即时唱票 · 0 AP】面对 ' + res.motion.sponsor + ' 提出的《' + res.motion.title + '》，你投出「' + res.choice + '」票。最终唱票结果：赞成 ' + res.yes + ' / 反对 ' + res.no + ' / 弃权 ' + res.abstain + '，议案' + (res.passed ? '【通过】' : '【遭否决】') + '。',
-          options: [
+          title: (isAllyMotion ? '同盟联名表决 · ' + (res.passed ? '联名通过' : '暂未过半') : '政敌提案表决 · ' + (res.passed ? '对方强行通过' : '成功否决')),
+          body: '【主席团即时唱票 · 0 AP】面对 ' + res.motion.sponsor + (isAllyMotion ? ' 联名发起的《' : ' 提出的《') + res.motion.title + '》，你投出「' + res.choice + '」票。最终唱票结果：赞成 ' + res.yes + ' / 反对 ' + res.no + ' / 弃权 ' + res.abstain + '，议案' + (res.passed ? '【通过】' : '【未通过】') + '。',
+          options: isAllyMotion ? [
+            '趁联名势头在会议厅进一步巩固盟友与摇摆席位（讨论 · 0 AP）',
+            '游说摇摆委员或继续缔结同盟扩大票数优势（行动 · 1 AP）',
+            '趁势调查仍持反对态度的主要政敌（行动 · 1 AP）',
+            '推进核心议程或自拟补充决议落实成果（行动 · 1 AP）'
+          ] : [
             '趁势在会议厅向同僚追问各自投票立场（讨论 · 0 AP）',
             '立刻对提案人 ' + res.motion.sponsor.split('·').at(-1) + ' 展开调查挖料（行动 · 1 AP）',
             '提出我方反制性的自拟决议回击对手（行动 · 1 AP）',
@@ -567,9 +574,9 @@
           const lore = card.character_book.entries.filter(a => a.enabled && ![3, 4, 5, 6, 7, 8, 30, 32, 33].includes(a.id) && (!s.替位原名 || !a.comment.includes(s.替位原名)) && (a.constant || a.id >= 901 || a.keys.some(k => scope.includes(k)))).map(a => a.comment + '\n' + strip(a.content))
           const styles = bridge.styles(c, rand)
           const presence = council.presenceMap(g, names)
-          const v = await llm(c, '你是联邦真空叙事导演。当前为【政敌提案即时表决（0 AP）】，' + res.motion.sponsor + '向主席团提出了《' + res.motion.title + '》，并已完成逐席唱票。严格按唱票与回执结果写出 450 至 800 字的红木长桌交锋，不修改变量、不推进时钟。' + LOCATION_IRON_RULE + RESOLUTION_IRON_RULE + NPC_SPEECH_RULE + NO_CHOICE_ENDING + MEMORY_RULE + '输出 {title,body,options,cg,location,seatLocations,memory,mood,dispatch}。' + styles.join('\n'), {
+          const v = await llm(c, '你是联邦真空叙事导演。当前为【' + (isAllyMotion ? '同盟联名提案' : '政敌提案') + '即时表决（0 AP）】，' + res.motion.sponsor + '向主席团提出了《' + res.motion.title + '》，并已完成逐席唱票。严格按唱票与回执结果写出 450 至 800 字的红木长桌交锋，不修改变量、不推进时钟。' + LOCATION_IRON_RULE + RESOLUTION_IRON_RULE + NPC_SPEECH_RULE + NO_CHOICE_ENDING + MEMORY_RULE + '输出 {title,body,options,cg,location,seatLocations,memory,mood,dispatch}。' + styles.join('\n'), {
             当前地点: w.地点, 当前在场委员: presence.here, 不在场委员与真实所在地点: presence.away,
-            政敌提案: res.motion, 玩家表态: res.choice, 玩家发言: t || '', 紧急拉票对象: res.lobbied || null,
+            当前提案: res.motion, 是否为同盟联名提案: isAllyMotion, 玩家表态: res.choice, 玩家发言: t || '', 紧急拉票对象: res.lobbied || null,
             唱票结果: { 通过: res.passed, 赞成: res.yes, 反对: res.no, 弃权: res.abstain, 明细: res.votes, 理由: res.reasons },
             已生效的主席团决议: g.resolutions || [], 回执: res.receipts,
             人物与副手代号: actorDirectory, 背景: lore, 身份: h, 公开局势: forecast(g, action),
@@ -722,7 +729,7 @@
             : targetAway
               ? '当前为【跨地红机通话轮（0 AP）】，玩家在「' + w.地点 + '」，对方「' + who + '」身处「' + targetLoc + '」，双方必须通过红色加密专线电话或电报交谈，严禁写成面对面同处一室。'
               : '当前为【场景与交谈轮（0 AP）】，玩家与「' + who + '」同处「' + w.地点 + '」面对面交谈，同场其余委员也可自然呼应。'
-          const v = await llm(c, '你是联邦真空叙事导演。' + discussRule + (moved ? '玩家本轮刚动身前往「' + place + '」。' : '') + '本轮时间不会推进、也不产生数值与票数结算。请根据当前地点、在场角色人设、公开口风、私下关系与近期剧情，写出 400 至 750 字的细腻场景与对话交锋。严格不修改变量、不编造已发生的表决/抓捕/时间推进结果、不泄露未被发现的绝密。' + LOCATION_IRON_RULE + RESOLUTION_IRON_RULE + NPC_SPEECH_RULE + NO_CHOICE_ENDING + MEMORY_RULE + '输出 {title,body,options,cg,location,seatLocations,memory,mood,dispatch}。角色对白格式为{角色全名}：<头像代号|神态>台词</头像代号>；options 为 4 条可继续追问或转入正式行动的建议。' + styles.join('\n'), {
+          const v = await llm(c, '你是联邦真空叙事导演。' + discussRule + (moved ? '玩家本轮刚动身前往「' + place + '」。' : '') + '本轮时间不会推进、不消耗 AP。请根据当前地点、在场角色人设、公开口风、私下关系与近期剧情，写出 400 至 750 字的细腻场景与对话交锋。严格不编造已发生的表决/抓捕/时间推进结果、不泄露未被发现的绝密；若玩家发言切实切中某位在场委员的利益或激怒对方，可在 attitudeShifts 中给出该委员 -3 到 +3 的小幅态度变化。' + LOCATION_IRON_RULE + RESOLUTION_IRON_RULE + NPC_SPEECH_RULE + NO_CHOICE_ENDING + MEMORY_RULE + '输出 {title,body,options,cg,location,seatLocations,attitudeShifts,memory,mood,dispatch}。角色对白格式为{角色全名}：<头像代号|神态>台词</头像代号>；options 为 4 条可继续追问或转入正式行动的建议。' + styles.join('\n'), {
             当前地点: w.地点, 本轮是否移动: moved, 讨论范围: isGroupDiscuss ? '全体在场委员（多人议事）' : who + (targetAway ? '（异地红机通话）' : '（同场面谈）'),
             当前在场委员: presence.here, 不在场委员与真实所在地点: presence.away,
             已生效的主席团决议: g.resolutions || [], 受程序约束的委员与禁令: g.restraints || {},
@@ -734,6 +741,28 @@
           })
           check(typeof v.body === 'string' && v.body.length, '叙事为空')
           council.applyDirectorLocations(g, names, v.seatLocations)
+          // 现场议事可产生小幅实时态度松动（每 6 小时时段每位委员累计上限 ±4，避免零作用又防刷分）
+          if (v.attitudeShifts && typeof v.attitudeShifts === 'object') {
+            g.discussQuota ??= {}
+            const shiftNotes = []
+            for (const [kName, rawD] of Object.entries(v.attitudeShifts)) {
+              if (!m[kName] || m[kName].状态 !== '在任') continue
+              const dVal = Math.max(-3, Math.min(3, Math.round(Number(rawD) || 0)))
+              if (!dVal) continue
+              const qk = w.天数 + '_' + w.时刻 + '_' + kName
+              const used = Number(g.discussQuota[qk] || 0)
+              const nextUsed = Math.max(-4, Math.min(4, used + dVal))
+              const actual = nextUsed - used
+              if (!actual) continue
+              m[kName].对玩家态度 = clamp(m[kName].对玩家态度 + actual)
+              g.discussQuota[qk] = nextUsed
+              shiftNotes.push(kName.split('·').at(-1) + '态度 ' + (actual > 0 ? '+' : '') + actual)
+            }
+            if (shiftNotes.length) {
+              council.sync(g)
+              receipts.push('【现场交锋反馈】' + shiftNotes.join('，') + '。')
+            }
+          }
           g.memory = String(v.memory || g.memory).slice(0, 1800)
           const parsed = parse(v.body)
           check(parsed.body, '未返回可见剧情，讨论未保存')
@@ -1059,7 +1088,9 @@
       guard(s); g.turn++; g.actionTurn = (g.actionTurn ?? 0) + 1; council.sync(g); council.finish(g, names, decisions, kind, who, t)
       const rivalMotion = council.maybeProposeRivalMotion(g, names, decisions, rand)
       if (rivalMotion) {
-        receipts.push('【政敌拍桌动议 · 耗 1 AP】' + rivalMotion.sponsor + ' 正式提交议案《' + rivalMotion.title + '》，请立刻进入 0 AP 即时表决！')
+        receipts.push(rivalMotion.isAlly
+          ? '【同盟联名动议 · 耗 1 AP】' + rivalMotion.sponsor + ' 主动发起联名议案《' + rivalMotion.title + '》，请立刻进入 0 AP 即时唱票！'
+          : '【政敌拍桌动议 · 耗 1 AP】' + rivalMotion.sponsor + ' 正式提交议案《' + rivalMotion.title + '》，请立刻进入 0 AP 即时表决！')
       }
       // 跨 6 小时时段结束本时段结算后，再统一为新时段回满政敌 AP
       if (tick) council.refillRivalAP(g)
@@ -1239,6 +1270,13 @@
       let nextMem = prevMem
       let delta = 0
       let stanceHint = ''
+      let proposedMotion = null
+      const canSponsorAllyMotion = !!(
+        !g.end && !g.pendingMotion &&
+        (g.pacts?.[who] || m[who].对玩家态度 >= 25) &&
+        (g.rivalAP?.[who]?.cur ?? 0) > 0 &&
+        !/匹兹堡|途中|未抵京|五大湖|太平洋|南部|北部/.test(targetLoc)
+      )
 
       if (c && c.mode !== 'demo') {
         const recentChat = prevMsgs.slice(-10).map(x => ({
@@ -1247,6 +1285,9 @@
           神态: x.mood || '',
           时刻: x.day ? ('第' + x.day + '天 ' + x.time) : ''
         }))
+        const allyMotionRule = canSponsorAllyMotion
+          ? '5. 【同盟联名提案权】你当前是玩家的盟友/友善派系且在首都、手头尚有行动点，若玩家在私聊中请你出面在主席团发起联名草案（如推举玩家出任代理主席、联名限制某政敌越权、或共同起草施政法案）且你同意合作，可在 JSON 中附带可选字段 "proposeAllyMotion": { "type": "ally_nominate"|"ally_restraint_enemy"|"ally_joint_law", "title": "18字内提案名", "text": "提案正文", "target": "若为限制政敌则填敌对委员全名，否则空字符串" }，系统将立刻消耗你 1 点 AP 在主席团挂出该联名议案供立即表决；若不同意或未谈及提案，请设为 null。\n'
+          : ''
         const v = await llm(c,
           '你现在完全沉浸扮演《联邦真空：197X》中的主席团委员【' + who + '】，正在与【' + h.姓名 + '】（' + h.职务 + '）进行一对一秘密私聊（' + via + '）。\n' +
           '【绝对保密与视角隔离铁律】\n' +
@@ -1254,7 +1295,8 @@
           '2. 本次私聊为 0 AP 密室/红机商议，不结算正式表决、抓捕或时间推进；若玩家提出筹码交换、拉票或试探，你可以冷峻讨价还价、开出真实政治条件、试探虚实或给出私下默契，但必须保持 1974 年冷战政治老手的克制与锋芒，严禁 OOC 或变成客服口吻。\n' +
           '3. 若双方异地（红机专线），对话中应自然体现电话连线语境，绝不写成面对面递文件或拍桌子。\n' +
           '4. 【纯对白铁律】reply 字段（100至280字）只写角色亲口说出的纯对白，严禁夹带任何动作描写、神态描写、心理活动、声音描写、环境描写或第三人称旁白；严禁使用括号（）/()、外层引号、角色名前缀或XML标签——整段文字就是对方直接对你开口说的话。\n' +
-          '5. 严格输出 JSON：{ "reply": "100至280字纯对白回应（只写说出口的话，绝不写任何动作/神态/心理/旁白，不用括号或外层引号，不加角色名前缀或XML标签）", "mood": "2至4字神态词", "privateMemory": "更新后的仅属于你我两人的200至450字私人密谈记忆摘要（保留既往关键承诺、交换条件、威胁与试探结果，供后续私聊和主线决策延续）", "attitudeDelta": -5到+5的整数（普通试探填0；说到痛点/给出实质诚意可+2至+5；冒犯威胁则-2至-5）, "stanceHint": "可选15字内私下口风备注" }。',
+          allyMotionRule +
+          '严格输出 JSON：{ "reply": "100至280字纯对白回应（只写说出口的话，绝不写任何动作/神态/心理/旁白，不用括号或外层引号，不加角色名前缀或XML标签）", "mood": "2至4字神态词", "privateMemory": "更新后的仅属于你我两人的200至450字私人密谈记忆摘要（保留既往关键承诺、交换条件、威胁与试探结果，供后续私聊和主线决策延续）", "attitudeDelta": -5到+5的整数（普通试探填0；说到痛点/给出实质诚意可+2至+5；冒犯威胁则-2至-5）, "stanceHint": "可选15字内私下口风备注"' + (canSponsorAllyMotion ? ', "proposeAllyMotion": null或上述联名提案对象' : '') + ' }。',
           {
             你扮演的委员: who,
             你的专属人物档案: personaText,
@@ -1268,7 +1310,8 @@
               你的核心政治压力条件: seat.pressure || '',
               条件是否已被写入修正案: !!seat.conditionMet,
               与玩家是否存在正式盟约: g.pacts?.[who] || null,
-              你受到的主席团程序约束: g.restraints?.[who] || null
+              你受到的主席团程序约束: g.restraints?.[who] || null,
+              是否可立即发起同盟联名提案: canSponsorAllyMotion
             },
             你所知的同僚关系: factions.own(g, who),
             你自己的独立履历记忆: profile,
@@ -1295,12 +1338,21 @@
         if (Number.isFinite(rawDelta) && rawDelta !== 0) {
           delta = Math.max(-5, Math.min(5, Math.round(rawDelta)))
         }
+        if (canSponsorAllyMotion && v.proposeAllyMotion && typeof v.proposeAllyMotion === 'object') {
+          proposedMotion = council.createAllyMotion(g, who, v.proposeAllyMotion, rand)
+        }
       } else {
         // 本地演示模式兜底回应（保持可交互，同时引导配置模型体验完整记忆）
         mood = m[who].对玩家态度 >= 15 ? '审慎权衡' : '冷淡试探'
-        replyText = h.姓名.split('·').at(-1) + '同志，私下说话就不必绕弯子了。你提到的意思我听明白了，但我的底线很清楚——' +
-          (seat.pressure || '先拿出看得见的政治诚意') + '。把条件落到修正案或实际筹码上，主席团表决时我自然知道该怎么举手。'
-        nextMem = (prevMem ? prevMem + '；' : '') + '第' + w.天数 + '天' + w.时刻 + '私聊：玩家提及「' + msg.slice(0, 40) + '」，我方重申底线「' + (seat.pressure || '要求实质筹码') + '」'
+        if (canSponsorAllyMotion && /代理主席|推举|联名|提案|立法|法案|限制/.test(msg)) {
+          const demoType = /代理主席|推举/.test(msg) ? 'ally_nominate' : /限制|约束|审查/.test(msg) ? 'ally_restraint_enemy' : 'ally_joint_law'
+          proposedMotion = council.createAllyMotion(g, who, { type: demoType }, rand)
+        }
+        replyText = proposedMotion
+          ? h.姓名.split('·').at(-1) + '同志，既然我们立场一致，这件事由我出面递案。我已经向主席团正式提交了《' + proposedMotion.title + '》，现在就能上桌唱票，你务必把赞成票稳住。'
+          : h.姓名.split('·').at(-1) + '同志，私下说话就不必绕弯子了。你提到的意思我听明白了，但我的底线很清楚——' +
+            (seat.pressure || '先拿出看得见的政治诚意') + '。把条件落到修正案或实际筹码上，主席团表决时我自然知道该怎么举手。'
+        nextMem = (prevMem ? prevMem + '；' : '') + '第' + w.天数 + '天' + w.时刻 + '私聊：玩家提及「' + msg.slice(0, 40) + '」，' + (proposedMotion ? '我方已发起联名议案《' + proposedMotion.title + '》' : '我方重申底线「' + (seat.pressure || '要求实质筹码') + '」')
         nextMem = nextMem.slice(-560)
       }
 
@@ -1321,7 +1373,7 @@
       g.privateChats[who] = [
         ...prevMsgs,
         { role: 'user', text: msg, via, day: w.天数, time: w.时刻, ts: Date.now() },
-        { role: 'rival', text: replyText, mood, via, day: w.天数, time: w.时刻, delta, stanceHint, ts: Date.now() }
+        { role: 'rival', text: replyText, mood, via, day: w.天数, time: w.时刻, delta, stanceHint, proposedTitle: proposedMotion?.title || '', ts: Date.now() }
       ].slice(-30)
       // 仅记入该当事委员的独立履历（绝不广播给其他政敌），确保后续主线与政敌思考连贯
       if (g.profiles?.[who]) {

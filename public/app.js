@@ -89,7 +89,7 @@ const ARCHIVE_CATS=[
 ]
 
 const CORE_QUICK_ACTIONS=[
- ['自由讨论','💬 讨论 / 移动','0 AP · 不跳时间','赶路换场景或议论交谈，不耗 AP 不跳时间'],
+ ['自由讨论','🚶 赶路 / 现场议事','0 AP · 换地点 / 全体讨论','免费赶路换场景，或在现场与在场委员公开交锋（可小幅松动态度）；1v1 密谈与约同盟提案请用红机私聊'],
  ['自由行动','⚡ 自由行动','1 AP · 万能政令','任意政令/外交/放风，自选四维检定'],
  ['主席团表决','🏛 自拟决议 / 表决','1 AP · 修正/限制/立案','留空=主线授权；填字=自拟决议直达对应程序'],
  ['游说委员','🤝 游说 / 结盟','1 AP · 拉拢同僚','拉近态度，可顺手勾选提议结盟'],
@@ -400,9 +400,9 @@ function renderKindSelect(selected='自由行动'){
  const hasFile=Object.values(h.机密档案库||{}).some(f=>!f.已使用&&!f.已销毁)
  const used=new Set()
  const labelFor=k=>{
-  if(k==='自由讨论')return '自由讨论（0 AP · 移动与交谈不跳时间）'
+  if(k==='自由讨论')return '赶路 / 现场议事（0 AP · 移动与多人公开交谈）'
   if(k==='应对危机')return g.sd.待处理事件?'🚨 应对危机（0 AP · 突发反应检定）':'应对危机（当前无突发危机）'
-  if(k==='表决政敌议案')return g.pendingMotion?'🏛 表决政敌议案（0 AP · 即时唱票）':'表决政敌议案（当前无待表决动议）'
+  if(k==='表决政敌议案')return g.pendingMotion?(g.pendingMotion.isAlly?'🤝 表决同盟议案（0 AP · 联名唱票）':'🏛 表决政敌议案（0 AP · 即时唱票）'):'表决突发议案（当前无待表决动议）'
   if(k==='自由行动')return '自由行动（1 AP · 自然语言执行）'
   if(k==='全会表决'&&(!g.auth||w.天数<5))return k+'（需主席团授权且第5天起）'
   if(k==='全会表决'&&g.auth&&w.天数>=5&&w.天数<7)return '全会表决（提前紧急召开 · 倾−10）'
@@ -1077,12 +1077,17 @@ function buildActionSpec(k){
  const chain=dossier?(g.chains||[]).find(c=>c.name===dossier.证据链):null
  const specs={
   '自由讨论':{
-   cost:'0 AP（场景与讨论轮，不消耗行动点，不推进 6 小时时钟）',
-   ok:'可免费动身前往华盛顿各权力地标，并与目标委员无限次议论交谈、试探口风',
+   cost:'0 AP（赶路移动与现场公开议事，不消耗行动点，不推进 6 小时时钟）',
+   ok:'可免费动身前往华盛顿各权力地标，并与全体在场委员公开交锋（切中要害可实时小幅松动态度 ±3）',
    fail:'无检定失败惩罚，也不会触发政敌暗动',
-   risk:'不直接改写票数或数值；赶到现场谈妥条件后，请切回「行动轮」正式拍板'
+   risk:'如需 1v1 保密密谈、维护专属私人记忆或请同盟发起联名提案，请点下方「打开红机私聊小窗」'
   },
-  '表决政敌议案':{
+  '表决政敌议案':g.pendingMotion?.isAlly?{
+   cost:'0 AP（同盟联名提案即时唱票，不耗行动点，不跳时间）',
+   ok:'投赞成并可耗 5 政资紧急拉拢 1 席促成过半；通过后直接落实代理主席授权、限制共同政敌或共同立法收益',
+   fail:'若未获 ≥ 4 票则暂未通过，不会反噬同盟；若我方当场投反对将令提案同盟态度 −12',
+   risk:'这是盟友消耗自身 AP 为你发起的友好提案，默认建议投赞成'
+  }:{
    cost:'0 AP（政敌突发提案即时表决，不耗行动点，不跳时间）',
    ok:'投反对并可耗 5 政资紧急拉拢 1 席翻盘；否决对方提案可得合法性 +5 且压制其阴谋 −12',
    fail:'若对方提案获 ≥ 4 票通过，将写入正式决议并对我方施加制约或扩大对方威信',
@@ -1285,12 +1290,14 @@ function renderPrivateChatDrawer(){
   const isUser=item.role==='user'
   const deltaTag=!isUser&&item.delta?`<span class="pc-delta ${item.delta>0?'pos':'neg'}">态度 ${item.delta>0?'+':''}${item.delta}</span>`:''
   const ttsBtn=!isUser?`<button type="button" class="pc-speak-btn" data-msg-idx="${idx}">朗读</button>`:''
+  const motionBtn=!isUser&&item.proposedTitle?`<div class="pc-hint"><button type="button" class="pc-goto-vote" style="margin-top:4px">🤝 已在主席团发起联名议案《${esc(item.proposedTitle)}》→ 立即 0 AP 表决</button></div>`:''
   return `<div class="pc-msg ${isUser?'user':'rival'}">
    <div class="pc-meta"><b>${isUser?esc(s.主角.姓名.split('·').at(-1))+'（我方私密）':esc(who)+(item.mood?' · '+esc(item.mood):'')}</b><span>${item.day?'第'+item.day+'天 ':''}${esc(item.time||'')}</span>${deltaTag}${ttsBtn}</div>
    <div class="pc-txt">${esc(item.text)}</div>
    ${!isUser&&item.stanceHint?`<div class="pc-hint">私下口风：${esc(item.stanceHint)}</div>`:''}
+   ${motionBtn}
   </div>`
- }).join(''):`<div class="dir-empty">这是你与 <b>${esc(who)}</b> 专属的一对一加密密谈频道（<b>0 AP · 不推时钟 · 不污染主线</b>）：<br>• 独立载入其世界书完整档案、当前政治压力与你我专属密谈记忆<br>• 其余未在场委员绝对不知晓此处对话内容<br>• 谈妥的条件与默契将自动反哺主线导演与该委员的后台决策</div>`
+ }).join(''):`<div class="dir-empty">这是你与 <b>${esc(who)}</b> 专属的一对一加密密谈频道（<b>0 AP · 不推时钟 · 不污染主线</b>）：<br>• 独立载入其世界书完整档案、当前政治压力与你我专属密谈记忆<br>• 其余未在场委员绝对不知晓此处对话内容<br>• 谈妥的条件与默契将自动反哺主线导演与该委员的后台决策；同盟/友善委员还可在此受邀直接发起主席团联名议案</div>`
 
  el.innerHTML=`<div class="dir-head pc-head">
   <div><div class="meta">一对一加密频道 · 0 AP · 独立档案与记忆</div><h3>红机密谈 · ${esc(who)}</h3></div>
@@ -1313,7 +1320,7 @@ function renderPrivateChatDrawer(){
   <button type="button" data-q="私下里我们把话说透：要你在主席团表决时站到我这边，你真正想要的底线条件是什么？">试探真实底线</button>
   <button type="button" data-q="这几天主席团暗流很急，你那边听到了哪些关于其他委员私下串联的风声？">打听同僚暗流</button>
   <button type="button" data-q="我可以保证在修正案和后续人事安排里兑现你的核心诉求，但你必须在关键表决上给我明确承诺。">提出私下交换</button>
-  <button type="button" data-q="有些档案要是公之于众，对谁都不体面。不如我们各自退一步，把程序稳下来。">暗示筹码施压</button>
+  ${(g.pacts?.[who]||(m?.对玩家态度??0)>=25)?`<button type="button" data-q="${!g.auth?'既然我们立场一致，不如由你出面在主席团联名动议推举我出任代理主席，我来配合把赞成票稳住。':'既然我们立场一致，不如由你出面在主席团发起联名草案，把我们的共同纲领写进决议，或者联手限制对手越权。'}">🤝 请同盟发起联名提案</button>`:'<button type="button" data-q="有些档案要是公之于众，对谁都不体面。不如我们各自退一步，把程序稳下来。">暗示筹码施压</button>'}
  </div>
  <div class="pc-convert">
   <span>私下谈妥后一键落定（主线）：</span>
@@ -1339,6 +1346,11 @@ function renderPrivateChatDrawer(){
   const item=msgs[+b.dataset.msgIdx]
   if(item&&window.FedTTS)FedTTS.speak({actorId:pObj.id,actorName:who,mood:item.mood||'低沉克制',text:item.text,el:b.closest('.pc-msg'),force:true})
  })
+ el.querySelectorAll('.pc-goto-vote').forEach(b=>b.onclick=()=>{
+  togglePrivateChat(false)
+  play()
+  document.getElementById('choice')?.scrollIntoView({behavior:'smooth'})
+ })
  const logBox=$('#pcLog');if(logBox)logBox.scrollTop=logBox.scrollHeight
 
  const sendPriv=()=>task(async()=>{
@@ -1347,8 +1359,13 @@ function renderPrivateChatDrawer(){
   $('#notice').textContent='正在与 '+who.split('·').at(-1)+' 加密连线…'
   g=await api('privateChat',{id:g.id,turn:g.turn,who,message})
   const latestMsg=(g.privateChats?.[who]||[]).at(-1)
-  const sideEl=$('aside.status');if(sideEl){const tmp=document.createElement('div');tmp.innerHTML=status();if(tmp.firstElementChild)sideEl.replaceWith(tmp.firstElementChild)}
-  renderPrivateChatDrawer()
+  if(latestMsg?.proposedTitle){
+   play()
+   flashTransition('同盟已发起联名议案','《'+latestMsg.proposedTitle+'》已挂上主席团议程 · 可立即 0 AP 表决','gold')
+  }else{
+   const sideEl=$('aside.status');if(sideEl){const tmp=document.createElement('div');tmp.innerHTML=status();if(tmp.firstElementChild)sideEl.replaceWith(tmp.firstElementChild)}
+   renderPrivateChatDrawer()
+  }
   if(latestMsg?.delta){
    showDeltaToasts([{label:who.split('·').at(-1)+'态度',from:(g.sd.主席团成员[who]?.对玩家态度||0)-latestMsg.delta,to:g.sd.主席团成员[who]?.对玩家态度||0,delta:latestMsg.delta,reason:'加密私聊密谈',category:'attitude'}])
   }
@@ -1418,9 +1435,9 @@ function play(i=g.log.length-1){
  const canPlenum=!!(g.auth&&w.天数>=5)
  const defaultKind=pm?'表决政敌议案':hasCrisis?'应对危机':'自由讨论'
  const pmSponsorObj=pm?data.people.find(p=>p.姓名===pm.sponsor):null
- const pmBox=pm?`<div class="rival-motion-box">${pmSponsorObj?img(pmSponsorObj.id):''}<div><b>🏛 政敌突发提案（0 AP 即时表决）· ${esc(pm.sponsor)} 动议《${esc(pm.title)}》</b><p>${esc(pm.text)}</p><small>${esc(pm.passHint||'请在下方选择反对/赞成/弃权，可耗 5 政资紧急拉拢 1 席。')}</small></div></div>`:''
+ const pmBox=pm?`<div class="rival-motion-box" ${pm.isAlly?'style="border-color:rgba(216,166,72,.55);background:rgba(216,166,72,.08)"':''}>${pmSponsorObj?img(pmSponsorObj.id):''}<div><b>${pm.isAlly?'🤝 同盟联名提案（0 AP 即时唱票）':'🏛 政敌突发提案（0 AP 即时表决）'} · ${esc(pm.sponsor)} 动议《${esc(pm.title)}》</b><p>${esc(pm.text)}</p><small>${esc(pm.passHint||(pm.isAlly?'请在下方附议赞成，可耗 5 政资紧急拉拢 1 席促成过半。':'请在下方选择反对/赞成/弃权，可耗 5 政资紧急拉拢 1 席。'))}</small></div></div>`:''
  const crisisBox=hasCrisis?`<div class="crisis-alert-box"><b>🚨 突发危机 · 需先进行反应检定（0 AP）</b><p>${esc(s.待处理事件)}</p><small>已自动切至「应对危机」：成功则化解危机并保住剩余 AP，失败才会承受合法性或时间代价。</small></div>`:''
- const specialBtns=(pm?`<button type="button" class="qa-pill special-crisis" data-kind="表决政敌议案"><b>🏛 表决政敌议案</b><small>0 AP · 即时唱票</small></button>`:'')+(hasCrisis?`<button type="button" class="qa-pill special-crisis" data-kind="应对危机"><b>🚨 应对危机</b><small>0 AP · 反应检定</small></button>`:'')+(canPlenum?`<button type="button" class="qa-pill special-plenum" data-kind="全会表决"><b>🏆 召开全会表决</b><small>${w.天数<7?'提前紧急全会':'最终接班决战'}</small></button>`:'')
+ const specialBtns=(pm?`<button type="button" class="qa-pill ${pm.isAlly?'special-plenum':'special-crisis'}" data-kind="表决政敌议案"><b>${pm.isAlly?'🤝 表决同盟议案':'🏛 表决政敌议案'}</b><small>0 AP · ${pm.isAlly?'联名唱票':'即时唱票'}</small></button>`:'')+(hasCrisis?`<button type="button" class="qa-pill special-crisis" data-kind="应对危机"><b>🚨 应对危机</b><small>0 AP · 反应检定</small></button>`:'')+(canPlenum?`<button type="button" class="qa-pill special-plenum" data-kind="全会表决"><b>🏆 召开全会表决</b><small>${w.天数<7?'提前紧急全会':'最终接班决战'}</small></button>`:'')
  $('main').innerHTML=`<div class="between rail"><div class="meta">档案 0${slot}　/　${esc(w.当前阶段)}　/　${past?'回看第 '+i+' 轮 · 侧栏为当前局势':'第 '+esc(g.turn)+' 轮'}</div><div><button onclick="play()">最新进度 · 第 ${esc(g.turn)} 轮</button> ${undoBtn} ${privBtn} ${dirBtn} ${past||g.end?'':'<button class="red" onclick="document.getElementById(\'choice\').scrollIntoView({behavior:\'smooth\'})">拟定指令 ↓</button>'}</div></div>${past?'':guideBanner()}${politicalTools()}<div class="two"><div>${report(v)}
  ${past?'<button onclick="play()">返回最新进度</button>':g.end?`<section class="box"><div class="between"><h2>${esc(g.end)}</h2>${g.canUndo?'<button type="button" class="red" onclick="undoTurn()">↶ 回退上一轮重选</button>':''}</div></section>`:`<section id="choice" class="box"><div class="between"><h2>拟定${esc(deptLabel(h))}指令</h2><span class="ap-pill-badge">剩余 ${h.政治资源.AP.当前}/3 AP</span></div>${pmBox}${crisisBox}<div class="choice-hint">${esc(nextStepHint())}</div>${v.options.map((o,k)=>`<button class="opt" data-k="${k}">0${k+1}　${esc(o)}</button>`).join('')}<div class="core-grid">${specialBtns}${CORE_QUICK_ACTIONS.map(([k,label,sub,tip])=>`<button type="button" class="qa-pill" data-kind="${esc(k)}" title="${esc(tip)}"><b>${esc(label)}</b><small>${esc(sub)}</small></button>`).join('')}</div><textarea id="text" rows="3" placeholder="输入行动，或点选上方建议后修改。"></textarea><div class="row" id="args"></div><details id="advActions" class="adv-drawer"><summary>展开专业 / 掀桌指令（卷宗 · 地方 · 外交 · 军推 · 1v1 技能）</summary><div class="adv-inner">${field('全部 28 项指令（已分组）',renderKindSelect(defaultKind))}</div></details><div id="actionPreview"></div><div class="between"><small>${data.config.mode==='demo'?'本地演示模式 · 建议点选明确按钮':'已接入模型叙事'} · 自动存档</small><button class="red" id="send">发起讨论（0 AP）→</button></div></section>`}</div>${status()}</div>
  ${past||g.end?'':`<div class="mobile-dock"><button onclick="meeting()">会议厅</button><button onclick="$('#map').click()">地图</button><button onclick="vault()">档案室</button><button onclick="bulletin()">简报</button><button class="red" onclick="document.getElementById('choice').scrollIntoView({behavior:'smooth'})">下达指令</button></div>`}`
@@ -1438,11 +1455,11 @@ function play(i=g.log.length-1){
   const ap=h.政治资源.AP.当前
   const sendBtn=$('#send')
   if(sendBtn){
-   if(isRm)sendBtn.textContent='🏛 立刻表决政敌议案（0 AP）→'
+   if(isRm)sendBtn.textContent=g.pendingMotion?.isAlly?'🤝 立刻表决同盟议案（0 AP）→':'🏛 立刻表决政敌议案（0 AP）→'
    else if(isCri)sendBtn.textContent='🚨 应对危机（0 AP 反应检定）→'
    else if(isDis){
     const pl=val('place')
-    sendBtn.textContent=pl&&pl!==w.地点?'动身前往'+pl+'并交谈（0 AP）→':'发起讨论（0 AP）→'
+    sendBtn.textContent=pl&&pl!==w.地点?'动身前往'+pl+'并议事（0 AP）→':'发起现场议事（0 AP）→'
    }
    else if(cur==='休整'||ap===1)sendBtn.textContent='⚠️ 执行'+cur+'（将推进 +6h）→'
    else sendBtn.textContent='执行'+cur+'（1 AP）→'
@@ -1457,12 +1474,16 @@ function play(i=g.log.length-1){
  const curWho=val('who')||Object.keys(s.主席团成员)[0]
  const allyToggle=(k==='游说委员'||k==='缔结同盟')?`<label class="inline-check"><input type="checkbox" id="allySwitch" ${k==='缔结同盟'?'checked':''}> 同时正式提议结盟（耗 8~10 政资）</label>`:''
  const lobbyOpts=[['','不额外拉票（省 5 政资）'],...Object.keys(s.主席团成员).filter(n=>s.主席团成员[n].状态==='在任'&&n!==g.pendingMotion?.sponsor).map(n=>[n,'紧急拉拢 '+n.split('·').at(-1)+'（耗 5 政资）'])]
+ const voteOpts=g.pendingMotion?.isAlly
+  ?[['赞成','赞成（附议通过同盟联名提案）'],['弃权','弃权（暂且观望）'],['反对','反对（否决同盟提案，会降对方态度）']]
+  :[['反对','反对（力阻对方提案通过）'],['赞成','赞成（顺水推舟换妥协）'],['弃权','弃权（观望避锋芒）']]
+ const privShortcut=k==='自由讨论'?`<div class="field"><label>1v1 加密私聊 / 约同盟提案</label><button type="button" id="openPrivShortcut" style="width:100%">📞 打开红机私聊小窗（独立记忆）</button></div>`:''
  $('#args').innerHTML=
-  (k==='表决政敌议案'?arg('我方表态','voteChoice',[['反对','反对（力阻对方提案通过）'],['赞成','赞成（顺水推舟换妥协）'],['弃权','弃权（观望避锋芒）']])+arg('会前紧急拉票','lobbyTarget',lobbyOpts):'')+
+  (k==='表决政敌议案'?arg('我方表态','voteChoice',voteOpts)+arg('会前紧急拉票','lobbyTarget',lobbyOpts):'')+
   (k==='应对危机'?arg('应对属性（反应检定）','stat',CRISIS_STATS):k==='自由行动'?arg('主检定属性','stat',FREE_ACTION_STATS):'')+
-  (k==='自由讨论'?arg('讨论对象','who',discussWhoOpts):['议场发言','起草修正案','缔结同盟','交易卷宗','技能','先攻','调查政敌','隔离审查','游说委员','自由行动'].includes(k)?arg('对象','who',Object.keys(s.主席团成员),curWho):'')+
+  (k==='自由讨论'?arg('议事范围','who',discussWhoOpts):['议场发言','起草修正案','缔结同盟','交易卷宗','技能','先攻','调查政敌','隔离审查','游说委员','自由行动'].includes(k)?arg('对象','who',Object.keys(s.主席团成员),curWho):'')+
   allyToggle+
-  (k==='自由讨论'?arg('前往地点（0 AP 移动）','place',placeOpts):'')+
+  (k==='自由讨论'?arg('前往地点（0 AP 移动）','place',placeOpts)+privShortcut:'')+
   (['拉拢票仓'].includes(k)?arg('票仓','bloc',data.blocs):'')+
   (k==='接触配角'?arg('配角','other',data.npc.map(a=>a.name)):
    k==='技能'?arg('技能','skill',Object.keys(h.技能)):
@@ -1470,6 +1491,7 @@ function play(i=g.log.length-1){
    ['交易卷宗','公开卷宗','核验卷宗','销毁卷宗'].includes(k)?arg('卷宗','file',unusedFiles.length?unusedFiles:['（无在库卷宗）']):
    k==='军推'?arg('节点','node',['联邦大厦','广播塔','电话总局','灰楼','三号桥'])+arg('方式','method',['强攻','断补','策反']):'')
  if($('#who')&&curWho&&k!=='自由讨论'&&[...$('#who').options].some(o=>o.value===curWho))$('#who').value=curWho
+ if($('#openPrivShortcut'))$('#openPrivShortcut').onclick=()=>{const wv=val('who');openPrivateChat(wv&&wv!=='全体在场'?wv:'')}
  if($('#allySwitch'))$('#allySwitch').onchange=()=>{$('#kind').value=$('#allySwitch').checked?'缔结同盟':'游说委员';syncQuickPills();previewAction()}
  syncQuickPills()
  }
