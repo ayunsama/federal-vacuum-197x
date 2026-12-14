@@ -1,9 +1,6 @@
 @echo off
-chcp 65001 >nul
+setlocal
 cd /d "%~dp0"
-echo ====================================================
-echo   正在生成《联邦真空 197X》免安装离线分发包...
-echo ====================================================
-powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0打包本地离线安装包.ps1"
+powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "$s = Get-ChildItem -LiteralPath (Get-Location).Path -Filter *.ps1 | Select-Object -First 1; if (-not $s) { Write-Error 'Pack script not found'; exit 1 }; & $s.FullName"
 echo.
 pause
