@@ -1057,7 +1057,7 @@
       if (pmCheckMsg) receipts.push(pmCheckMsg)
       council.sync(g)
       const activeRivals = active.filter(n => m[n].状态 === '在任')
-      const activeCrisis = c.mode === 'multi' ? council.detectActiveCrisis(g) : null
+      const activeCrisis = !demo ? council.detectActiveCrisis(g) : null
       const decisions = []
       const batchSize = c.mode === 'multi' ? 3 : activeRivals.length || 1
       for (let idx = 0; idx < activeRivals.length; idx += batchSize) {
@@ -1083,7 +1083,7 @@
         decisions.push(...settledBatch)
       }
       decisions.sort((a, b) => b.priority - a.priority)
-      // 仅多代理模式下，由自主选择「对口救火」的委员 AI 执行救火（规则引擎不自动代劳）
+      // 多代理与单模型模式下，均由 AI 结合人设与上下文自主决定是否出手救火（纯本地演示模式不自动代劳）
       if (c.mode === 'multi') {
         const volunteer = decisions.find(v => v.action === '对口救火' && (g.rivalAP?.[v.n]?.cur ?? 0) > 0)
         if (volunteer) {
@@ -1092,6 +1092,37 @@
             volunteer.executed = true
             volunteer.success = ff.ok
             receipts.push(ff.receipt)
+          }
+        }
+      } else if (c.mode === 'single' && activeCrisis && g.firefightPeriod !== w.治丧倒计时小时) {
+        const readyRivals = activeRivals.filter(n => (g.rivalAP?.[n]?.cur ?? 0) > 0)
+        if (readyRivals.length) {
+          try {
+            const ffJudge = await llm(c,
+              '你是《联邦真空：197X》的幕后局势推演裁判。当前爆发国家紧急危机「' + activeCrisis.label + '」（严重度 ' + activeCrisis.level + '）。请结合以下在任委员的人设、立场、同盟与当前局势，判断本轮是否有哪位有剩余 AP 的委员愿意亲自耗 1 AP 出手救火立功（成则压危机+5威信，败则失职受责），还是大家都忙着内斗、无人理会？严禁强行安排救火，若按当前人设与敌意没人愿当出头鸟，请返回 null。严格输出 JSON：{ "actor": "委员全名" 或 null, "reason": "25字内动机" }。',
+              {
+                当前危机: { 名称: activeCrisis.label, 严重度: activeCrisis.level },
+                有AP在任委员: readyRivals.map(n => ({
+                  姓名: n, 地点: g.locations?.[n] || '联邦大厦', 威信: m[n].威信, 对玩家态度: m[n].对玩家态度,
+                  阴谋: m[n].阴谋进度, 与玩家结盟: !!g.pacts?.[n], 受约束: !!g.restraints?.[n],
+                  目标: g.profiles?.[n]?.goal || ''
+                })),
+                近期局势: g.memory ? g.memory.slice(-500) : ''
+              },
+              true
+            )
+            const picked = ffJudge && typeof ffJudge.actor === 'string' && readyRivals.includes(ffJudge.actor.trim()) ? ffJudge.actor.trim() : ''
+            if (picked) {
+              const ff = council.runCrisisFirefighting(g, names, rand, picked)
+              if (ff?.receipt) {
+                const dec = decisions.find(d => d.n === picked)
+                if (dec) { dec.action = '对口救火'; dec.executed = true; dec.success = ff.ok }
+                const motive = typeof ffJudge.reason === 'string' && ffJudge.reason.trim() ? '（动机：' + ffJudge.reason.trim().slice(0, 36) + '）' : ''
+                receipts.push(ff.receipt + motive)
+              }
+            }
+          } catch {
+            // 轻量研判失败时静默跳过，不影响主线结算
           }
         }
       }
