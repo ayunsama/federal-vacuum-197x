@@ -572,3 +572,35 @@ dialog:has(.tut-shell) section{height:100%;display:flex;flex-direction:column}
 .df-arch-item b{display:block;color:#f3e5c7;font-size:12.5px}
 .df-arch-item p{margin:3px 0;color:#dfd6c4;font-size:12px}
 .df-arch-item small{color:#9cc2a8;font-size:11px}
+
+/* P0-P2 交互体验升级控件（递纸条、地方急电、讨论桥接裁定、快捷亮证、字数计数） */
+.nav-badge-dot{display:inline-flex;align-items:center;justify-content:center;min-width:17px;height:17px;padding:0 5px;border-radius:999px;background:#c94236;color:#fff4e6;font:700 10.5px/1 Consolas,monospace;margin-left:4px;vertical-align:1px;box-shadow:0 0 8px #c9423688}
+.pc-tab .dot.whisper{background:#e5584b!important;box-shadow:0 0 8px #ff6f61;animation:pulseDot 1.6s infinite}
+@keyframes pulseDot{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(1.35);opacity:.65}}
+.pc-whisper-note{margin:6px 0;padding:7px 10px;background:#231b13;border:1px solid #d4a24c66;border-left:3px solid #e0a94f;border-radius:3px;font-size:12px;line-height:1.55;color:#eddcb8}
+.pc-whisper-note span{display:inline-block;padding:1px 6px;margin-right:6px;background:#3a2712;color:#f3cb7a;border-radius:2px;font:700 10.5px var(--serif)}
+.whisper-strip,.map-alert-strip,.bridge-strip{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:7px 0;padding:8px 12px;border-radius:3px;font-size:12.5px;line-height:1.5}
+.whisper-strip{background:linear-gradient(135deg,#211c14,#14171a);border:1px solid #d4a24c55;border-left:3px solid #e0ad53;color:#e7d9bc}
+.whisper-strip b{color:#f6d99a}
+.ws-tag,.ma-tag{display:inline-block;padding:1px 6px;margin-right:6px;border-radius:2px;font:700 10.5px/1.35 Consolas,monospace;letter-spacing:.04em}
+.ws-tag{background:#342712;color:#f5cd78;border:1px solid #d4a24c66}
+.map-alert-strip{background:linear-gradient(135deg,#241615,#14181b);border:1px solid #c94c4055;border-left:3px solid #d95244;color:#e6d4cb}
+.map-alert-strip b{color:#ffd8cc}
+.map-alert-strip small{display:block;color:#b8aba0;font-size:11.5px;margin-top:2px}
+.ma-tag{background:#3a1614;color:#ff9c92;border:1px solid #d9524477}
+.bridge-strip{background:#121a1e;border:1px solid #59858d55;border-left:3px solid #75b4bf;color:#cfe2e6}
+.bridge-btns{display:flex;gap:6px;flex-wrap:wrap}
+.bridge-btns button{padding:4px 9px;font-size:11.8px;background:#19262c;border-color:#689ea866;color:#def0f4}
+.bridge-btns button:hover{background:#233740;border-color:#88c5d0}
+.dossier-quick-bar{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin:6px 0 8px;padding:7px 10px;background:#15181a;border:1px dashed #d4a24c48;border-radius:3px;font-size:12px;color:#cbbda3}
+.dq-btn{display:inline-flex;align-items:center;gap:6px;padding:4px 9px!important;background:#201b14!important;border:1px solid #d4a24c66!important;border-radius:3px!important;color:#f3e2be!important;font-size:12px!important}
+.dq-btn:hover{background:#2e2418!important;border-color:#e8be6c!important}
+.dq-btn small{color:#b9ad97;font-size:11px}
+.text-wrap{position:relative}
+.text-counter{text-align:right;font:11px/1.3 Consolas,monospace;color:#8e8a80;margin:2px 2px 4px}
+.text-counter.near{color:#e68a5c;font-weight:700}
+.toolrow em.warn{color:#ff9385}
+.chairseat.suspended-seat{border-color:#d95244!important;box-shadow:0 0 10px #d9524455}
+.chairseat.suspended-seat small{color:#ff988c!important;font-weight:700}
+.press-ev-major{padding:3px 0;color:#2c241b;font-weight:600}
+.press-ev-muted{margin-top:6px;padding-top:5px;border-top:1px dashed #8a7c6655;font-size:12px;color:#635847}

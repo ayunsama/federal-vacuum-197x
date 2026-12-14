@@ -16,9 +16,10 @@ function politicalTools() {
   const hp = g.sd.主角.基础状态?.HP
   const hpTag = hp ? `${hp.当前}/${hp.最大}` : '备战'
   const warTag = taken ? `已控 ${taken}/5` : engaged ? `交战 ${engaged}处` : (g.sd.世界状态.局势紧张度 >= 60 ? '戒严态' : '5节点')
+  const mapAlertN = (g.mapAlerts || []).length
   return `<div class="toolrow">
     <button onclick="meeting()">主席团会议厅 <em>07</em></button>
-    <button onclick="$('#map').click()">联邦地图 <em>26 席</em></button>
+    <button onclick="$('#map').click()">联邦地图 <em class="${mapAlertN ? 'warn' : ''}">${mapAlertN ? '▲ ' + mapAlertN + '急电' : '26 席'}</em></button>
     <button onclick="network()">人物关系网 <em>4层</em></button>
     <button onclick="vault()">机密卷宗 <em>${count}${chainReady ? ' · 联证' : ''}</em></button>
     <button onclick="bulletin()">中央简报 <em>第 ${g.sd.世界状态.天数} 天</em></button>
@@ -95,7 +96,8 @@ function meeting(replay = false) {
     ${people.map(({ id, n }, i) => {
       const a = i * 2 * Math.PI / 7
       const seat = g.seats[n]
-      return `<button class="chairseat" data-chair="${i}" style="left:${50 + 38 * Math.sin(a)}%;top:${49 + 37 * Math.cos(a)}%">${img(id)}<b>${esc(n.split('·').at(-1))}</b><small>${i ? esc(seat?.publicStance || seat?.stance) : '我方席位'}</small></button>`
+      const isSusp = !!g.restraints?.[n]?.suspended
+      return `<button class="chairseat ${isSusp ? 'suspended-seat' : ''}" data-chair="${i}" style="left:${50 + 38 * Math.sin(a)}%;top:${49 + 37 * Math.cos(a)}%">${img(id)}<b>${esc(n.split('·').at(-1))}</b><small>${i ? (isSusp ? '停职待查' : esc(seat?.publicStance || seat?.stance)) : '我方席位'}</small></button>`
     }).join('')}
   </div>
   <div id="speaker" aria-live="polite"></div>
@@ -477,7 +479,14 @@ function bulletin() {
       <div class="dateline">华盛顿　/　国丧第 ${b.day} 天　·　截至 ${esc(b.time)}</div>
       <h2>${esc(b.headline)}</h2>
       <div class="columns"><div><h3>地方急电</h3><p>${esc(b.wire)}</p></div><div><h3>秘书汇报</h3><p>${esc(b.secretary)}</p></div></div>
-      <h3>当日纪要</h3>${b.events.map(x => '<div>' + esc(x) + '</div>').join('') || '暂无新增记录'}
+      <h3>当日政局大事纪要</h3>${(() => {
+        const rawEv = b.events || []
+        const notes = rawEv.filter(x => String(x).startsWith('议事磋商 · '))
+        const major = rawEv.filter(x => !String(x).startsWith('议事磋商 · ') && !/^第\d+轮\s+自由讨论$/.test(String(x).trim()))
+        const discussLegacy = rawEv.filter(x => /^第\d+轮\s+自由讨论$/.test(String(x).trim())).length
+        const summaryLine = notes[0] || (discussLegacy ? '议事磋商 · 当日累计进行了 ' + discussLegacy + ' 轮中枢闭门交谈与试探' : '')
+        return (major.length ? major.map(x => '<div class="press-ev-major">• ' + esc(x) + '</div>').join('') : '<div class="press-ev-muted">当日尚无正式表决或重大政令记录</div>') + (summaryLine ? '<div class="press-ev-muted">' + esc(summaryLine) + '</div>' : '')
+      })()}
     </div>
     ${cardsHtml ? `<div class="intel-grid">${cardsHtml}</div>` : ''}`
 
