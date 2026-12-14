@@ -1382,20 +1382,21 @@ function renderDirectorDrawer(){
  const msgs=g.directorChat||[]
  const isDemo=data?.config?.mode==='demo'
  el.innerHTML=`<div class="dir-head">
-  <div><div class="meta">OOC 元叙事控制台 · 0 AP</div><h3>🎬 导演室（直改原文）</h3></div>
+  <div><div class="meta">OOC 元叙事控制台 · 0 AP · 全权限</div><h3>🎬 导演室（全权限直改）</h3></div>
   <button type="button" id="dirClose">关闭 ×</button>
  </div>
- <div class="dir-target"><span>当前锚定：第 ${currentLogIndex} 轮 · ${esc(target?.title||'')}</span><small>支持直接重写原文、修穿帮、改摘要，且可一键「回退上一轮」撤销</small></div>
+ <div class="dir-target"><span>当前锚定：第 ${currentLogIndex} 轮 · ${esc(target?.title||'')}</span><small>支持直改原文、议案/唱票档案、生效决议/程序约束、同盟/态度/地点/资源，均可一键「回退上一轮」撤销</small></div>
  ${isDemo?'<div class="dir-warn">当前为本地演示模式，需接入外部大模型才可与导演对话。<button type="button" id="dirOpenCfg">去配置模型</button></div>':''}
- <div class="dir-log" id="dirLog">${msgs.length?msgs.map(m=>`<div class="dir-msg ${m.role}"><div class="dir-role">${m.role==='user'?'你（场外导演指令）':'幕后导演 AI'}${Number.isInteger(m.logIndex)?' · 第 '+m.logIndex+' 轮':''}</div><div class="dir-txt">${esc(m.text)}</div>${m.applied?.length?`<div class="dir-patches">${m.applied.map(x=>`<span>✓ ${esc(x)}</span>`).join('')}</div>`:''}</div>`).join(''):'<div class="dir-empty">在这里你可以直接以「场外编剧」身份和导演 AI 对话：<br>• 指出剧情逻辑漏洞、人物地点穿帮（如未抵京却出场）<br>• 要求修正某位委员的 OOC 语气或压缩水词<br>• 导演会自动调用内置修订指令直接替换左侧正文，并保留回退快照</div>'}</div>
+ <div class="dir-log" id="dirLog">${msgs.length?msgs.map(m=>`<div class="dir-msg ${m.role}"><div class="dir-role">${m.role==='user'?'你（场外导演指令）':'幕后导演 AI'}${Number.isInteger(m.logIndex)?' · 第 '+m.logIndex+' 轮':''}</div><div class="dir-txt">${esc(m.text)}</div>${m.applied?.length?`<div class="dir-patches">${m.applied.map(x=>`<span>✓ ${esc(x)}</span>`).join('')}</div>`:''}</div>`).join(''):'<div class="dir-empty">在这里你可以以「场外全权限导演」身份直接下令修改任意剧情与沙盘数据：<br>• 修改待表决议案、主线议案条款、历史唱票档案或已生效主席团决议<br>• 调整程序约束、同盟关系、委员态度/地点、突发危机或专属私聊记忆<br>• 重写本轮正文、修正 OOC 语气或地点穿帮（如未抵华盛顿却出场）<br>• 所有修改自动保留快照，随时可点「回退上一轮」撤销</div>'}</div>
  <div class="dir-quick">
+  <button type="button" data-q="请补全并修正当前议案或最新唱票档案里被截断/不完整的议案正文与条款，并同步修正对应正文与生效决议。">改议案/唱票档案</button>
+  <button type="button" data-q="请帮我直接调整以下沙盘状态（已生效决议 / 程序约束 / 同盟关系 / 委员态度与地点）：">改决议/约束/关系</button>
   <button type="button" data-q="检查本轮正文的人物地点与逻辑穿帮，修正后直接输出完整重写原文，并同步校对记忆摘要。">修逻辑/地点穿帮</button>
-  <button type="button" data-q="本轮部分人物台词偏 OOC，请严格按人设与冷战政治实录腔重写本轮原文。">修人设 OOC</button>
-  <button type="button" data-q="压缩本轮正文里的水词与解释腔，保留冷峻细节与核心冲突，直接重写原文。">去水词收节奏</button>
-  <button type="button" data-q="先不要改原文，帮我分析一下目前各派伏笔和逻辑有没有隐患。">仅讨论不改文</button>
+  <button type="button" data-q="本轮部分人物台词偏 OOC 或出戏，请严格按人设与 1974 冷战政治实录腔重写本轮原文。">修人设 OOC</button>
+  <button type="button" data-q="先不要改数据与原文，帮我分析一下目前各派伏笔和逻辑有没有隐患。">仅讨论不改文</button>
  </div>
  <div class="dir-input">
-  <textarea id="dirText" rows="3" placeholder="向导演提出修改意见（如：凯恩这句太出戏，改成冷峻官腔并重写原文；Ctrl+Enter 发送）"></textarea>
+  <textarea id="dirText" rows="3" placeholder="直接下达任意修改指令（如：把最新唱票档案里的第四条议案补全 / 给凯恩加上内务部须报批约束 / 重写本轮正文；Ctrl+Enter 发送）"></textarea>
   <button type="button" class="red" id="dirSend" ${isDemo?'disabled':''}>发送给导演 →</button>
  </div>`
  $('#dirClose').onclick=()=>toggleDirector(false)

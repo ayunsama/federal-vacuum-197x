@@ -1163,20 +1163,46 @@
         .filter(a => a.enabled && a.id >= 901 && (!s.替位原名 || !a.comment.includes(s.替位原名)))
         .map(a => a.comment + '\n' + stripCombatLines(strip(a.content)))
       const chatHistory = (g.directorChat || []).slice(-8).map(x => ({ 角色: x.role === 'user' ? '玩家(OOC)' : '导演AI', 内容: x.text }))
-      const v = await llm(c, '你是《联邦真空：197X》的幕后叙事总编剧兼逻辑校对导演（OOC 元叙事窗口）。玩家正在场外直接与你沟通，指出当前轮次正文中的逻辑漏洞、人物地点穿帮、OOC 语气或文风问题。\n' +
-        '你的核心能力是通过返回结构化 JSON 工具指令直接修改游戏原文与状态摘要：\n' +
-        '输出格式：{ "reply": "给玩家的简洁元叙事回复（说明改了什么或解答逻辑）", "patch": null 或 { "title": "可选新标题", "body": "可选完整重写后的本轮正文", "options": ["可选4条新选项"], "location": "可选修正后的主角所在地点", "seatLocations": {"可选委员全名":"修正后的华盛顿合法地点"}, "memory": "可选修正后的800-1200字结构化长摘要" } }。\n' +
+      const v = await llm(c, '你是《联邦真空：197X》的幕后全权限总编剧兼沙盘导演（OOC 元叙事控制台）。玩家正在场外直接向你下达修改指令，你可以修改正文、议案内容、唱票档案、已生效决议、程序约束、地点、关系、资源、危机、私聊记忆与摘要。\n' +
+        '【可调用的结构化 patch 工具字段（按需填写，未改动项省略即可；纯讨论不改数据时 patch 设为 null）】\n' +
+        '输出格式：{ "reply": "给玩家的简洁元叙事回复（清楚列出改了哪些内容）", "patch": null 或 {\n' +
+        '  "title": "可选：本轮新标题",\n' +
+        '  "body": "可选：完整重写后的本轮正文",\n' +
+        '  "options": ["可选：4条新行动建议"],\n' +
+        '  "receipts": ["可选：替换本轮回执列表"],\n' +
+        '  "location": "可选：修正后的主角所在地点（华盛顿合法地标）",\n' +
+        '  "seatLocations": {"可选委员全名": "修正后的合法地点"},\n' +
+        '  "memory": "可选：修正后的800-1200字结构化长摘要",\n' +
+        '  "pendingMotion": "可选：null/false 表示撤销当前待表决议案；或对象 {title, text, sponsor, isAlly, type, target, passHint} 修改或新建待表决议案",\n' +
+        '  "mainMotion": "可选：修改主席团主线议案 {title, text, clauses:[{by,condition}], addClause:{by,condition}}",\n' +
+        '  "sessionPatch": "可选：修改会议记录与唱票档案（默认改最新一条，或指定 index/turn）{index, turn, motion, motionText, effects, passed, yes, no, abstain, votes, reasons}",\n' +
+        '  "resolutionsPatch": "可选：数组 [{action:\'update\'|\'add\'|\'remove\', index, title, text, by, effects}] 增删改已生效的主席团决议",\n' +
+        '  "restraintsPatch": "可选：对象 {委员全名: {title, text} 或 null} 增改或解除对某委员的程序约束",\n' +
+        '  "pactsPatch": "可选：对象 {委员全名: {terms} 或 null} 缔结、修改或解除同盟",\n' +
+        '  "attitudePatch": "可选：对象 {委员全名: {delta, set, scheme, prestige, status}} 调整委员态度/阴谋/威信/状态",\n' +
+        '  "resourcesPatch": "可选：对象 {legality, capital, ap, tension, auth} 调整合法性/政治资本/AP/紧张度/代理主席授权(true/false)",\n' +
+        '  "crisisPatch": "可选：字符串设置待处理突发危机，或 null 清除",\n' +
+        '  "privateMemoryPatch": "可选：对象 {委员全名: \'新的专属私聊记忆\'}",\n' +
+        '  "chronicleNote": "可选：向客观事件编年追加一条记录"\n' +
+        '} }。\n' +
         '严格规则：\n' +
-        '1. 若玩家要求修改、重写、删改或修正穿帮，必须在 patch.body 中输出**完整可直接替换原文的正文**（保留对白格式 {角色全名}：<头像代号|神态>台词</头像代号>，不要只给修改片段，也不要把元叙事解释混进 patch.body）。\n' +
-        '2. 若玩家只是单纯提问/讨论剧情且明确不改原文，则令 patch 为 null。\n' +
-        '3. 严格尊重已结算回执与各委员真实所在地点（尚未抵达华盛顿者严禁闪现入室）；严禁在 patch.body 结尾让 NPC 转向玩家问“你选A还是B”；严禁出现「诸侯」「进京」「京城」「朝堂」等古代封建词汇，统一使用 1974 北美联邦现代党政军术语（华盛顿/首都/地方第一书记/地方代表）。', {
+        '1. 玩家要求改议案正文、补全截断条款、修改已生效决议或唱票记录时，务必精准写入 pendingMotion / mainMotion / sessionPatch / resolutionsPatch（完整文本不截断），若正文也需要同步修正则一并写 patch.body。\n' +
+        '2. 若要改写正文，patch.body 必须是**完整可直接替换原文的正文**（保留对白格式 {角色全名}：<头像代号|神态>台词</头像代号>，勿混入元叙事解释）。\n' +
+        '3. 只改动玩家要求或逻辑联动必须改动的数据，不要擅自乱改玩家没要求调整的数值；若玩家只是单纯提问讨论则令 patch 为 null。\n' +
+        '4. 严格尊重各委员真实所在地点（尚未抵达华盛顿者严禁闪现入室）；严禁在 patch.body 结尾让 NPC 转向玩家问“你选A还是B”；严禁出现「诸侯」「进京」「京城」「朝堂」等古代封建词汇，统一使用 1974 北美联邦现代党政军术语（华盛顿/首都/地方第一书记/地方代表）。', {
         正在校对的轮次索引: logIdx,
         是否最新轮: logIdx === g.log.length - 1,
         当前轮次原文: { title: target.title, time: target.time, location: target.location, action: target.action, receipts: target.receipts, body: target.rawBody || target.body, options: target.options },
-        当前世界状态: { 天数: w.天数, 时刻: w.时刻, 倒计时小时: w.治丧倒计时小时, 主角地点: w.地点, 当前在场委员: presence.here, 不在场委员与真实所在地点: presence.away },
-        已生效的主席团决议: g.resolutions || [],
+        当前世界状态: { 天数: w.天数, 时刻: w.时刻, 倒计时小时: w.治丧倒计时小时, 局势紧张度: w.局势紧张度, 主角地点: w.地点, 已获代理主席授权: !!g.auth, 待处理危机: s.待处理事件 || null, 当前在场委员: presence.here, 不在场委员与真实所在地点: presence.away },
+        主角与资源: { 姓名: h.姓名, 职务: h.职务, 派系: h.派系, 合法性: h.政治资源?.合法性, 政治资本: h.政治资源?.政治资本, AP: h.政治资源?.AP },
+        主席团各席当前数值: Object.fromEntries(Object.entries(s.主席团成员 || {}).map(([k, m]) => [k, { 状态: m.状态, 态度: m.对玩家态度, 阴谋: m.阴谋进度, 威信: m.威信, 地点: g.locations?.[k] || '联邦大厦', 同盟: !!g.pacts?.[k] }])),
+        当前待表决突发议案: g.pendingMotion || null,
+        主席团主线议案: g.motion || null,
+        近期会议与唱票档案: (g.sessions || []).slice(-6).map((x, idx, arr) => ({ index: (g.sessions.length - arr.length) + idx, turn: x.turn, motion: x.motion, motionText: x.motionText, passed: x.passed, yes: x.yes, no: x.no, abstain: x.abstain, effects: x.effects })),
+        已生效的主席团决议: (g.resolutions || []).map((x, idx) => ({ index: idx, title: x.title, text: x.text, by: x.by, turn: x.turn })),
         受程序约束的委员与禁令: g.restraints || {},
-        主角: { 姓名: h.姓名, 职务: h.职务, 派系: h.派系 },
+        当前正式同盟: g.pacts || {},
+        各委员专属私聊记忆: g.privateMemories || {},
         主角与先主席最后一面: codex?.LAST_AUDIENCES?.[g.i] || null,
         七席人设参考: personas,
         人物与副手代号: actorDirectory,
@@ -1185,10 +1211,12 @@
         导演室历史对话: chatHistory,
         玩家本次要求: msg
       })
-      const reply = String(v.reply || (!v.patch && v.body ? v.body : '') || (v.patch?.body ? '已按你的要求直接修订本轮原文。' : '已收到你的意见。')).trim()
+      const reply = String(v.reply || (!v.patch && v.body ? v.body : '') || (v.patch ? '已按你的要求完成修订。' : '已收到你的意见。')).trim()
       const patch = v.patch && typeof v.patch === 'object' ? v.patch : null
       const applied = []
       if (patch) {
+        const mMap = s.主席团成员 || {}
+        const money = h.政治资源 || {}
         if (typeof patch.body === 'string' && patch.body.trim().length >= 20) {
           const parsed = parse(patch.body)
           if (parsed.body) {
@@ -1202,12 +1230,16 @@
           }
         }
         if (typeof patch.title === 'string' && patch.title.trim()) {
-          target.title = patch.title.trim().slice(0, 60)
+          target.title = patch.title.trim().slice(0, 80)
           applied.push('更新标题')
         }
         if (Array.isArray(patch.options) && patch.options.length) {
           target.options = patch.options.slice(0, 4).map(String)
           applied.push('更新选项')
+        }
+        if (Array.isArray(patch.receipts) && patch.receipts.length) {
+          target.receipts = patch.receipts.slice(0, 10).map(x => String(x || '').trim()).filter(Boolean)
+          applied.push('修订本轮回执')
         }
         if (typeof patch.location === 'string' && Object.hasOwn(SCENE_PLACES, patch.location)) {
           target.location = patch.location
@@ -1221,6 +1253,217 @@
         if (typeof patch.memory === 'string' && patch.memory.trim()) {
           g.memory = patch.memory.trim().slice(0, 1800)
           applied.push('校对记忆摘要')
+        }
+        // 1. 修改/新建/撤销待表决突发议案
+        if (Object.hasOwn(patch, 'pendingMotion')) {
+          const pm = patch.pendingMotion
+          if (pm === false || pm === null) {
+            if (g.pendingMotion) {
+              g.pendingMotion = null
+              applied.push('撤销待表决议案')
+            }
+          } else if (pm && typeof pm === 'object') {
+            if (g.pendingMotion) {
+              if (typeof pm.title === 'string' && pm.title.trim()) g.pendingMotion.title = pm.title.trim().slice(0, 80)
+              if (typeof pm.text === 'string' && pm.text.trim()) g.pendingMotion.text = pm.text.trim().slice(0, 1600)
+              if (typeof pm.passHint === 'string' && pm.passHint.trim()) g.pendingMotion.passHint = pm.passHint.trim().slice(0, 200)
+              if (typeof pm.isAlly === 'boolean') g.pendingMotion.isAlly = pm.isAlly
+              if (typeof pm.type === 'string' && pm.type.trim()) g.pendingMotion.type = pm.type.trim()
+              if (typeof pm.target === 'string') g.pendingMotion.target = pm.target.trim()
+              if (typeof pm.sponsor === 'string' && Object.hasOwn(mMap, pm.sponsor)) g.pendingMotion.sponsor = pm.sponsor
+              applied.push('修改待表决议案《' + g.pendingMotion.title + '》')
+            } else if (typeof pm.title === 'string' && pm.title.trim()) {
+              const sp = (typeof pm.sponsor === 'string' && Object.hasOwn(mMap, pm.sponsor)) ? pm.sponsor : Object.keys(mMap).find(k => mMap[k]?.状态 === '在任')
+              if (sp) {
+                g.pendingMotion = {
+                  id: 'dm_' + g.turn + '_' + rand(9999),
+                  sponsor: sp,
+                  isAlly: !!pm.isAlly,
+                  type: String(pm.type || (pm.isAlly ? 'ally_joint_law' : 'patronage')),
+                  target: typeof pm.target === 'string' ? pm.target.trim() : '',
+                  title: pm.title.trim().slice(0, 80),
+                  text: String(pm.text || pm.title).trim().slice(0, 1600),
+                  passHint: String(pm.passHint || (pm.isAlly ? '同盟联名提案 · 可立即 0 AP 表决' : '主席团突发提案 · 可立即 0 AP 表决')).slice(0, 200),
+                  day: w.天数, time: w.时刻, turn: g.turn
+                }
+                applied.push('新建待表决议案《' + g.pendingMotion.title + '》')
+              }
+            }
+          }
+        }
+        // 2. 修改主席团主线议案
+        if (patch.mainMotion && typeof patch.mainMotion === 'object' && g.motion) {
+          const mm = patch.mainMotion
+          if (typeof mm.title === 'string' && mm.title.trim()) g.motion.title = mm.title.trim().slice(0, 80)
+          if (typeof mm.text === 'string' && mm.text.trim()) g.motion.text = mm.text.trim().slice(0, 1600)
+          if (Array.isArray(mm.clauses)) {
+            g.motion.clauses = mm.clauses.filter(x => x && x.condition).map(x => ({
+              by: String(x.by || h.姓名),
+              condition: String(x.condition).trim().slice(0, 500),
+              turn: Number(x.turn) || g.turn
+            }))
+            g.motion.version = (g.motion.version || 1) + 1
+          } else if (mm.addClause && mm.addClause.condition) {
+            g.motion.clauses ??= []
+            g.motion.clauses.push({
+              by: String(mm.addClause.by || h.姓名),
+              condition: String(mm.addClause.condition).trim().slice(0, 500),
+              turn: g.turn
+            })
+            g.motion.version = (g.motion.version || 1) + 1
+          }
+          applied.push('修订主线议案')
+        }
+        // 3. 修改会议记录与唱票档案（含补全截断正文）
+        if (patch.sessionPatch && typeof patch.sessionPatch === 'object' && Array.isArray(g.sessions) && g.sessions.length) {
+          const sp = patch.sessionPatch
+          let ses = null
+          if (Number.isInteger(sp.index) && sp.index >= 0 && sp.index < g.sessions.length) ses = g.sessions[sp.index]
+          else if (Number.isInteger(sp.turn)) ses = [...g.sessions].reverse().find(x => x.turn === sp.turn)
+          if (!ses) ses = g.sessions.at(-1)
+          if (ses) {
+            if (typeof sp.motion === 'string' && sp.motion.trim()) ses.motion = sp.motion.trim().slice(0, 100)
+            if (typeof sp.motionText === 'string' && sp.motionText.trim()) ses.motionText = sp.motionText.trim().slice(0, 1600)
+            if (Array.isArray(sp.effects)) ses.effects = sp.effects.map(x => String(x || '').trim()).filter(Boolean)
+            if (typeof sp.passed === 'boolean') ses.passed = sp.passed
+            if (Number.isInteger(sp.yes)) ses.yes = Math.max(0, Math.min(7, sp.yes))
+            if (Number.isInteger(sp.no)) ses.no = Math.max(0, Math.min(7, sp.no))
+            if (Number.isInteger(sp.abstain)) ses.abstain = Math.max(0, Math.min(7, sp.abstain))
+            if (sp.votes && typeof sp.votes === 'object') ses.votes = { ...(ses.votes || {}), ...sp.votes }
+            if (sp.reasons && typeof sp.reasons === 'object') ses.reasons = { ...(ses.reasons || {}), ...sp.reasons }
+            applied.push('修订唱票档案')
+          }
+        }
+        // 4. 增删改已生效的主席团决议
+        if (Array.isArray(patch.resolutionsPatch) && patch.resolutionsPatch.length) {
+          g.resolutions ??= []
+          let changed = false
+          for (const op of patch.resolutionsPatch) {
+            if (!op || typeof op !== 'object') continue
+            const act = String(op.action || 'update')
+            if (act === 'add' && typeof op.title === 'string' && op.title.trim()) {
+              g.resolutions.push({
+                title: op.title.trim().slice(0, 80),
+                text: String(op.text || op.title).trim().slice(0, 1600),
+                by: String(op.by || h.姓名),
+                isCustom: true,
+                day: w.天数, time: w.时刻, turn: g.turn,
+                yes: Number.isInteger(op.yes) ? op.yes : 4,
+                no: Number.isInteger(op.no) ? op.no : 0,
+                effects: Array.isArray(op.effects) ? op.effects.map(String) : ['导演室修订生效']
+              })
+              changed = true
+            } else if (act === 'remove') {
+              const idx = Number.isInteger(op.index) ? op.index : g.resolutions.findIndex(r => op.title && r.title.includes(op.title))
+              if (idx >= 0 && idx < g.resolutions.length) { g.resolutions.splice(idx, 1); changed = true }
+            } else {
+              const idx = Number.isInteger(op.index) ? op.index : g.resolutions.findIndex(r => op.title && r.title.includes(op.title))
+              const rec = idx >= 0 ? g.resolutions[idx] : g.resolutions.at(-1)
+              if (rec) {
+                if (typeof op.title === 'string' && op.title.trim()) rec.title = op.title.trim().slice(0, 80)
+                if (typeof op.text === 'string' && op.text.trim()) rec.text = op.text.trim().slice(0, 1600)
+                if (typeof op.by === 'string' && op.by.trim()) rec.by = op.by.trim().slice(0, 40)
+                if (Array.isArray(op.effects)) rec.effects = op.effects.map(String)
+                changed = true
+              }
+            }
+          }
+          if (changed) {
+            g.resolutions = g.resolutions.slice(-14)
+            applied.push('修订生效决议')
+          }
+        }
+        // 5. 增改或解除程序约束
+        if (patch.restraintsPatch && typeof patch.restraintsPatch === 'object') {
+          g.restraints ??= {}
+          let rChanged = false
+          for (const [kName, val] of Object.entries(patch.restraintsPatch)) {
+            if (!Object.hasOwn(mMap, kName)) continue
+            if (val === null || val === false) {
+              if (g.restraints[kName]) { delete g.restraints[kName]; rChanged = true }
+            } else if (val && typeof val === 'object') {
+              g.restraints[kName] = {
+                title: String(val.title || '主席团程序约束').trim().slice(0, 60),
+                text: String(val.text || val.title || '重大行动须经主席团联署核准').trim().slice(0, 500),
+                turn: g.turn, day: w.天数
+              }
+              rChanged = true
+            }
+          }
+          if (rChanged) applied.push('调整程序约束')
+        }
+        // 6. 缔结或解除正式同盟
+        if (patch.pactsPatch && typeof patch.pactsPatch === 'object') {
+          g.pacts ??= {}
+          let pChanged = false
+          for (const [kName, val] of Object.entries(patch.pactsPatch)) {
+            if (!Object.hasOwn(mMap, kName)) continue
+            if (val === null || val === false) {
+              if (g.pacts[kName]) { delete g.pacts[kName]; pChanged = true }
+            } else if (val && typeof val === 'object') {
+              g.pacts[kName] = {
+                terms: String(val.terms || '共同进退与表决协同').trim().slice(0, 400),
+                turn: g.turn, day: w.天数
+              }
+              pChanged = true
+            }
+          }
+          if (pChanged) applied.push('调整同盟关系')
+        }
+        // 7. 调整委员态度 / 阴谋 / 威信 / 状态
+        if (patch.attitudePatch && typeof patch.attitudePatch === 'object') {
+          let aChanged = false
+          for (const [kName, cfg] of Object.entries(patch.attitudePatch)) {
+            const seatM = mMap[kName]
+            if (!seatM || !cfg || typeof cfg !== 'object') continue
+            if (Number.isFinite(Number(cfg.set))) { seatM.对玩家态度 = clamp(Math.round(Number(cfg.set))); aChanged = true }
+            else if (Number.isFinite(Number(cfg.delta)) && Number(cfg.delta) !== 0) { seatM.对玩家态度 = clamp(seatM.对玩家态度 + Math.round(Number(cfg.delta))); aChanged = true }
+            if (Number.isFinite(Number(cfg.scheme))) { seatM.阴谋进度 = Math.max(0, Math.min(100, Math.round(Number(cfg.scheme)))); aChanged = true }
+            if (Number.isFinite(Number(cfg.prestige))) { seatM.威信 = Math.max(0, Math.min(100, Math.round(Number(cfg.prestige)))); aChanged = true }
+            if (typeof cfg.status === 'string' && ['在任', '隔离审查', '辞职', '被捕'].includes(cfg.status.trim())) { seatM.状态 = cfg.status.trim(); aChanged = true }
+          }
+          if (aChanged) applied.push('校对委员状态')
+        }
+        // 8. 调整主角资源与代理主席授权
+        if (patch.resourcesPatch && typeof patch.resourcesPatch === 'object') {
+          const rp = patch.resourcesPatch
+          let resChanged = false
+          if (Number.isFinite(Number(rp.legality))) { money.合法性 = Math.max(0, Math.min(100, Math.round(Number(rp.legality)))); resChanged = true }
+          if (Number.isFinite(Number(rp.capital))) { money.政治资本 = Math.max(0, Math.min(100, Math.round(Number(rp.capital)))); resChanged = true }
+          if (Number.isFinite(Number(rp.ap)) && money.AP) { money.AP.当前 = Math.max(0, Math.min(money.AP.上限 || 3, Math.round(Number(rp.ap)))); resChanged = true }
+          if (Number.isFinite(Number(rp.tension))) { w.局势紧张度 = Math.max(0, Math.min(100, Math.round(Number(rp.tension)))); resChanged = true }
+          if (typeof rp.auth === 'boolean') { g.auth = rp.auth; resChanged = true }
+          if (resChanged) applied.push('校对中枢数值')
+        }
+        // 9. 设定或清除待处理突发危机
+        if (Object.hasOwn(patch, 'crisisPatch')) {
+          if (patch.crisisPatch === null || patch.crisisPatch === false || patch.crisisPatch === '') {
+            if (s.待处理事件) { s.待处理事件 = ''; applied.push('清除突发危机') }
+          } else if (typeof patch.crisisPatch === 'string' && patch.crisisPatch.trim()) {
+            s.待处理事件 = patch.crisisPatch.trim().slice(0, 200)
+            applied.push('修订突发危机')
+          }
+        }
+        // 10. 修改专属私聊记忆
+        if (patch.privateMemoryPatch && typeof patch.privateMemoryPatch === 'object') {
+          g.privateMemories ??= {}
+          let pmChanged = false
+          for (const [kName, txt] of Object.entries(patch.privateMemoryPatch)) {
+            if (Object.hasOwn(mMap, kName) && typeof txt === 'string') {
+              g.privateMemories[kName] = txt.trim().slice(0, 600)
+              pmChanged = true
+            }
+          }
+          if (pmChanged) applied.push('修订私聊记忆')
+        }
+        // 11. 追加客观编年记录
+        if (typeof patch.chronicleNote === 'string' && patch.chronicleNote.trim()) {
+          g.chronicle = [...(g.chronicle || []), '第' + w.天数 + '天 ' + w.时刻 + '｜导演室修订｜' + patch.chronicleNote.trim().slice(0, 120)].slice(-28)
+          applied.push('写入编年记录')
+        }
+        if (applied.length) {
+          guard(s)
+          council.sync(g)
         }
       }
       g.directorChat = [
