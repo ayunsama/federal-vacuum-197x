@@ -239,7 +239,7 @@ const TUTORIAL_STEPS=[
     heading:'一、政治与情报五大核心机关',
     cards:[
      ['1. 主席团会议厅（核心拉票与自拟决议）','查看当前议案与已生效决议。点击红木圆桌上的任意委员，可对比其「公开口风 vs 私下真实态度」及「政治压力条件」；可直接点「写修正案」（耗 5 政资锁票）、「暂停私谈」或发起「自拟决议表决」（如推举代理主席、限制保卫部须报批，通过后规则与 AI 双重强制执行）。'],
-     ['2. 联邦地图（26 席地方票仓与危机）','展示四大加盟共和国（五大湖/墨西哥湾/大平原/太平洋）的工业、工人、忠诚、铁路、代表团态度五维条与进京路线。当地爆发工潮或铁路中断时会出现红圈脉冲，可在面板内直接点「争取该团（1 AP）」或「稳控局势（5 政资）」。'],
+     ['2. 联邦地图（26 席地方票仓与危机）','展示四大加盟共和国（五大湖/墨西哥湾/大平原/太平洋）的工业、工人、忠诚、铁路、代表团态度五维条与赴首都交通线。当地爆发工潮或铁路中断时会出现红圈脉冲，可在面板内直接点「争取该团（1 AP）」或「稳控局势（5 政资）」。'],
      ['3. 人物关系网（4 层政敌推理图）','支持拖拽平移，可按「公开 / 流言 / 已知秘密 / 绝密未明」四层筛选 15 组政敌关系。点任意连线查看资源互需、政治债务、盟约期限与背叛隐患，帮你精准拆台或借力打力。'],
      ['4. 机密卷宗（证据链档案室）','管理所有查获黑料，展示来源、可信度与证据链拼合度。公开前强烈建议先点「核验卷宗」防伪造反噬；同链集齐实证可触发「联证爆破」重创对手；也可「交易卷宗」给第三方换赞成票，或交给当事人私下摊牌要挟。'],
      ['5. 中央简报（每日 6 段日程 + 8 渠道媒体）','查看当日清晨至深夜 6 段政治日程与推荐动作；对比《真理灯塔报》、广播、红机、地方电传、军方密报、保卫部遮挡档案、外交密电与境外短波 8 种口径，从互相矛盾的报道中识破烟雾弹。']
@@ -249,7 +249,7 @@ const TUTORIAL_STEPS=[
     heading:'二、强硬掀桌两大战术机关',
     cards:[
      ['6. 战术交锋（1v1 短兵相接面板）','当政治博弈撕破脸或进入近身对抗时打开。顶部可切换任意在任对手，直观对比双方 HP、体力 SP、防御、六维与敌方技能威胁；中央查看当前先攻对抗条，底部直接点击主角技能卡牌出招，或一键发动「抢占先攻」「战地整备」「双规隔离审查」。'],
-     ['7. 首都军推（华盛顿 1:25000 平面 2D 作战沙盘）','高精度 2D 首都作战图，含灰楼、联邦大厦、广播塔、电话总局、三号桥五大战略防区、双河水系、北方进京铁路与 NATO 军事兵牌。支持图层开关、放大缩小与拖拽平移；点选防区并悬停「强攻夺点 / 切断补给 / 政治策反」可实时预演进攻/包抄/渗透箭头并一键下令。']
+     ['7. 首都军推（华盛顿 1:25000 平面 2D 作战沙盘）','高精度 2D 首都作战图，含灰楼、联邦大厦、广播塔、电话总局、三号桥五大战略防区、双河水系、北方干线铁路与 NATO 军事兵牌。支持图层开关、放大缩小与拖拽平移；点选防区并悬停「强攻夺点 / 切断补给 / 政治策反」可实时预演进攻/包抄/渗透箭头并一键下令。']
     ]
    }
   ]
@@ -693,7 +693,7 @@ function status(){
  const apCur=Math.max(0,Math.min(6,Number(p.AP?.当前)||0))
  return `<aside class="status"><div class="box clock"><div class="days">${Array.from({length:7},(_,j)=>'<span class="'+(j+1===w.天数?'now':j<w.天数?'done':'')+'">0'+(j+1)+'</span>').join('')}</div><div class="between"><div class="meta">DAY 0${esc(w.天数)} · ${esc(w.时刻)} · ${esc(w.治丧倒计时小时)}H</div>${alertTag}</div><div class="chair">${img(data.people[g.i]?.id||'gregory')}<div><h3>${esc(h.姓名)}</h3><em>行动点　${'◆ '.repeat(apCur)}${'◇ '.repeat(Math.max(0,3-apCur))}</em></div></div><div class="funds">${Object.entries(p).filter(([k])=>k!=='AP').map(([k,v])=>'<span>'+esc(k)+'<b>'+esc(v)+'</b></span>').join('')}</div>${bar('局势紧张度',w.局势紧张度)}<small>主席团${g.auth?'已授权':'需4票'} · 全会${g.ratified?'已追认':'第7天需61票'}</small><details><summary>如何接班</summary>按每日日程推进：清晨读简报、上午批文核验、午后议场谈判并起草修正案、傍晚稳控地方票仓、深夜处理密谋与证据链。每次行动用 1 AP，用尽或休整推进 6 小时并回满。</details><div class="warn">${esc(s.待处理事件)}</div><button class="mobile" onclick="this.closest('aside').classList.toggle('show')">展开 / 收起政务侧栏</button></div>
  ${info('我方资源 · 个人能力',Object.entries(p).slice(1).map(([k,v])=>bar(k,v)).join('')+Object.entries(h.基础状态).map(([k,v])=>bar(k,v.当前,v.最大)).join('')+Object.entries({...h.属性,...h.六维}).map(([k,v])=>`<span class="chip">${esc(k)} ${esc(v)}</span>`).join('')+'<p>技能 · '+esc(Object.keys(h.技能).join('、'))+'</p>')}
- <div class="rivals"><div class="meta">主席团席位　/　地点 · 政敌AP · 口风 · 态度 · 阴谋 · 私聊</div>${Object.entries(s.主席团成员).map(([k,m])=>{const seat=g.seats?.[k];const loc=seat?.location||'联邦大厦';const same=m.状态==='在任'&&loc===(w.地点||'一号官邸');const res=g.restraints?.[k];const rap=seat?.ap??2,rapMax=seat?.apMax??2;const pid=data.people.find(a=>a.姓名===k)?.id||'gregory';const pCnt=(g.privateChats?.[k]||[]).length;const canChat=m.状态==='在任'&&!g.end;return `<div class="line" title="所在地点：${esc(loc)}｜政敌剩余行动点：${esc(rap)}/${esc(rapMax)}${res?'｜受决议约束：'+esc(res.title):''}｜政治压力：${esc(seat?.pressure||'')}">${img(pid)}<div>${esc(k.split('·').at(-1))} <span class="loc-tag ${same?'here':/匹兹堡|途中|未抵京/.test(loc)?'far':''}">${same?'同场·':''}${esc(loc)}</span><span class="loc-tag ${rap>0?'rap':'rap-zero'}" title="本 6 小时时段政敌剩余行动点">AP ${esc(rap)}/${esc(rapMax)}</span>${res?'<span class="loc-tag bound">受约束</span>':''}${canChat?`<button type="button" class="pc-mini-btn ${pCnt?'has-msg':''}" onclick="openPrivateChat('${esc(k)}')" title="打开与 ${esc(k)} 的一对一独立私聊小窗（0 AP，独立记忆）">${same?'密谈':'红机'}${pCnt?'·'+Math.ceil(pCnt/2):''}</button>`:''}<small>${esc(seat?.publicStance||m.状态)}${seat?.conditionMet?' · 已允条件':''}</small></div><em>${esc(m.对玩家态度)}</em><span class="bar" title="阴谋 ${esc(m.阴谋进度)}%"><i style="width:${pct(m.阴谋进度)}%"></i></span></div>`}).join('')}</div>
+ <div class="rivals"><div class="meta">主席团席位　/　地点 · 政敌AP · 口风 · 态度 · 阴谋 · 私聊</div>${Object.entries(s.主席团成员).map(([k,m])=>{const seat=g.seats?.[k];const loc=seat?.location||'联邦大厦';const same=m.状态==='在任'&&loc===(w.地点||'一号官邸');const res=g.restraints?.[k];const rap=seat?.ap??2,rapMax=seat?.apMax??2;const pid=data.people.find(a=>a.姓名===k)?.id||'gregory';const pCnt=(g.privateChats?.[k]||[]).length;const canChat=m.状态==='在任'&&!g.end;return `<div class="line" title="所在地点：${esc(loc)}｜政敌剩余行动点：${esc(rap)}/${esc(rapMax)}${res?'｜受决议约束：'+esc(res.title):''}｜政治压力：${esc(seat?.pressure||'')}">${img(pid)}<div>${esc(k.split('·').at(-1))} <span class="loc-tag ${same?'here':/匹兹堡|途中|未抵京|未抵华盛顿|未抵首都/.test(loc)?'far':''}">${same?'同场·':''}${esc(loc)}</span><span class="loc-tag ${rap>0?'rap':'rap-zero'}" title="本 6 小时时段政敌剩余行动点">AP ${esc(rap)}/${esc(rapMax)}</span>${res?'<span class="loc-tag bound">受约束</span>':''}${canChat?`<button type="button" class="pc-mini-btn ${pCnt?'has-msg':''}" onclick="openPrivateChat('${esc(k)}')" title="打开与 ${esc(k)} 的一对一独立私聊小窗（0 AP，独立记忆）">${same?'密谈':'红机'}${pCnt?'·'+Math.ceil(pCnt/2):''}</button>`:''}<small>${esc(seat?.publicStance||m.状态)}${seat?.conditionMet?' · 已允条件':''}</small></div><em>${esc(m.对玩家态度)}</em><span class="bar" title="阴谋 ${esc(m.阴谋进度)}%"><i style="width:${pct(m.阴谋进度)}%"></i></span></div>`}).join('')}</div>
  ${renderBlocsPanel(s.地方与部门票仓)}
  ${renderDossiersPanel(h.机密档案库,h.密谋承诺,g.lastAudience)}
  ${renderForeignPanel(s.境外态势,s.战区)}
@@ -1163,7 +1163,7 @@ function buildActionSpec(k){
    cost:apCost+'、5 政治资本',
    ok:'解除当地危机，全面拉升工业/工人/铁路/忠诚度，倾向 +14、紧张度 −4',
    fail:'地方官僚拖延塞责，工人情绪下滑',
-   risk:'需耗费 5 政治资本，适合用于化解罢工与进京受阻危机'
+   risk:'需耗费 5 政治资本，适合用于化解罢工与地方代表赴首都受阻危机'
   },
   '拉拢票仓':{
    cost:apCost,

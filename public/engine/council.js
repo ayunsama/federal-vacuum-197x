@@ -32,7 +32,7 @@
     { clause: '保留政务院外贸试点与紧急外汇调拨权', quote: '经济不稳，谁当主席都坐不稳。先把拨款与外贸试点写进修正案。', opposes: [4, 6] },
     { clause: '在《真理灯塔报》公开治丧委员会成员与工人代表列席权', quote: '如果要宣传口配合定调，就必须允许工人代表列席审查。', opposes: [1, 3] },
     { clause: '明文恢复主席团集体领导并限制特供配额', quote: '不能再出现一人独断。把集体领导写入决议，我才考虑附议。', opposes: [0, 1] },
-    { clause: '保障四大加盟共和国财政留成与铁路优先运力', quote: '地方代表坐夜车进京不是来当摆设的，财政和货运条文必须落纸。', opposes: [3] }
+    { clause: '保障四大加盟共和国财政留成与铁路优先运力', quote: '地方代表坐夜车赶来华盛顿不是来当摆设的，财政和货运条文必须落纸。', opposes: [3] }
   ]
 
   const forces = ['钢铁工人工会与州际货运商', '河港粮商和沿岸码头工会', '谷物合作社与铁路工会', '太平洋船厂和西部果农联盟']
@@ -43,7 +43,7 @@
     { industry: 59, labor: 52, loyalty: 45, rail: 61, crisis: '中部干线货运积压', routeStatus: '堪萨斯城专列受调度延误' },
     { industry: 66, labor: 60, loyalty: 40, rail: 72, crisis: '白鹰局西岸短波渗透', routeStatus: '西部代表乘民航班机待飞' }
   ]
-  const CRISIS_POOL = ['工厂罢工', '粮食运输紧张', '铁路中断', '部队调动传闻', '地方干部倒戈倾向', '白鹰局活动升级', '代表进京受阻']
+  const CRISIS_POOL = ['工厂罢工', '粮食运输紧张', '铁路中断', '部队调动传闻', '地方干部倒戈倾向', '白鹰局活动升级', '地方代表赴首都受阻']
 
   const EVIDENCE_CHAINS = {
     '维尔纳死亡延误疑云': [
@@ -70,11 +70,11 @@
   ]
 
   const CAPITAL_LOCATIONS = ['一号官邸', '联邦大厦', '灰楼', '中央广播塔', '近卫军基地', '十月工厂', '治丧大厅', '红星广场']
-  const EARLY_LOCATIONS = ['一号官邸', '一号官邸', '近卫军基地', '一号官邸', '中央广播塔', '一号官邸', '匹兹堡（未抵京）']
+  const EARLY_LOCATIONS = ['一号官邸', '一号官邸', '近卫军基地', '一号官邸', '中央广播塔', '一号官邸', '匹兹堡（未抵华盛顿）']
   const CAPITAL_HOME_LOCATIONS = ['联邦大厦', '灰楼', '近卫军基地', '联邦大厦', '中央广播塔', '治丧大厅', '联邦大厦']
 
   function isOffCapital(loc) {
-    return /匹兹堡|途中|未抵京/.test(String(loc || ''))
+    return /匹兹堡|途中|未抵京|未抵华盛顿|未抵首都/.test(String(loc || ''))
   }
 
   function ensureLocations(g, names) {
@@ -105,7 +105,7 @@
 
     if (isCongressAction && w.地点 !== '联邦大厦') {
       w.地点 = '联邦大厦'
-      alerts.push('会场转移 · 中央全会在联邦大厦召开，你与在京委员齐聚大会堂')
+      alerts.push('会场转移 · 中央全会在联邦大厦召开，你与在华盛顿的委员齐聚大会堂')
     } else if (isCouncilVenueAction && w.地点 !== meetingVenue) {
       w.地点 = meetingVenue
       alerts.push('会场转移 · 主席团紧急会议改至「' + meetingVenue + '」召开')
@@ -115,13 +115,13 @@
       const idx = names.indexOf(n)
       const prevLoc = g.locations[n]
       if (a.状态 !== '在任') { g.locations[n] = '灰楼（软禁审查）'; continue }
-      // 斯通进京时间线：第1天前期在匹兹堡，第1天中后期上专列，第2天正式抵京
+      // 斯通赴首都时间线：第1天前期在匹兹堡，第1天中后期上专列，第2天正式抵达华盛顿
       if (idx === 6 && isOffCapital(prevLoc)) {
         if (w.天数 >= 2) {
           g.locations[n] = meetingVenue === '一号官邸' && isCouncilVenueAction ? '一号官邸' : '联邦大厦'
           alerts.push('行踪动向 · ' + n + '已乘专机/专列抵达华盛顿「' + g.locations[n] + '」')
-        } else if (w.治丧倒计时小时 <= 156 && prevLoc !== '进京专列（途中）') {
-          g.locations[n] = '进京专列（途中）'
+        } else if (w.治丧倒计时小时 <= 156 && prevLoc !== '赴首都专列（途中）') {
+          g.locations[n] = '赴首都专列（途中）'
           alerts.push('行踪动向 · ' + n + '已离开匹兹堡，正乘专列赶赴华盛顿')
         }
         continue
@@ -752,7 +752,7 @@
       if (p.labor < 40 || p.industry < 45 || p.rail < 50) {
         if (p.crisis === '局势暂稳' || rand(100) < 35) {
           p.crisis = CRISIS_POOL[rand(CRISIS_POOL.length)]
-          p.routeStatus = p.rail < 50 ? '铁路干线受阻，代表进京推迟' : '专列正加急核验通行证'
+          p.routeStatus = p.rail < 50 ? '铁路干线受阻，地方代表赴首都推迟' : '专列正加急核验通行证'
           p.score = limit(p.score - 4)
           alerts.push(p.name + '爆发「' + p.crisis + '」（工业 ' + p.industry + ' / 工人 ' + p.labor + ' / 铁路 ' + p.rail + '）')
         }
@@ -828,7 +828,7 @@
     issue.time = w.时刻
     issue.tension = w.局势紧张度
     issue.headline = g.end || [
-      '首都机关取消休假，一切政务照常运转', '配给站延长开放时间，首都秩序井然', '讣告正式刊发，四大共和国代表分批进京',
+      '首都机关取消休假，一切政务照常运转', '配给站延长开放时间，首都秩序井然', '讣告正式刊发，四大共和国代表分批抵达首都',
       '治丧日程进入议程审议，主席团密集磋商', '地方代表集中会商，工业与粮运议题升温', '全会前夕，秘书处全面核对代表团名单', '中央全会今日举行，联邦迎来历史抉择'
     ][d - 1]
     issue.wire = key.name + '来电　' + key.force + '要求' + key.issue + '（当前状态：' + key.crisis + '｜工业 ' + key.industry + ' / 工人 ' + key.labor + ' / 铁路 ' + key.rail + '）。地方席位 ' + key.seats + '，倾向 ' + key.score + '。' + (ext.最新外情 || '')
@@ -839,7 +839,7 @@
       { id: 'paper', name: '《真理灯塔报》', style: 'newspaper', tag: '官方口径 · 宣传', reliability: '偏粉饰', text: '【头版社论】' + issue.headline + '。首都各工厂超额完成轮班指标，四大加盟共和国一致致电中央表达团结。' },
       { id: 'radio', name: '首都中央广播', style: 'radio', tag: '即时播报', reliability: '半官方', text: '截至 ' + w.时刻 + '，治丧倒计时剩余 ' + w.治丧倒计时小时 + ' 小时。联邦大厦周边实行临时交通管制，请市民凭通行证通行。' },
       { id: 'redphone', name: '红色电话简报', style: 'typewriter', tag: '书记处内参', reliability: '高可信', text: issue.secretary + (g.motion?.clauses?.length ? ' 当前议案已附加 ' + g.motion.clauses.length + ' 条修正条款。' : ' 主席团多名委员仍在等待实质性条件让步。') },
-      { id: 'telegram', name: '地方加密电报', style: 'teletype', tag: '一线实情', reliability: '高可信', text: issue.wire + ' 进京路线：' + key.routeStatus + '。' },
+      { id: 'telegram', name: '地方加密电报', style: 'teletype', tag: '一线实情', reliability: '高可信', text: issue.wire + ' 赴首都通道：' + key.routeStatus + '。' },
       { id: 'military', name: '军方警备密报', style: 'military', tag: '机密 · 军情', reliability: '高可信', text: '首都警备区战备指数随紧张度（' + w.局势紧张度 + '）上调。三号桥与广播塔哨位已换岗，' + (w.局势紧张度 >= 60 ? '部分近卫营级单位进入一级待命，随时可触发军推。' : '暂未发现装甲部队越线调动。') },
       { id: 'security', name: '保卫部内线简报', style: 'redacted', tag: '绝密 · 遮挡件', reliability: '含隐瞒', text: '监控显示【已遮挡】名委员于昨晚频密通话。' + (rivalPlot >= 45 ? rivalName + ' 近期串联密度异常升高，疑似在暗中筹划联合动作。' : '二楼档案封存尚无外泄报告，但电话总局值班记录存在缺页。') },
       { id: 'diplomacy', name: '外交部密码电报', style: 'cipher', tag: '涉外动向', reliability: '待研判', text: Object.entries(ext).map(([k, v]) => k + '：' + v).join('；') + '。西欧财团与欧陆红星均在试探新领导班子的对外路线。' },
