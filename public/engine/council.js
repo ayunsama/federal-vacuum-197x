@@ -423,7 +423,7 @@
       money.政治资本 -= cost
       const ok = roll('手腕')
       m[who].对玩家态度 = limit(m[who].对玩家态度 + (ok ? (fragile ? 16 : 20) : -6))
-      const customTerms = String(b.text || '').trim().slice(0, 120)
+      const customTerms = String(b.text || '').trim().slice(0, 400)
       const curAction = g.actionTurn ?? g.turn
       if (ok) g.pacts[who] = {
         turn: g.turn + 1,
@@ -441,7 +441,7 @@
       money.政治资本 -= 5
       const p = g.profiles[who]
       const ok = roll('手腕')
-      const customClause = String(b.text || '').trim().slice(0, 120)
+      const customClause = String(b.text || '').trim().slice(0, 400)
       const clauseText = customClause || p.pressure
       if (ok) {
         p.conditionMet = true
@@ -533,7 +533,7 @@
     }
 
     if (kind === '主席团表决') {
-      const customText = String(b.text || '').trim().slice(0, 260)
+      const customText = String(b.text || '').trim().slice(0, 1200)
       const isCustom = !!customText
 
       // 预先识别自定义决议的目标与意图，避免被立案审查对象给自己投赞成票，且防止否定句误杀
@@ -572,7 +572,7 @@
 
       // 优先采用后台模型提炼的正式公文级决议标题；无模型或模型未给出时通过规则归纳为规范议案名，绝不生硬截断玩家口语对话
       const cleanTitle = s => String(s || '').replace(/[()（）,，=<>@;\r\n《》「」"“”‘’']/g, '').replace(/\s+/g, '').trim()
-      const aiTitle = isCustom ? cleanTitle(aiIntent.title).slice(0, 22) : ''
+      const aiTitle = isCustom ? cleanTitle(aiIntent.title).slice(0, 48) : ''
       const shortNames = targets.map(n => n.split('·').at(-1)).slice(0, 2).join('、')
       let fallbackTitle = ''
       if (isCustom) {
@@ -593,7 +593,7 @@
       const motionTitle = isCustom
         ? (aiTitle.length >= 4 ? aiTitle : fallbackTitle)
         : (cleanTitle(g.motion?.title) || '推举治丧主席')
-      const aiSummary = isCustom && typeof aiIntent.summary === 'string' ? aiIntent.summary.trim().slice(0, 140) : ''
+      const aiSummary = isCustom && typeof aiIntent.summary === 'string' ? aiIntent.summary.trim().slice(0, 600) : ''
       const motionText = isCustom ? (aiSummary || customText) : (g.motion?.text || '')
 
       const previous = Object.fromEntries(Object.entries(m).map(([n, v]) => [n, v.对玩家态度]))
@@ -650,7 +650,7 @@
           const owner = targets[0] || h.姓名
           g.motion.version = (g.motion.version || 1) + 1
           g.motion.clauses = g.motion.clauses.filter(c => c.by !== owner)
-          g.motion.clauses.push({ by: owner, condition: customText.slice(0, 100), turn: g.turn + 1 })
+          g.motion.clauses.push({ by: owner, condition: customText.slice(0, 400), turn: g.turn + 1 })
           g.motion.text = '《治丧与交接程序修正案 v' + g.motion.version + '》：' + g.motion.clauses.map(c => '【' + c.by.split('·').at(-1) + '条文】' + c.condition).join('；') + '。'
           for (const tn of targets) {
             if (!g.profiles[tn].conditionMet) {
@@ -887,8 +887,8 @@
       else type = 'ally_joint_law'
     }
     if (type === 'ally_restraint_enemy' && !target) type = !g.auth ? 'ally_nominate' : 'ally_joint_law'
-    let title = String(spec?.title || '').trim().slice(0, 28)
-    let text = String(spec?.text || '').trim().slice(0, 140)
+    let title = String(spec?.title || '').trim().slice(0, 60)
+    let text = String(spec?.text || '').trim().slice(0, 1200)
     let passHint = ''
     if (type === 'ally_nominate') {
       if (!title) title = '联名推举' + playerShort + '出任代理主席'
