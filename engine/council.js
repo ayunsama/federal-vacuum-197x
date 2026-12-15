@@ -1357,19 +1357,38 @@
     const playerShort = h.姓名.split('·').at(-1)
     const sponsorShort = sponsor.split('·').at(-1)
     const wantedType = spec?.type || ''
-    let target = (spec?.target && m[spec.target]?.状态 === '在任' && spec.target !== sponsor) ? spec.target : findStrongestEnemy(g, sponsor, recentContacts)
     let type = wantedType
-    if (type === 'ally_nominate' && g.auth) type = target ? 'ally_restraint_enemy' : 'ally_joint_law'
-    if (!['ally_nominate', 'ally_restraint_enemy', 'ally_joint_law'].includes(type)) {
-      if (!g.auth && !isMotionOnCooldown(g, 'ally_nominate')) type = 'ally_nominate'
-      else if (target) type = 'ally_restraint_enemy'
-      else if (!isMotionOnCooldown(g, 'ally_joint_law::' + sponsor)) type = 'ally_joint_law'
-      else return null
+    let target = (spec?.target && m[spec.target]?.状态 === '在任' && spec.target !== sponsor) ? spec.target : findStrongestEnemy(g, sponsor, recentContacts)
+    const allowedAllyTypes = ['ally_nominate', 'ally_restraint_enemy', 'ally_joint_law', 'ally_plenum_pact', 'ally_stabilize_order', 'ally_redbox_probe']
+    const rb = ensureRedBox(g)
+    const hasLockedKey = !!(rb?.keys && Object.values(rb.keys).some(k => !k.owned))
+    const canRedboxProbe = (rb?.status === 'sealed' || hasLockedKey) && !isMotionOnCooldown(g, 'ally_redbox_probe')
+    const ext = g.sd.境外态势 || {}
+    const maxForeign = Math.max(ext.罗斯拉维亚战备 || 0, ext.瓦尔登工潮 || 0, ext.西欧金融渗透 || 0)
+    const canStabilize = ((w.局势紧张度 || 0) >= 48 || maxForeign >= 40) && !isMotionOnCooldown(g, 'ally_stabilize_order')
+    const canPlenumPact = w.天数 >= 3 && !isMotionOnCooldown(g, 'ally_plenum_pact::' + sponsor)
+    const jointReady = !isMotionOnCooldown(g, 'ally_joint_law::' + sponsor)
+
+    const pickAutoAllyType = () => {
+      if (!g.auth && !isMotionOnCooldown(g, 'ally_nominate')) return 'ally_nominate'
+      if (target) return 'ally_restraint_enemy'
+      const latePool = []
+      if (canPlenumPact) latePool.push('ally_plenum_pact')
+      if (canRedboxProbe) latePool.push('ally_redbox_probe')
+      if (canStabilize) latePool.push('ally_stabilize_order')
+      if (jointReady && !p.conditionMet) latePool.unshift('ally_joint_law')
+      else if (jointReady && latePool.length === 0) latePool.push('ally_joint_law')
+      return latePool.length ? latePool[rand(latePool.length)] : ''
+    }
+
+    if (type === 'ally_nominate' && g.auth) type = pickAutoAllyType()
+    if (!allowedAllyTypes.includes(type)) {
+      type = pickAutoAllyType()
+      if (!type) return null
     }
     if (type === 'ally_restraint_enemy' && !target) {
-      if (!g.auth && !isMotionOnCooldown(g, 'ally_nominate')) type = 'ally_nominate'
-      else if (!isMotionOnCooldown(g, 'ally_joint_law::' + sponsor)) type = 'ally_joint_law'
-      else return null
+      type = pickAutoAllyType()
+      if (!type) return null
     }
     if (type === 'ally_joint_law' && !spec?.title && isMotionOnCooldown(g, 'ally_joint_law::' + sponsor)) return null
     if (!spendRivalAP(g, sponsor, 1)) return null
@@ -1385,8 +1404,20 @@
       if (!title) title = '联名限制' + targetShort + '系越权法案'
       if (!text) text = sponsor + '与我方联名动议：在最高主席产生前，' + target + '所属部门一切人事、抓捕与紧急调度指令须经主席团联署核准。'
       passHint = '同盟提案 · 若通过：对' + targetShort + '施加程序约束（阴谋 −15、威信 −6），我方合法性 +6、' + sponsorShort + '态度 +6'
+    } else if (type === 'ally_plenum_pact') {
+      if (!title) title = '联合统筹中央全会席位与地方稳控动议'
+      if (!text) text = sponsor + '联名提请主席团在全会召开前夕统筹协调中央系统与四大加盟共和国代表团，保障铁路煤粮运输及 120 席规范议程，确保中枢平稳接班。'
+      passHint = '同盟冲刺提案 · 若通过：' + (p.bloc || '对应票仓') + '倾向 +10、地方工业诸侯（含四省）倾向 +8、我方政治资本 +8 / 合法性 +4'
+    } else if (type === 'ally_stabilize_order') {
+      if (!title) title = '平抑首都戒备与保供稳市联合声明'
+      if (!text) text = sponsor + '与我方联名呼吁各军警与内卫单位解除过度戒严，确保华盛顿面包配给站供应并重启对外克制对话，迅速稳住社会预期。'
+      passHint = '同盟维稳提案 · 若通过：局势紧张度 −12、我方合法性 +8 / 军警控制 +6，并压低当前最高外部压力 −10'
+    } else if (type === 'ally_redbox_probe') {
+      if (!title) title = '联合彻查官邸遗嘱与红匣子核验案'
+      if (!text) text = sponsor + '联名主张恪守 1962 年白令海危机后立下的三方核验铁律，由主席团联席彻查一号官邸红匣子钥匙去向与先主席遗嘱原件，平息高层流言。'
+      passHint = '同盟密档提案 · 若通过：解锁 1 把红匣子核验密钥（全齐则合法性 +10）、合法性 +6、未结盟在任对手阴谋 −8'
     } else {
-      if (!title) title = '联名制定《' + sponsorShort + '—' + playerShort + '共同施政纲领》'
+      if (!title) title = '联名制定「' + sponsorShort + '—' + playerShort + '共同施政纲领」'
       if (!text) text = sponsor + '提议与我方共同立法，将「' + (p.pressure || p.goal || '双方共同政治纲领') + '」正式写入主席团联合决议，巩固同盟执政路线。'
       passHint = '同盟提案 · 若通过：满足' + sponsorShort + '核心条件、态度 +10，我方合法性 +8、政治资本 +5，并拉动对应票仓 +10'
     }
@@ -1792,7 +1823,59 @@
           money.合法性 = Math.min(100, money.合法性 + 6)
           m[motion.sponsor].对玩家态度 = limit(m[motion.sponsor].对玩家态度 + 6)
           effects.push(motion.target.split('·').at(-1) + '受决议约束（阴谋 −15、威信 −6），我方合法性 +6')
+        } else if (motion.type === 'ally_plenum_pact') {
+          markMotionCooldown(g, 'ally_plenum_pact::' + motion.sponsor, '', 10, 2)
+          money.政治资本 = Math.min(100, money.政治资本 + 8)
+          money.合法性 = Math.min(100, money.合法性 + 4)
+          m[motion.sponsor].对玩家态度 = limit(m[motion.sponsor].对玩家态度 + 8)
+          const allyBloc = g.profiles?.[motion.sponsor]?.bloc
+          const blocStore = g.sd.地方与部门票仓
+          if (allyBloc && blocStore?.[allyBloc]) blocStore[allyBloc].倾向 = limit(blocStore[allyBloc].倾向 + 10)
+          if (blocStore?.[local] && allyBloc !== local) blocStore[local].倾向 = limit(blocStore[local].倾向 + 8)
+          if (Array.isArray(g.provinces)) {
+            for (const pv of g.provinces) {
+              pv.score = limit(pv.score + 8)
+              pv.loyalty = clamp0100((pv.loyalty || 50) + 6)
+            }
+          }
+          effects.push('全会统筹落地：政治资本 +8、合法性 +4、' + (allyBloc || '关联票仓') + ' +10、地方四省倾向 +8')
+        } else if (motion.type === 'ally_stabilize_order') {
+          markMotionCooldown(g, 'ally_stabilize_order', '', 10, 2)
+          w.局势紧张度 = clamp0100((w.局势紧张度 || 0) - 12)
+          money.合法性 = Math.min(100, money.合法性 + 8)
+          money.军警控制 = Math.min(100, (money.军警控制 || 0) + 6)
+          m[motion.sponsor].对玩家态度 = limit(m[motion.sponsor].对玩家态度 + 6)
+          const ext = g.sd.境外态势 || {}
+          const topExt = ['罗斯拉维亚战备', '瓦尔登工潮', '西欧金融渗透']
+            .map(k => [k, Number(ext[k] || 0)])
+            .sort((x, y) => y[1] - x[1])[0]
+          let extNote = ''
+          if (topExt && topExt[1] > 0) {
+            ext[topExt[0]] = clamp0100(topExt[1] - 10)
+            extNote = '、' + topExt[0] + ' −10'
+          }
+          effects.push('联合维稳落地：紧张度 −12、合法性 +8、军警控制 +6' + extNote)
+        } else if (motion.type === 'ally_redbox_probe') {
+          markMotionCooldown(g, 'ally_redbox_probe', '', 12, 2)
+          const rb = ensureRedBox(g)
+          const lockedKey = rb?.keys ? Object.values(rb.keys).find(k => !k.owned) : null
+          let keyNote = ''
+          if (lockedKey) {
+            lockedKey.owned = true
+            lockedKey.source = motion.sponsor.split('·').at(-1) + '联名决议移交'
+            keyNote = '解锁红匣子「' + lockedKey.name + '」、'
+          } else {
+            money.合法性 = Math.min(100, money.合法性 + 6)
+            keyNote = '三钥齐备获合法性额外 +6、'
+          }
+          money.合法性 = Math.min(100, money.合法性 + 6)
+          m[motion.sponsor].对玩家态度 = limit(m[motion.sponsor].对玩家态度 + 8)
+          for (const [n, a] of Object.entries(m)) {
+            if (a.状态 === '在任' && !g.pacts?.[n] && n !== motion.sponsor) a.阴谋进度 = Math.max(0, (a.阴谋进度 || 0) - 8)
+          }
+          effects.push('红匣子协同核验：' + keyNote + '合法性 +6、非盟友对手阴谋 −8')
         } else {
+          markMotionCooldown(g, 'ally_joint_law::' + motion.sponsor, '', 16, 3)
           if (g.seats?.[motion.sponsor]) g.seats[motion.sponsor].conditionMet = true
           money.合法性 = Math.min(100, money.合法性 + 8)
           money.政治资本 = Math.min(100, money.政治资本 + 5)

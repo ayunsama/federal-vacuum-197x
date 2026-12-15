@@ -2240,6 +2240,15 @@ function play(i=g.log.length-1){
    const tgtShort=(pm.target||'敌对委员').split('·').at(-1)
    passEff=`<ul><li>对 <b>${esc(tgtShort)}</b> 施加程序约束，其<b>阴谋 −15、威信 −6</b></li><li>我方<b>合法性 +6</b>，${esc(sponsorShort)} 态度 +6</li><li>若对方后续违反禁令擅自暗动，将大概率遭程序截获曝光</li></ul>`
    failEff=`<ul><li>未能锁定目标越权行为，对方仍可在幕后自由活动</li><li>同盟联名提案未过半（若我方投反对，${esc(sponsorShort)} 态度 −12）</li></ul>`
+  }else if(pm.type==='ally_plenum_pact'){
+   passEff=`<ul><li><b>${esc(sponsorShort)}</b> 联合造势：其对应系统票仓 <b>+10</b>、四大加盟共和国倾向 <b>+8</b></li><li>我方<b>政治资本 +8、合法性 +4</b>，${esc(sponsorShort)} 态度 +8</li><li>直接抬升第 7 天中央全会 120 席胜率</li></ul>`
+   failEff=`<ul><li>全会联席筹备动议未获通过，票仓暂维持现状</li><li>若我方投反对否决盟友提案，${esc(sponsorShort)} 态度 −12</li></ul>`
+  }else if(pm.type==='ally_stabilize_order'){
+   passEff=`<ul><li>迅速压低<b>局势紧张度 −12</b>，我方<b>合法性 +8、军警控制 +6</b></li><li>同步压减当前最高外部压力指标（战备/工潮/金融渗透）<b>−10</b></li><li>写入稳定秩序联合声明，${esc(sponsorShort)} 态度 +6</li></ul>`
+   failEff=`<ul><li>首都戒备与外患降温举措搁浅</li><li>若我方投反对否决盟友提案，${esc(sponsorShort)} 态度 −12</li></ul>`
+  }else if(pm.type==='ally_redbox_probe'){
+   passEff=`<ul><li>主席团督查核验：直接解锁 <b>1 把红匣子核验密钥</b>（若三钥已齐则额外加合法性 +6）</li><li>我方<b>合法性 +6</b>，在任非盟友对手<b>阴谋 −8</b>，${esc(sponsorShort)} 态度 +8</li><li>加速抢占先主席政治遗嘱的正统解释权</li></ul>`
+   failEff=`<ul><li>红匣子联合核验案暂未过半，钥匙仍分散于各系统</li><li>若我方投反对否决盟友提案，${esc(sponsorShort)} 态度 −12</li></ul>`
   }else if(pm.type==='ally_joint_law'){
    passEff=`<ul><li>满足 <b>${esc(sponsorShort)}</b> 核心政治诉求，其<b>态度 +10</b></li><li>我方<b>合法性 +8、政治资本 +5</b>，并拉动其对应全会票仓 <b>+10</b></li><li>正式写入共同执政决议，巩固长线同盟</li></ul>`
    failEff=`<ul><li>共同立法未能过半落地，对应票仓与政治红利落空</li><li>若我方投反对否决盟友提案，${esc(sponsorShort)} 态度 −12</li></ul>`
@@ -2273,7 +2282,7 @@ function play(i=g.log.length-1){
     <div class="bs-sponsor-col">${pmSponsorObj?img(pmSponsorObj.id):''}</div>
     <div class="bs-agenda-body">
      <div class="bs-agenda-meta">提案席位：<b>${esc(pm.sponsor)}</b>　｜　表决范围：主席团在任 ${totalSeats} 席（≥ ${majorityThr} 票生效）</div>
-     <h3 class="bs-title">《${esc(pm.title)}》</h3>
+     <h3 class="bs-title">《${esc(String(pm.title||'').replace(/《/g,'「').replace(/》/g,'」'))}》</h3>
      ${clausesHtml}
     </div>
    </div>
