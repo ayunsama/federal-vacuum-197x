@@ -226,9 +226,9 @@ http.createServer(async (req, res) => {
       return
     }
     const f = pathname === '/' ? 'index.html' : pathname.slice(1)
-    check(/^(index\.html|app\.js|council\.js|tts\.js|bgm\.js|council\.css|style\.css|web-host\.js|engine\/[A-Za-z0-9_-]+\.js|vendor\/[A-Za-z0-9._-]+\.js|models\/[A-Za-z0-9_.-]+\.glb|img\/[A-Za-z0-9_/-]+\.(png|jpg|jpeg|webp)|art197x\/[A-Za-z0-9_/-]+\.(png|jpg|jpeg|webp|svg|glb|hdr)|desk-v3\/[A-Za-z0-9_/-]+\.(css|js|webp|png|svg)|audio\/[A-Za-z0-9_-]+\.(mp3|ogg|wav))$/.test(f) && !f.includes('..') && fs.existsSync('public/' + f), '未找到')
+    check(/^(index\.html|app\.js|council\.js|combat-fx\.js|tts\.js|bgm\.js|council\.css|style\.css|combat-fx\.css|web-host\.js|engine\/[A-Za-z0-9_-]+\.js|vendor\/[A-Za-z0-9._-]+\.js|models\/[A-Za-z0-9_.-]+\.glb|img\/[A-Za-z0-9_/-]+\.(png|jpg|jpeg|webp)|art197x\/[A-Za-z0-9_/-]+\.(png|jpg|jpeg|webp|svg|glb|hdr)|desk-v3\/[A-Za-z0-9_/-]+\.(css|js|webp|png|svg)|presidium\/[A-Za-z0-9_/-]+\.(webp|mp4|wav|png|jpg)|audio\/[A-Za-z0-9_-]+\.(mp3|ogg|wav))$/.test(f) && !f.includes('..') && fs.existsSync('public/' + f), '未找到')
     const ext = f.split('.').pop()
-    res.setHeader('Content-Type', ({ js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', html: 'text/html; charset=utf-8', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', svg: 'image/svg+xml', glb: 'model/gltf-binary', hdr: 'application/octet-stream', mp3: 'audio/mpeg', ogg: 'audio/ogg', wav: 'audio/wav' })[ext])
+    res.setHeader('Content-Type', ({ js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', html: 'text/html; charset=utf-8', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', svg: 'image/svg+xml', glb: 'model/gltf-binary', hdr: 'application/octet-stream', mp4: 'video/mp4', mp3: 'audio/mpeg', ogg: 'audio/ogg', wav: 'audio/wav' })[ext])
     res.end(fs.readFileSync('public/' + f))
   } catch (e) {
     res.writeHead(400, { 'Content-Type': 'application/json' })

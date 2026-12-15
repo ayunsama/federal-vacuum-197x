@@ -26,7 +26,7 @@ function collectAssets() {
     }
   }
   addFile('tts-service.cjs')
-  for (const dir of ['data', 'public', 'public/engine', 'public/vendor', 'public/models', 'public/img', 'public/img/ui', 'public/desk-v3', 'public/desk-v3/art', 'public/art197x/menu', 'public/art197x/ui', 'public/art197x/textures', 'public/art197x/icons', 'public/audio']) {
+  for (const dir of ['data', 'public', 'public/engine', 'public/vendor', 'public/models', 'public/img', 'public/img/ui', 'public/desk-v3', 'public/desk-v3/art', 'public/art197x/menu', 'public/art197x/ui', 'public/art197x/textures', 'public/art197x/icons', 'public/presidium/art', 'public/presidium/web', 'public/presidium/portraits', 'public/presidium/sound', 'public/presidium/rolls', 'public/presidium/still', 'public/audio']) {
     const absDir = path.join(ROOT, dir)
     if (!fs.existsSync(absDir)) continue
     for (const f of fs.readdirSync(absDir)) {
@@ -262,6 +262,7 @@ const MIME = {
   js: 'text/javascript; charset=utf-8',
   css: 'text/css; charset=utf-8',
   svg: 'image/svg+xml',
+  mp4: 'video/mp4',
   html: 'text/html; charset=utf-8',
   png: 'image/png',
   jpg: 'image/jpeg',
@@ -321,7 +322,7 @@ http.createServer(async (req, res) => {
     }
     const f = pathname === '/' ? 'index.html' : pathname.slice(1);
     const assetKey = 'public/' + f;
-    check(/^(index\\.html|app\\.js|council\\.js|tts\\.js|bgm\\.js|council\\.css|style\\.css|web-host\\.js|engine\\/[A-Za-z0-9_-]+\\.js|vendor\\/[A-Za-z0-9._-]+\\.js|models\\/[A-Za-z0-9_.-]+\\.glb|img\\/[A-Za-z0-9_\\/-]+\\.(png|jpg|jpeg|webp)|art197x\\/[A-Za-z0-9_\\/-]+\\.(png|jpg|jpeg|webp|svg|glb|hdr)|desk-v3\\/[A-Za-z0-9_\\/-]+\\.(css|js|webp|png|svg)|audio\\/[A-Za-z0-9_-]+\\.(mp3|ogg|wav))$/.test(f) && !f.includes('..') && ASSET_KEYS.has(assetKey), '未找到');
+    check(/^(index\\.html|app\\.js|council\\.js|combat-fx\\.js|tts\\.js|bgm\\.js|council\\.css|style\\.css|combat-fx\\.css|web-host\\.js|engine\\/[A-Za-z0-9_-]+\\.js|vendor\\/[A-Za-z0-9._-]+\\.js|models\\/[A-Za-z0-9_.-]+\\.glb|img\\/[A-Za-z0-9_\\/-]+\\.(png|jpg|jpeg|webp)|art197x\\/[A-Za-z0-9_\\/-]+\\.(png|jpg|jpeg|webp|svg|glb|hdr)|desk-v3\\/[A-Za-z0-9_\\/-]+\\.(css|js|webp|png|svg)|presidium\\/[A-Za-z0-9_\\/-]+\\.(webp|mp4|wav|png|jpg)|audio\\/[A-Za-z0-9_-]+\\.(mp3|ogg|wav))$/.test(f) && !f.includes('..') && ASSET_KEYS.has(assetKey), '未找到');
     const ext = f.split('.').pop();
     res.setHeader('Content-Type', MIME[ext] || 'application/octet-stream');
     res.end(readBin(assetKey));

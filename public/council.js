@@ -630,7 +630,7 @@ function combatPanel(initialTarget = '') {
             <div class="fc-bar sp"><i style="width:${pct(mSP.当前, mSP.最大)}%"></i></div>
           </div>
           <div class="fc-stats">${Object.entries(m.六维 || {}).map(([k, v]) => `<span>${esc(k)} <b>${esc(v)}</b></span>`).join('')}</div>
-          ${rivalSkills.length ? `<div class="rival-threats"><div class="meta">对手已知战术技能威胁</div>${rivalSkills.map(([sn, sk]) => `<div class="rt-item"><b>${esc(sn)}</b><em>${esc(sk.类型 || '技能')} · ${esc(sk.属性 || '')}${sk.骰式 ? ' · ' + esc(sk.骰式) : ''}</em><p>${esc(sk.效果 || sk.说明 || '')}</p></div>`).join('')}</div>` : ''}
+          ${rivalSkills.length ? `<div class="rival-threats"><div class="meta">对手已知战术技能威胁</div>${rivalSkills.map(([sn, sk]) => `<div class="rt-item">${window.FedCombatFx?.art(sn,sk.类型)||''}<b>${esc(sn)}</b><em>${esc(sk.类型 || '技能')} · ${esc(sk.属性 || '')}${sk.骰式 ? ' · ' + esc(sk.骰式) : ''}</em><p>${esc(sk.效果 || sk.说明 || '')}</p></div>`).join('')}</div>` : ''}
         </div>
       </div>
 
@@ -649,7 +649,7 @@ function combatPanel(initialTarget = '') {
             const kindCls = /攻击/.test(sk.类型) ? 'atk' : /控制/.test(sk.类型) ? 'ctrl' : /恢复/.test(sk.类型) ? 'heal' : 'tac'
             return `<button type="button" class="skill-card ${kindCls}" data-skill="${esc(sn)}" ${g.end || targetDead || lowSp ? 'disabled' : ''}>
               <div class="between"><span class="sk-badge ${kindCls}">${esc(sk.类型 || '技能')}</span><small class="${lowSp ? 'bad' : ''}">耗体力 ${cost}</small></div>
-              <b>${esc(sn)}</b>
+              ${window.FedCombatFx?.art(sn,sk.类型)||''}<b>${esc(sn)}</b>
               <div class="sk-meta">判定：${esc(sk.属性 || '综合')}${sk.骰式 ? ' · 骰式 ' + esc(sk.骰式) : ''}</div>
               <p>${esc(sk.效果 || sk.说明 || '对目标发动政治或战术压制')}</p>
             </button>`
