@@ -844,7 +844,8 @@ function renderDossiersPanel(lib,pacts,lastAudience){
  }).join(''):'<div class="sb-empty">暂无在库机密卷宗</div>'
  const pactList=Object.entries(pacts||{})
  const recruitedMap=g?.recruitedPawns||{},pawnSpecs=g?.pawnSpecs||{}
- const pawnHtml=Object.keys(recruitedMap).length?`<div class="sb-pacts"><div class="sb-subhead">已收编中枢实权棋子（${Object.keys(recruitedMap).length}/12 · 光环生效中）</div>${Object.keys(recruitedMap).map(n=>{const sp=pawnSpecs[n];return `<div class="sb-pact"><b>✓ ${esc(n.split('·').at(-1))} · ${esc(sp?.role||'暗线')}</b><span>${esc(sp?.passive||pacts?.[n]||'暗中配合')}</span></div>`}).join('')}</div>`:''
+ const pawnTotal=Object.keys(pawnSpecs).length||18
+ const pawnHtml=Object.keys(recruitedMap).length?`<div class="sb-pacts"><div class="sb-subhead">已收编中枢实权棋子（${Object.keys(recruitedMap).length}/${pawnTotal} · 光环生效中）</div>${Object.keys(recruitedMap).map(n=>{const sp=pawnSpecs[n];return `<div class="sb-pact"><b>✓ ${esc(n.split('·').at(-1))} · ${esc(sp?.role||'暗线')}</b><span>${esc(sp?.passive||pacts?.[n]||'暗中配合')}</span></div>`}).join('')}</div>`:''
  const nonPawnPacts=pactList.filter(([k])=>!recruitedMap[k])
  const pactHtml=nonPawnPacts.length?`<div class="sb-pacts"><div class="sb-subhead">密室承诺</div>${nonPawnPacts.map(([k,v])=>`<div class="sb-pact"><b>${esc(k.split('·').at(-1))}</b><span>${esc(v)}</span></div>`).join('')}</div>`:''
  return info('机密档案与承诺',memHtml+docHtml+pawnHtml+pactHtml,'dossiers_panel')
@@ -1863,7 +1864,7 @@ function play(i=g.log.length-1){
   allyToggle+
   (k==='自由讨论'?arg('前往地点（0 AP 移动）','place',placeOpts)+privShortcut:'')+
   (['拉拢票仓'].includes(k)?arg('票仓','bloc',data.blocs):'')+
-  (k==='接触配角'?arg('配角（12 枚实权棋子）','other',data.npc.map(a=>[a.name,(g.recruitedPawns?.[a.name]?'✓[已收编] ':'')+(a.name)+'（'+(g.pawnSpecs?.[a.name]?.role||a.role)+'）'])):
+  (k==='接触配角'?arg(`配角（${data.npc.length} 枚实权棋子）`,'other',data.npc.map(a=>[a.name,(g.recruitedPawns?.[a.name]?'✓[已收编] ':'')+(a.name)+'（'+(g.pawnSpecs?.[a.name]?.role||a.role)+'）'])):
    k==='技能'?arg('技能','skill',Object.keys(h.技能)):
    ['争取地方','地方稳控'].includes(k)?arg('代表团','region',g.provinces.map(p=>p.name)):
    ['交易卷宗','公开卷宗','核验卷宗','销毁卷宗'].includes(k)?arg('卷宗','file',unusedFiles.length?unusedFiles:['（无在库卷宗）']):

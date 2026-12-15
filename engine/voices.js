@@ -221,6 +221,72 @@
       browserPitch: 0.88,
       browserRate: 1.02
     },
+    harlan: {
+      name: '罗伯特·哈兰',
+      gender: 'male',
+      seed: 197423,
+      breezeDesign: '浑厚爽朗、带有北美中部乡音与实干气息的中年男性地方第一书记嗓音。',
+      edgeVoice: 'zh-CN-YunjianNeural',
+      edgeRate: '-2%',
+      edgePitch: '-6Hz',
+      browserPitch: 0.84,
+      browserRate: 0.98
+    },
+    parker: {
+      name: '海伦·帕克',
+      gender: 'female',
+      seed: 197424,
+      breezeDesign: '果断敏锐、条理分明的女性边疆港务与海防大员嗓音，语速偏快。',
+      edgeVoice: 'zh-CN-XiaoyiNeural',
+      edgeRate: '+4%',
+      edgePitch: '-2Hz',
+      browserPitch: 0.96,
+      browserRate: 1.04
+    },
+    sokolov: {
+      name: '维克多·索科洛夫',
+      gender: 'male',
+      seed: 197425,
+      breezeDesign: '严肃冷峻、字字如法条般精准的年长男性最高检察长嗓音，不怒自威。',
+      edgeVoice: 'zh-CN-YunyangNeural',
+      edgeRate: '-6%',
+      edgePitch: '-8Hz',
+      browserPitch: 0.80,
+      browserRate: 0.94
+    },
+    brooks: {
+      name: '塞缪尔·布鲁克斯',
+      gender: 'male',
+      seed: 197426,
+      breezeDesign: '机敏老练、富有说服力与新闻人节奏感的中年男性总编辑嗓音。',
+      edgeVoice: 'zh-CN-YunxiNeural',
+      edgeRate: '+2%',
+      edgePitch: '-2Hz',
+      browserPitch: 0.94,
+      browserRate: 1.02
+    },
+    cross: {
+      name: '戴安娜·克罗斯',
+      gender: 'female',
+      seed: 197427,
+      breezeDesign: '优雅克制、滴水不漏的资深女性外交官嗓音，吐字平稳柔和。',
+      edgeVoice: 'zh-CN-XiaoxiaoNeural',
+      edgeRate: '-4%',
+      edgePitch: '-4Hz',
+      browserPitch: 0.94,
+      browserRate: 0.96
+    },
+    weber: {
+      name: '奥托·韦伯',
+      gender: 'male',
+      seed: 197428,
+      breezeDesign: '苍老低沉、略带沙哑与感怀的老人机要总管嗓音，语速缓慢沉重。',
+      edgeVoice: 'zh-CN-YunyangNeural',
+      edgeRate: '-10%',
+      edgePitch: '-10Hz',
+      browserPitch: 0.78,
+      browserRate: 0.90
+    },
 
     // 4 类通用配角声线
     aide: {
@@ -287,13 +353,27 @@
     '维多利亚·兰伯特': 'lambert', '兰伯特': 'lambert',
     '埃琳娜·莫罗': 'moro', '莫罗': 'moro',
     '海因里希·克劳斯': 'klaus', '克劳斯': 'klaus',
-    '帕维尔·斯通': 'stone', '斯通': 'stone'
+    '帕维尔·斯通': 'stone', '斯通': 'stone',
+    '罗伯特·哈兰': 'harlan', '哈兰': 'harlan',
+    '海伦·帕克': 'parker', '帕克': 'parker',
+    '维克多·索科洛夫': 'sokolov', '索科洛夫': 'sokolov',
+    '塞缪尔·布鲁克斯': 'brooks', '布鲁克斯': 'brooks',
+    '戴安娜·克罗斯': 'cross', '克罗斯': 'cross',
+    '奥托·韦伯': 'weber', '韦伯': 'weber'
   }
 
   function resolve(actorId, actorName = '') {
     const key = String(actorId || '').trim().toLowerCase()
-    if (PROFILES[key]) return { id: key, ...PROFILES[key] }
     const name = String(actorName || '').trim()
+    // 若使用通用立绘代号但角色名可精确匹配专属声线，优先使用专属声线
+    const genericIds = new Set(['aide', 'guard', 'doctor', 'worker'])
+    if (name && genericIds.has(key)) {
+      if (NAME_TO_ID[name]) return { id: NAME_TO_ID[name], ...PROFILES[NAME_TO_ID[name]] }
+      for (const [k, v] of Object.entries(PROFILES)) {
+        if (!genericIds.has(k) && (name.includes(v.name) || v.name.includes(name))) return { id: k, ...v }
+      }
+    }
+    if (PROFILES[key]) return { id: key, ...PROFILES[key] }
     if (NAME_TO_ID[name]) {
       const id = NAME_TO_ID[name]
       return { id, ...PROFILES[id] }
