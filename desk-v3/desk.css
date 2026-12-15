@@ -18,9 +18,31 @@
 .fv-calling .fv-call,.fv-desk.fv-hover-red_phone .fv-call{opacity:1;animation:fv-beat 1.15s ease-in-out infinite alternate}
 .fv-reel{transform-origin:0 0;animation:fv-spin 3.4s linear infinite;animation-play-state:paused}
 .fv-running:not(.fv-sleep) .fv-reel,.fv-desk.fv-hover-wiretap_reel:not(.fv-sleep) .fv-reel{animation-play-state:running}
-.fv-sleep .fv-call{animation-play-state:paused}
+/* 主席怀表：精密机械走秒、小秒盘加速与上弦校准动态 */
+.fv-watch-sec{transform-origin:0 0;animation:fv-watch-sweep 60s steps(60,end) infinite}
+.fv-subsec{transform-origin:0 0;transition:transform .35s cubic-bezier(.22,1.2,.36,1)}
+.fv-desk.fv-hover-chairman_watch:not(.fv-sleep) .fv-watch-sec{animation:fv-watch-tick 12s steps(24,end) infinite}
+.fv-desk.fv-hover-chairman_watch:not(.fv-sleep) .fv-subsec{animation:fv-subsec-spin 1.8s steps(12,end) infinite}
+.fv-watch-ring{opacity:0;transition:opacity .22s}
+.fv-desk.fv-hover-chairman_watch .fv-watch-ring{opacity:.85;animation:fv-spin 8s linear infinite}
+.fv-desk.fv-down-chairman_watch .fv-watch-sec{animation:fv-watch-rewind .55s cubic-bezier(.2,.9,.3,1.15) forwards}
+/* 军用罗盘：外圈黄铜表圈旋转校准 + 磁针真实地磁阻尼回弹摆动 */
+.fv-compass-bezel{transform-origin:0 0;transition:transform .52s cubic-bezier(.25,1.25,.42,1)}
+.fv-compass-needle{transform-origin:0 0;animation:fv-compass-idle 4.8s ease-in-out infinite}
+.fv-desk.fv-hover-tactical_compass .fv-compass-bezel{transform:rotate(22.5deg)}
+.fv-desk.fv-hover-tactical_compass .fv-compass-needle{animation:fv-compass-lock 1.05s cubic-bezier(.22,.88,.32,1) forwards}
+.fv-desk.fv-down-tactical_compass .fv-compass-bezel{transform:rotate(-22.5deg)}
+.fv-desk.fv-down-tactical_compass .fv-compass-needle{animation:fv-compass-snap .55s cubic-bezier(.22,1.35,.36,1) forwards}
+.fv-sleep .fv-call,.fv-sleep .fv-watch-sec,.fv-sleep .fv-subsec,.fv-sleep .fv-compass-needle{animation-play-state:paused}
 @keyframes fv-spin{to{transform:rotate(360deg)}}
 @keyframes fv-beat{from{opacity:.16}to{opacity:1}}
+@keyframes fv-watch-sweep{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
+@keyframes fv-watch-tick{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
+@keyframes fv-subsec-spin{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
+@keyframes fv-watch-rewind{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
+@keyframes fv-compass-idle{0%,100%{transform:rotate(42deg)}50%{transform:rotate(49deg)}}
+@keyframes fv-compass-lock{0%{transform:rotate(45deg)}36%{transform:rotate(-16deg)}62%{transform:rotate(9deg)}82%{transform:rotate(-3.5deg)}100%{transform:rotate(0deg)}}
+@keyframes fv-compass-snap{0%{transform:rotate(0deg)}55%{transform:rotate(192deg)}82%{transform:rotate(174deg)}100%{transform:rotate(180deg)}}
 .fv-show,.fv-back{display:none}
 .fv-small .fv-show,.fv-small .fv-back{display:block;position:fixed;z-index:var(--fv-z);border:1px solid #b8925b;background:#281a11;color:#ffe5b5;border-radius:7px;padding:10px 14px;font-size:15px;min-height:44px;cursor:pointer}
 .fv-small .fv-show{bottom:var(--fv-bottom,16px);right:14px}
