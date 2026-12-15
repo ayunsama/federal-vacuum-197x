@@ -1698,12 +1698,12 @@
               if (pv && dVal) {
                 pv.rail = Math.max(0, Math.min(100, (pv.rail ?? 55) + dVal))
                 pv.labor = Math.max(0, Math.min(100, (pv.labor ?? 55) + Math.round(dVal * 0.8)))
+                pv.industry = Math.max(0, Math.min(100, (pv.industry ?? 55) + Math.round(dVal * 0.7)))
                 pv.loyalty = Math.max(0, Math.min(100, (pv.loyalty ?? 55) + Math.round(dVal * 0.6)))
-                if (dVal >= 10 && pv.crisis && pv.crisis !== '局势暂稳') {
-                  pv.crisis = '局势暂稳'
-                  pv.routeStatus = '调运已见起色，地方交通暂稳'
+                if (dVal >= 8 && pv.crisis) {
+                  council.markProvinceStabilized(pv, 2, '局势暂稳', '调运已见起色，地方交通顺畅')
                 }
-                atomNotes.push(pv.name + '铁路/工人指标 ' + (dVal > 0 ? '+' + dVal : dVal))
+                atomNotes.push(pv.name + '铁路/工人/工业指标 ' + (dVal > 0 ? '+' + dVal : dVal))
               }
             } else if (op === 'warzone_sabotage' && succeeded) {
               const nodeInfo = CAPITAL_WAR_NODES.find(n => atom.target && (n.name === atom.target || n.name.includes(String(atom.target).slice(0, 2))))
@@ -1899,11 +1899,17 @@
         if (coupState === 'coup_started') styles.push('【终局高潮】中央全会刚刚追认主角任命，但未清算的强力政敌 ' + g.endgameCoup.leader + ' 悍然发动午夜政变！请以极具压迫感的政变现场收束本轮，明确指出危机已爆发。')
         if (g.ending) styles.push('【终局后日谈要求】本局已触发结局《' + g.ending.title + '》（' + g.ending.badge + '）：' + g.ending.summary + '。请严格按结构化结局档案与六席去向，写出极具历史厚重感的冷战政治实录终章与后日谈。')
         const presence = council.presenceMap(g, names)
-        const v = await llm(c, '你是联邦真空叙事导演，仅负责小说叙事。以已结算回执为准，不修改变量，不打印数值、幕后推演或宏，不泄漏未被发现的密谋。不要代玩家决定。' + LOCATION_IRON_RULE + RESOLUTION_IRON_RULE + NPC_SPEECH_RULE + NO_CHOICE_ENDING + MEMORY_RULE + '输出 {title,body,options,proactiveCall,cg,location,seatLocations,memory,mood,dispatch}。mood为场景氛围。dispatch是可选数组，最多两条“地点|同步发生的公开事件”，不可泄露秘密。proactiveCall为纯可选项（绝大多数常规轮次请填 null，绝不硬塞；仅当你从本轮局势与各委员利益判断，确实有某位在任委员此刻按捺不住、极有必要暗中主动拨通主角红机求结盟、串联倒敌或密室交易时，才填 {who:"在任委员全名",intent:"pact"|"coalition"|"deal",message:"90至220字第一人称纯对白来电（禁旁白括号引号）",terms:"20至55字具体盟约或交易条款",mood:"2至4字神态"}）。body 600至1200字，分段，角色对白格式为{角色全名}：<头像代号|神态>台词</头像代号>，未执行的意图不能写成事实。只在证据充分后揭露死亡真相；options 为4条可点击的具体行动字符串；cg 只能从场景键选或留空，location为本轮落点。' + styles.join('\n'), {
+        const recentDispatches = (g.log || []).slice(-3).flatMap(x => Array.isArray(x.dispatch) ? x.dispatch : []).slice(-6)
+        const dirProvinces = (g.provinces || []).map(p => ({
+          地区: p.name, 倾向: p.score, 铁路: p.rail, 工业: p.industry, 工人: p.labor,
+          当前状态: (p.stableTicks || 0) > 0 ? (p.crisis + '（刚稳控冷却中，禁止再写成堵塞/谣言）') : p.crisis,
+          专列线路: (p.stableTicks || 0) > 0 ? '已恢复通行（稳控期内勿再写受阻）' : p.routeStatus
+        }))
+        const v = await llm(c, '你是联邦真空叙事导演，仅负责小说叙事。以已结算回执为准，不修改变量，不打印数值、幕后推演或宏，不泄漏未被发现的密谋。不要代玩家决定。' + LOCATION_IRON_RULE + RESOLUTION_IRON_RULE + NPC_SPEECH_RULE + NO_CHOICE_ENDING + MEMORY_RULE + '输出 {title,body,options,proactiveCall,cg,location,seatLocations,memory,mood,dispatch}。mood为场景氛围。dispatch是可选数组，最多两条“地点|同步发生的公开事件”，不可泄露秘密；【播报去重铁律】若“近期已播报快讯”已出现过“部队调动/兵变谣言”或“铁路堵塞/专列受阻”，或地方局势标注“已恢复通行/刚稳控冷却中”，严禁再次重复编造同质谣言或堵车，必须写本轮真正推进的新事件或设为 []。proactiveCall为纯可选项（绝大多数常规轮次请填 null，绝不硬塞；仅当你从本轮局势与各委员利益判断，确实有某位在任委员此刻按捺不住、极有必要暗中主动拨通主角红机求结盟、串联倒敌或密室交易时，才填 {who:"在任委员全名",intent:"pact"|"coalition"|"deal",message:"90至220字第一人称纯对白来电（禁旁白括号引号）",terms:"20至55字具体盟约或交易条款",mood:"2至4字神态"}）。body 600至1200字，分段，角色对白格式为{角色全名}：<头像代号|神态>台词</头像代号>，未执行的意图不能写成事实。只在证据充分后揭露死亡真相；options 为4条可点击的具体行动字符串；cg 只能从场景键选或留空，location为本轮落点。' + styles.join('\n'), {
           当前地点: w.地点, 当前在场委员: presence.here, 不在场委员与真实所在地点: presence.away,
           已生效的主席团决议: g.resolutions || [], 受程序约束的委员与禁令: g.restraints || {},
           终局午夜政变状态: g.endgameCoup || null, 中局武装抢点状态: g.midgameGrabs || null, 近期近身PVP交锋: g.combat || null, 结构化结局档案: g.ending || null, 近期已签批的部门公文: (g.dispatchArchive || []).slice(-3),
-          政敌间往来仅导演可见_只有known为真才可公开: contacts, 各委员与主角的独立私聊记忆_仅对应当事委员知情_其余人不可得知: g.privateMemories || {}, 每日日程: council.getSchedule(g), 当前议案: g.motion, 证据链进度: council.dossierChains(g), 地方局势: g.provinces, 议场发言: g.speeches, 同盟: g.pacts, 本日简报: g.bulletins.at(-1), 主角与先主席最后一面: codex?.LAST_AUDIENCES?.[g.i] || null, 人物与副手代号: actorDirectory, 背景: lore, 身份: h, 实际局势: forecast(g, action), 境外: s.境外态势, 战区: s.战区, 配角: kind === '接触配角' ? (npc.find(v => v.name === other)?.raw || null) : null, 已替位: s.替位原名, 幕后情报仅供导演: decisions.map(v => ({ 角色: v.n, 所在地点: g.locations?.[v.n] || '联邦大厦', 受约束: !!g.restraints?.[v.n], 意图: g.minds[v.n], 行动: v.action, 票仓: v.bloc, 执行: !!v.executed, 成功: v.success, 暴露: v.leaked })), 客观事件编年_不可篡改: g.chronicle || [], 近期: compactRecent(g.log.slice(-3)), 摘要: g.memory, 行动: action, 回执: receipts, 时段事件候选: tick ? crisis : null, 待处理: s.待处理事件, 结局: g.end, 场景键: scenes
+          政敌间往来仅导演可见_只有known为真才可公开: contacts, 各委员与主角的独立私聊记忆_仅对应当事委员知情_其余人不可得知: g.privateMemories || {}, 每日日程: council.getSchedule(g), 当前议案: g.motion, 证据链进度: council.dossierChains(g), 地方局势: dirProvinces, 近期已播报快讯_严禁复读同质谣言或堵塞: recentDispatches, 议场发言: g.speeches, 同盟: g.pacts, 本日简报: g.bulletins.at(-1), 主角与先主席最后一面: codex?.LAST_AUDIENCES?.[g.i] || null, 人物与副手代号: actorDirectory, 背景: lore, 身份: h, 实际局势: forecast(g, action), 境外: s.境外态势, 战区: s.战区, 配角: kind === '接触配角' ? (npc.find(v => v.name === other)?.raw || null) : null, 已替位: s.替位原名, 幕后情报仅供导演: decisions.map(v => ({ 角色: v.n, 所在地点: g.locations?.[v.n] || '联邦大厦', 受约束: !!g.restraints?.[v.n], 意图: g.minds[v.n], 行动: v.action, 票仓: v.bloc, 执行: !!v.executed, 成功: v.success, 暴露: v.leaked })), 客观事件编年_不可篡改: g.chronicle || [], 近期: compactRecent(g.log.slice(-3)), 摘要: g.memory, 行动: action, 回执: receipts, 时段事件候选: tick ? crisis : null, 待处理: s.待处理事件, 结局: g.end, 场景键: scenes
         })
         check(typeof v.body === 'string' && v.body.length, '叙事为空')
         const locations = { werner_death: '一号官邸', federal_hall: '联邦大厦', gray_house: '灰楼', red_star_square: '红星广场', guards_base: '近卫军基地', october_works: '十月工厂', broadcast_tower: '中央广播塔', werner_memorial: '治丧大厅', cold_sea_strait: '白令海峡' }
@@ -2696,7 +2702,7 @@
             已不在任或遭审查委员_绝不可写成仍在主政: purgedList,
             已生效的主席团决议: (g.resolutions || []).slice(-5).map(r => r.title),
             境外态势: s.境外态势 || {},
-            四大加盟共和国态势: (g.provinces || []).map(p => ({ 地区: p.name, 倾向: p.score, 铁路: p.rail, 工运: p.labor, 危机: p.crisis })),
+            四大加盟共和国态势: (g.provinces || []).map(p => ({ 地区: p.name, 倾向: p.score, 铁路: p.rail, 工运: p.labor, 状态: (p.stableTicks || 0) > 0 ? (p.crisis + '（刚稳控保护中，勿重复发堵车/兵变急报）') : p.crisis })),
             近期客观编年: (g.chronicle || []).slice(-6),
             当前主线摘要: String(g.memory || '').slice(-700),
             既往已批公文_严禁重复: pastTitles
