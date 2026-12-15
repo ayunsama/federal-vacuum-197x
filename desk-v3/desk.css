@@ -5,15 +5,19 @@
 .fv-side:last-of-type{right:var(--fv-gap)}
 .fv-item{pointer-events:auto;cursor:pointer;outline:none;touch-action:manipulation}
 .fv-hit{fill:#ffca63;stroke:#ffe199;stroke-width:1.4;opacity:0;transition:opacity .16s;pointer-events:all}
-.fv-tag{fill:#160d08;fill-opacity:.44;stroke:#a88145;stroke-opacity:0}
-.fv-item:is(:hover,:focus-visible) .fv-hit{opacity:.95;fill-opacity:.12}
-.fv-item:is(:hover,:focus-visible) .fv-tag{stroke-opacity:.98;fill-opacity:.84}
+.fv-active-layer{opacity:0;pointer-events:none;transition:opacity .18s ease-out}
+.fv-active-layer.is-on{opacity:1}
+.fv-active-layer.is-down{opacity:1;filter:brightness(1.08) contrast(1.04)}
+.fv-tag{fill:#160d08;fill-opacity:.44;stroke:#a88145;stroke-opacity:0;transition:fill-opacity .16s,stroke-opacity .16s}
+.fv-item:is(:hover,:focus-visible) .fv-hit{opacity:.85;fill-opacity:.09}
+.fv-item:is(:hover,:focus-visible) .fv-tag{stroke-opacity:.98;fill-opacity:.88}
+.fv-item.is-down .fv-tag{fill:#3b1610;stroke:#f5c57a;stroke-opacity:1;fill-opacity:.95}
 .fv-name,.fv-count text{text-anchor:middle;fill:#ffe7b9;font:bold 20px 'Noto Serif CJK SC','Songti SC',SimSun,serif;letter-spacing:1px;paint-order:stroke;stroke:#281308;stroke-width:3px}
 .fv-count text{font:bold 15px Arial;letter-spacing:0;fill:white;stroke:none}
 .fv-call{opacity:0}
-.fv-calling .fv-call{opacity:1;animation:fv-beat 1.45s ease-in-out infinite alternate}
+.fv-calling .fv-call,.fv-desk.fv-hover-red_phone .fv-call{opacity:1;animation:fv-beat 1.15s ease-in-out infinite alternate}
 .fv-reel{transform-origin:0 0;animation:fv-spin 3.4s linear infinite;animation-play-state:paused}
-.fv-running:not(.fv-sleep) .fv-reel{animation-play-state:running}
+.fv-running:not(.fv-sleep) .fv-reel,.fv-desk.fv-hover-wiretap_reel:not(.fv-sleep) .fv-reel{animation-play-state:running}
 .fv-sleep .fv-call{animation-play-state:paused}
 @keyframes fv-spin{to{transform:rotate(360deg)}}
 @keyframes fv-beat{from{opacity:.16}to{opacity:1}}

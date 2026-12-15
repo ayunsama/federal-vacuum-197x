@@ -1,13 +1,154 @@
 /* Federal Vacuum | standalone browser component, no external dependencies */
 (function(){
 'use strict';
-const root=new URL('.',document.currentScript.src||document.baseURI),files=['art/wing0.webp','art/wing1.webp'].map(p=>new URL(p,root).href);
+const root=new URL('.',document.currentScript.src||document.baseURI),files=['art/wing0.webp','art/wing1.webp'].map(p=>new URL(p,root).href),activeFiles=['art/wing0_active.webp','art/wing1_active.webp'].map(p=>new URL(p,root).href);
+const activeClips={
+  red_box:[0,0,420,348],
+  wax_dossier:[0,346,288,358],
+  presidium_seal:[276,346,144,358],
+  chairman_watch:[0,700,420,350],
+  red_phone:[0,0,420,348],
+  wiretap_reel:[0,346,420,354],
+  tactical_compass:[0,698,420,352]
+};
+
+/**
+ * 纯离线 Web Audio API 7 器物专属冷战拟物音效合成器（悬停 / 松开挂机 / 按下）
+ */
+const DeskSfx=(function(){
+  let ctx=null,lastAt=0;
+  function ensureCtx(){
+    if(ctx){if(ctx.state==='suspended')ctx.resume().catch(()=>{});return ctx}
+    const AC=window.AudioContext||window.webkitAudioContext;
+    if(!AC)return null;
+    try{ctx=new AC();if(ctx.state==='suspended')ctx.resume().catch(()=>{});}catch{return null}
+    return ctx;
+  }
+  function noiseBurst(c,t0,dur,freq,q,gainVal){
+    const len=Math.max(1,Math.floor(c.sampleRate*dur));
+    const buf=c.createBuffer(1,len,c.sampleRate);
+    const ch=buf.getChannelData(0);
+    for(let i=0;i<len;i++)ch[i]=(Math.random()*2-1)*Math.exp(-i/(len*0.42));
+    const src=c.createBufferSource();src.buffer=buf;
+    const flt=c.createBiquadFilter();flt.type='bandpass';flt.frequency.setValueAtTime(freq,t0);flt.Q.setValueAtTime(q,t0);
+    const g=c.createGain();g.gain.setValueAtTime(gainVal,t0);g.gain.exponentialRampToValueAtTime(0.0008,t0+dur);
+    src.connect(flt).connect(g).connect(c.destination);
+    src.start(t0);src.stop(t0+dur+0.02);
+  }
+  function tone(c,t0,dur,f0,f1,type,gainVal){
+    const o=c.createOscillator(),g=c.createGain();
+    o.type=type;o.frequency.setValueAtTime(f0,t0);
+    if(f1&&f1!==f0)o.frequency.exponentialRampToValueAtTime(f1,t0+dur);
+    g.gain.setValueAtTime(gainVal,t0);g.gain.exponentialRampToValueAtTime(0.0008,t0+dur);
+    o.connect(g).connect(c.destination);
+    o.start(t0);o.stop(t0+dur+0.02);
+  }
+  function play(id,phase){
+    const nowMs=performance.now();
+    if(phase==='hover'&&nowMs-lastAt<85)return;
+    lastAt=nowMs;
+    const c=ensureCtx();if(!c)return;
+    const t=c.currentTime;
+    if(id==='red_phone'){
+      if(phase==='hover'){
+        // 听筒摘机咔嗒 + 叉簧弹起 + 微弱加密长音
+        noiseBurst(c,t,0.045,1400,2.2,0.14);
+        tone(c,t+0.015,0.05,520,860,'triangle',0.06);
+        tone(c,t+0.055,0.16,425,425,'sine',0.028);
+      }else if(phase==='leave'){
+        // 听筒放回座机咔哒挂机声
+        noiseBurst(c,t,0.05,920,1.8,0.12);
+        tone(c,t+0.01,0.055,240,120,'triangle',0.08);
+      }else{
+        // 按下：复古拨号盘咔哒回弹
+        for(let i=0;i<3;i++)noiseBurst(c,t+i*0.032,0.025,2100+i*220,3.5,0.11);
+      }
+      return;
+    }
+    if(id==='red_box'){
+      if(phase==='hover'){
+        // 重型黄铜锁扣弹开
+        tone(c,t,0.055,1480,980,'triangle',0.075);
+        noiseBurst(c,t+0.01,0.04,2400,3.0,0.09);
+      }else if(phase==='press'){
+        // 厚重皮箱盖开启低沉闷响
+        tone(c,t,0.12,165,78,'sine',0.15);
+        noiseBurst(c,t,0.08,520,1.2,0.12);
+      }
+      return;
+    }
+    if(id==='wax_dossier'){
+      if(phase==='hover'){
+        // 牛皮纸翻角沙沙声
+        noiseBurst(c,t,0.13,2600,1.1,0.085);
+      }else if(phase==='press'){
+        // 抽档解封脆响
+        noiseBurst(c,t,0.09,1850,1.5,0.13);
+        tone(c,t+0.02,0.06,320,180,'triangle',0.07);
+      }
+      return;
+    }
+    if(id==='presidium_seal'){
+      if(phase==='hover'){
+        // 铜印轻提清脆金属微响
+        tone(c,t,0.08,1760,1320,'sine',0.055);
+        noiseBurst(c,t,0.03,3100,4.0,0.06);
+      }else if(phase==='press'){
+        // 沉重木柄印章「咚」盖印闷响
+        tone(c,t,0.14,140,56,'sine',0.20);
+        noiseBurst(c,t,0.06,680,1.4,0.14);
+      }
+      return;
+    }
+    if(id==='chairman_watch'){
+      if(phase==='hover'){
+        // 机械怀表双滴答擒纵声
+        tone(c,t,0.022,3200,2400,'sine',0.05);
+        tone(c,t+0.09,0.022,2800,2100,'sine',0.045);
+      }else if(phase==='press'){
+        // 怀表铜盖清脆咔嚓弹盖
+        tone(c,t,0.07,2300,1550,'triangle',0.09);
+        noiseBurst(c,t,0.035,3600,4.5,0.09);
+      }
+      return;
+    }
+    if(id==='wiretap_reel'){
+      if(phase==='hover'){
+        // 磁带机电机微嗡 + 键位轻响
+        noiseBurst(c,t,0.035,1600,2.5,0.08);
+        tone(c,t+0.02,0.18,110,145,'sawtooth',0.022);
+      }else if(phase==='press'){
+        // 重型录放键咔噔机械锁止
+        noiseBurst(c,t,0.05,1150,2.0,0.15);
+        tone(c,t+0.01,0.07,280,150,'square',0.065);
+      }
+      return;
+    }
+    if(id==='tactical_compass'){
+      if(phase==='hover'){
+        // 黄铜罗盘棘轮微转咔咔声
+        tone(c,t,0.025,2100,1800,'triangle',0.05);
+        tone(c,t+0.055,0.025,2350,1950,'triangle',0.045);
+      }else if(phase==='press'){
+        // 战术标旗笃定插在木桌地图上
+        tone(c,t,0.09,220,95,'triangle',0.13);
+        noiseBurst(c,t,0.04,1300,2.0,0.10);
+      }
+    }
+  }
+  return {play,ensureCtx};
+})();
 const {data,body}={"data":[{"id":"red_box","name":"红匣子","wing":0,"x":210,"y":332,"d":"M25 119 Q23 98 49 96 L326 26 Q343 23 354 48 L410 154 Q417 173 403 234 L246 286 Q219 303 208 289 L105 307 Q89 311 82 295 L24 177Z","mask":"layers/red_box_mask.svg","highlight":"layers/red_box_light.svg"},{"id":"wax_dossier","name":"机密卷宗","wing":0,"x":137,"y":690,"d":"M67 360L291 387L274 513L269 663L44 664L15 610L39 506L36 398L60 390Z","mask":"layers/wax_dossier_mask.svg","highlight":"layers/wax_dossier_light.svg"},{"id":"presidium_seal","name":"主席团印章","wing":0,"x":339,"y":690,"d":"M301 529Q299 509 326 500L331 474L330 437C293 342 423 344 393 431L372 466L378 502Q407 554 361 557Q310 558 301 529Z M287 608A49 43 0 1 0 385 608A49 43 0 1 0 287 608","mask":"layers/presidium_seal_mask.svg","highlight":"layers/presidium_seal_light.svg"},{"id":"chairman_watch","name":"主席怀表","wing":0,"x":213,"y":1010,"d":"M27 821Q44 714 121 718Q166 712 155 799Q178 773 242 781Q245 737 279 738L327 758L311 829Q326 851 352 879L326 931L294 927Q230 1022 141 938L120 876Q30 962 27 821Z","mask":"layers/chairman_watch_mask.svg","highlight":"layers/chairman_watch_light.svg"},{"id":"red_phone","name":"红机直线","wing":1,"x":210,"y":332,"d":"M18 192Q30 151 64 81L82 73C134 5 312 17 372 72Q409 135 356 154L314 289Q311 302 283 297L90 281L85 248Q9 267 18 192Z","mask":"layers/red_phone_mask.svg","highlight":"layers/red_phone_light.svg"},{"id":"wiretap_reel","name":"双盘录音机","wing":1,"x":210,"y":690,"d":"M20 598L33 388Q35 361 59 362H350Q378 360 381 393L396 600Q390 650 367 646L266 645Q249 664 150 653L140 646H43Q18 640 20 598Z","mask":"layers/wiretap_reel_mask.svg","highlight":"layers/wiretap_reel_light.svg"},{"id":"tactical_compass","name":"军用罗盘","wing":1,"x":210,"y":1010,"d":"M79 772Q44 737 88 727Q151 712 132 772C245 814 187 989 65 944C-4 911 0 802 79 772Z M203 852L359 713L399 742L390 790L255 938L204 908Z M284 987L303 898L396 928L307 955L295 986Z","mask":"layers/tactical_compass_mask.svg","highlight":"layers/tactical_compass_light.svg"}],"body":["<g transform=\"translate(218 867) scale(1 1.024)\"><defs><radialGradient id=\"dialpaper\"><stop stop-color=\"#ffebbf\"/><stop offset=\"1\" stop-color=\"#e8bd81\"/></radialGradient></defs><circle r=\"76\" fill=\"url(#dialpaper)\" stroke=\"#936133\" stroke-width=\"1.8\"/><circle r=\"71\" fill=\"none\" stroke=\"#4e280e\" stroke-width=\"0.8\"/><g transform=\"rotate(0)\"><path d=\"M0 -70v6\" stroke=\"#482510\" stroke-width=\"1.6\"/></g><g transform=\"rotate(6)\"><path d=\"M0 -70v3\" stroke=\"#482510\" stroke-width=\"0.7\"/></g><g transform=\"rotate(12)\"><path d=\"M0 -70v3\" stroke=\"#482510\" stroke-width=\"0.7\"/></g><g transform=\"rotate(18)\"><path d=\"M0 -70v3\" stroke=\"#482510\" stroke-width=\"0.7\"/></g><g transform=\"rotate(24)\"><path d=\"M0 -70v3\" stroke=\"#482510\" stroke-width=\"0.7\"/></g><g transform=\"rotate(30)\"><path d=\"M0 -70v6\" stroke=\"#482510\" stroke-width=\"1.6\"/></g><g transform=\"rotate(36)\"><path d=\"M0 -70v3\" stroke=\"#482510\" stroke-width=\"0.7\"/></g><g transform=\"rotate(42)\"><path d=\"M0 -70v3\" stroke=\"#482510\" stroke-width=\"0.7\"/></g><g transform=\"rotate(48)\"><path d=\"M0 -70v3\" stroke=\"#482510\" stroke-width=\"0.7\"/></g><g transform=\"rotate(54)\"><path d=\"M0 -70v3\" stroke=\"#482510\" stroke-width=\"0.7\"/></g><g transform=\"rotate(60)\"><path d=\"M0 -70v6\" stroke=\"#482510\" stroke-width=\"1.6\"/></g><g transform=\"rotate(66)\"><path d=\"M0 -70v3\" stroke=\"#482510\" stroke-width=\"0.7\"/></g><g transform=\"rotate(72)\"><path d=\"M0 -70v3\" stroke=\"#482510\" stroke-width=\"0.7\"/></g><g transform=\"rotate(78)\"><path d=\"M0 -70v3\" stroke=\"#482510\" stroke-width=\"0.7\"/></g><g transform=\"rotate(84)\"><path d=\"M0 -70v3\" stroke=\"#482510\" stroke-width=\"0.7\"/></g><g transform=\"rotate(90)\"><path d=\"M0 -70v6\" stroke=\"#482510\" stroke-width=\"1.6\"/></g><g transform=\"rotate(96)\"><path d=\"M0 -70v3\" stroke=\"#482510\" stroke-width=\"0.7\"/></g><g transform=\"rotate(102)\"><path d=\"M0 -70v3\" stroke=\"#482510\" stroke-width=\"0.7\"/></g><g transform=\"rotate(108)\"><path d=\"M0 -70v3\" stroke=\"#482510\" stroke-width=\"0.7\"/></g><g transform=\"rotate(114)\"><path d=\"M0 -70v3\" stroke=\"#482510\" stroke-width=\"0.7\"/></g><g transform=\"rotate(120)\"><path d=\"M0 -70v6\" stroke=\"#482510\" stroke-width=\"1.6\"/></g><g transform=\"rotate(126)\"><path d=\"M0 -70v3\" stroke=\"#482510\" stroke-width=\"0.7\"/></g><g transform=\"rotate(132)\"><path d=\"M0 -70v3\" stroke=\"#482510\" stroke-width=\"0.7\"/></g><g transform=\"rotate(138)\"><path d=\"M0 -70v3\" stroke=\"#482510\" stroke-width=\"0.7\"/></g><g transform=\"rotate(144)\"><path d=\"M0 -70v3\" stroke=\"#482510\" stroke-width=\"0.7\"/></g><g transform=\"rotate(150)\"><path d=\"M0 -70v6\" stroke=\"#482510\" stroke-width=\"1.6\"/></g><g transform=\"rotate(156)\"><path d=\"M0 -70v3\" stroke=\"#482510\" stroke-width=\"0.7\"/></g><g transform=\"rotate(162)\"><path d=\"M0 -70v3\" stroke=\"#482510\" stroke-width=\"0.7\"/></g><g transform=\"rotate(168)\"><path d=\"M0 -70v3\" stroke=\"#482510\" stroke-width=\"0.7\"/></g><g transform=\"rotate(174)\"><path d=\"M0 -70v3\" stroke=\"#482510\" stroke-width=\"0.7\"/></g><g transform=\"rotate(180)\"><path d=\"M0 -70v6\" stroke=\"#482510\" stroke-width=\"1.6\"/></g><g transform=\"rotate(186)\"><path d=\"M0 -70v3\" stroke=\"#482510\" stroke-width=\"0.7\"/></g><g transform=\"rotate(192)\"><path d=\"M0 -70v3\" stroke=\"#482510\" stroke-width=\"0.7\"/></g><g transform=\"rotate(198)\"><path d=\"M0 -70v3\" stroke=\"#482510\" stroke-width=\"0.7\"/></g><g transform=\"rotate(204)\"><path d=\"M0 -70v3\" stroke=\"#482510\" stroke-width=\"0.7\"/></g><g transform=\"rotate(210)\"><path d=\"M0 -70v6\" stroke=\"#482510\" stroke-width=\"1.6\"/></g><g transform=\"rotate(216)\"><path d=\"M0 -70v3\" stroke=\"#482510\" stroke-width=\"0.7\"/></g><g transform=\"rotate(222)\"><path d=\"M0 -70v3\" stroke=\"#482510\" stroke-width=\"0.7\"/></g><g transform=\"rotate(228)\"><path d=\"M0 -70v3\" stroke=\"#482510\" stroke-width=\"0.7\"/></g><g transform=\"rotate(234)\"><path d=\"M0 -70v3\" stroke=\"#482510\" stroke-width=\"0.7\"/></g><g transform=\"rotate(240)\"><path d=\"M0 -70v6\" stroke=\"#482510\" stroke-width=\"1.6\"/></g><g transform=\"rotate(246)\"><path d=\"M0 -70v3\" stroke=\"#482510\" stroke-width=\"0.7\"/></g><g transform=\"rotate(252)\"><path d=\"M0 -70v3\" stroke=\"#482510\" stroke-width=\"0.7\"/></g><g transform=\"rotate(258)\"><path d=\"M0 -70v3\" stroke=\"#482510\" stroke-width=\"0.7\"/></g><g transform=\"rotate(264)\"><path d=\"M0 -70v3\" stroke=\"#482510\" stroke-width=\"0.7\"/></g><g transform=\"rotate(270)\"><path d=\"M0 -70v6\" stroke=\"#482510\" stroke-width=\"1.6\"/></g><g transform=\"rotate(276)\"><path d=\"M0 -70v3\" stroke=\"#482510\" stroke-width=\"0.7\"/></g><g transform=\"rotate(282)\"><path d=\"M0 -70v3\" stroke=\"#482510\" stroke-width=\"0.7\"/></g><g transform=\"rotate(288)\"><path d=\"M0 -70v3\" stroke=\"#482510\" stroke-width=\"0.7\"/></g><g transform=\"rotate(294)\"><path d=\"M0 -70v3\" stroke=\"#482510\" stroke-width=\"0.7\"/></g><g transform=\"rotate(300)\"><path d=\"M0 -70v6\" stroke=\"#482510\" stroke-width=\"1.6\"/></g><g transform=\"rotate(306)\"><path d=\"M0 -70v3\" stroke=\"#482510\" stroke-width=\"0.7\"/></g><g transform=\"rotate(312)\"><path d=\"M0 -70v3\" stroke=\"#482510\" stroke-width=\"0.7\"/></g><g transform=\"rotate(318)\"><path d=\"M0 -70v3\" stroke=\"#482510\" stroke-width=\"0.7\"/></g><g transform=\"rotate(324)\"><path d=\"M0 -70v3\" stroke=\"#482510\" stroke-width=\"0.7\"/></g><g transform=\"rotate(330)\"><path d=\"M0 -70v6\" stroke=\"#482510\" stroke-width=\"1.6\"/></g><g transform=\"rotate(336)\"><path d=\"M0 -70v3\" stroke=\"#482510\" stroke-width=\"0.7\"/></g><g transform=\"rotate(342)\"><path d=\"M0 -70v3\" stroke=\"#482510\" stroke-width=\"0.7\"/></g><g transform=\"rotate(348)\"><path d=\"M0 -70v3\" stroke=\"#482510\" stroke-width=\"0.7\"/></g><g transform=\"rotate(354)\"><path d=\"M0 -70v3\" stroke=\"#482510\" stroke-width=\"0.7\"/></g><g transform=\"rotate(0)\"><g transform=\"translate(0 -54)\"><text text-anchor=\"middle\" y=\"5.1000000000000005\" fill=\"#301706\" font-family=\"Georgia,serif\" font-weight=\"bold\" font-size=\"15\">XII</text></g></g><g transform=\"rotate(30)\"><g transform=\"translate(0 -54)\"><text text-anchor=\"middle\" y=\"5.1000000000000005\" fill=\"#301706\" font-family=\"Georgia,serif\" font-weight=\"bold\" font-size=\"15\">I</text></g></g><g transform=\"rotate(60)\"><g transform=\"translate(0 -54)\"><text text-anchor=\"middle\" y=\"5.1000000000000005\" fill=\"#301706\" font-family=\"Georgia,serif\" font-weight=\"bold\" font-size=\"15\">II</text></g></g><g transform=\"rotate(90)\"><g transform=\"translate(0 -54)\"><text text-anchor=\"middle\" y=\"5.1000000000000005\" fill=\"#301706\" font-family=\"Georgia,serif\" font-weight=\"bold\" font-size=\"15\">III</text></g></g><g transform=\"rotate(120)\"><g transform=\"translate(0 -54)\"><text text-anchor=\"middle\" y=\"5.1000000000000005\" fill=\"#301706\" font-family=\"Georgia,serif\" font-weight=\"bold\" font-size=\"15\">IV</text></g></g><g transform=\"rotate(150)\"><g transform=\"translate(0 -54)\"><text text-anchor=\"middle\" y=\"5.1000000000000005\" fill=\"#301706\" font-family=\"Georgia,serif\" font-weight=\"bold\" font-size=\"15\">V</text></g></g><g transform=\"rotate(180)\"><g transform=\"translate(0 -54)\"><text text-anchor=\"middle\" y=\"5.1000000000000005\" fill=\"#301706\" font-family=\"Georgia,serif\" font-weight=\"bold\" font-size=\"15\">VI</text></g></g><g transform=\"rotate(210)\"><g transform=\"translate(0 -54)\"><text text-anchor=\"middle\" y=\"5.1000000000000005\" fill=\"#301706\" font-family=\"Georgia,serif\" font-weight=\"bold\" font-size=\"15\">VII</text></g></g><g transform=\"rotate(240)\"><g transform=\"translate(0 -54)\"><text text-anchor=\"middle\" y=\"5.1000000000000005\" fill=\"#301706\" font-family=\"Georgia,serif\" font-weight=\"bold\" font-size=\"15\">VIII</text></g></g><g transform=\"rotate(270)\"><g transform=\"translate(0 -54)\"><text text-anchor=\"middle\" y=\"5.1000000000000005\" fill=\"#301706\" font-family=\"Georgia,serif\" font-weight=\"bold\" font-size=\"15\">IX</text></g></g><g transform=\"rotate(300)\"><g transform=\"translate(0 -54)\"><text text-anchor=\"middle\" y=\"5.1000000000000005\" fill=\"#301706\" font-family=\"Georgia,serif\" font-weight=\"bold\" font-size=\"15\">X</text></g></g><g transform=\"rotate(330)\"><g transform=\"translate(0 -54)\"><text text-anchor=\"middle\" y=\"5.1000000000000005\" fill=\"#301706\" font-family=\"Georgia,serif\" font-weight=\"bold\" font-size=\"15\">XI</text></g></g><g transform=\"translate(0 -25)\"><text text-anchor=\"middle\" y=\"2.04\" fill=\"#754817\" font-family=\"Georgia,serif\" font-weight=\"bold\" font-size=\"6\">AURORA</text></g><g transform=\"translate(0 29)\"><circle r=\"11\" fill=\"none\" stroke=\"#925f33\" stroke-width=\"0.6\"/><g transform=\"rotate(0)\"><path d=\"M0 -11v2\" stroke=\"#825023\"/></g><g transform=\"rotate(30)\"><path d=\"M0 -11v2\" stroke=\"#825023\"/></g><g transform=\"rotate(60)\"><path d=\"M0 -11v2\" stroke=\"#825023\"/></g><g transform=\"rotate(90)\"><path d=\"M0 -11v2\" stroke=\"#825023\"/></g><g transform=\"rotate(120)\"><path d=\"M0 -11v2\" stroke=\"#825023\"/></g><g transform=\"rotate(150)\"><path d=\"M0 -11v2\" stroke=\"#825023\"/></g><g transform=\"rotate(180)\"><path d=\"M0 -11v2\" stroke=\"#825023\"/></g><g transform=\"rotate(210)\"><path d=\"M0 -11v2\" stroke=\"#825023\"/></g><g transform=\"rotate(240)\"><path d=\"M0 -11v2\" stroke=\"#825023\"/></g><g transform=\"rotate(270)\"><path d=\"M0 -11v2\" stroke=\"#825023\"/></g><g transform=\"rotate(300)\"><path d=\"M0 -11v2\" stroke=\"#825023\"/></g><g transform=\"rotate(330)\"><path d=\"M0 -11v2\" stroke=\"#825023\"/></g><path d=\"M0 1L-5 -6\" stroke=\"#722f16\"/></g><g data-hand=\"hour\"><path d=\"M-1.4 10L-1.5 -12L-3 -24.8L0 -40L3 -24.8L1.5 -12L1.4 10Z\" fill=\"#271913\" stroke=\"#a56b29\" stroke-width=\".5\"/></g><g data-hand=\"minute\"><path d=\"M-1.4 10L-1.5 -12L-3 -38.44L0 -62L3 -38.44L1.5 -12L1.4 10Z\" fill=\"#271913\" stroke=\"#a56b29\" stroke-width=\".5\"/></g><circle r=\"4\" fill=\"#5a3213\" stroke=\"#dfae5c\" stroke-width=\"1.6\"/></g>","<g transform=\"translate(210 180) scale(1 .98)\"><circle r=\"45\" fill=\"none\" stroke=\"#875022\" stroke-width=\"24\"/><circle r=\"45\" fill=\"none\" stroke=\"#bd894e\" stroke-width=\"21\"/><g transform=\"rotate(-125)\"><g transform=\"translate(0 -44)\"><g transform=\"rotate(125)\"><circle r=\"10.1\" fill=\"#f4d49a\" stroke=\"#42210c\" stroke-width=\"1.6\"/><text text-anchor=\"middle\" y=\"4.42\" fill=\"#371c0f\" font-family=\"Georgia,serif\" font-weight=\"bold\" font-size=\"13\">0</text></g></g></g><g transform=\"rotate(-100)\"><g transform=\"translate(0 -44)\"><g transform=\"rotate(100)\"><circle r=\"10.1\" fill=\"#f4d49a\" stroke=\"#42210c\" stroke-width=\"1.6\"/><text text-anchor=\"middle\" y=\"4.42\" fill=\"#371c0f\" font-family=\"Georgia,serif\" font-weight=\"bold\" font-size=\"13\">9</text></g></g></g><g transform=\"rotate(-75)\"><g transform=\"translate(0 -44)\"><g transform=\"rotate(75)\"><circle r=\"10.1\" fill=\"#f4d49a\" stroke=\"#42210c\" stroke-width=\"1.6\"/><text text-anchor=\"middle\" y=\"4.42\" fill=\"#371c0f\" font-family=\"Georgia,serif\" font-weight=\"bold\" font-size=\"13\">8</text></g></g></g><g transform=\"rotate(-50)\"><g transform=\"translate(0 -44)\"><g transform=\"rotate(50)\"><circle r=\"10.1\" fill=\"#f4d49a\" stroke=\"#42210c\" stroke-width=\"1.6\"/><text text-anchor=\"middle\" y=\"4.42\" fill=\"#371c0f\" font-family=\"Georgia,serif\" font-weight=\"bold\" font-size=\"13\">7</text></g></g></g><g transform=\"rotate(-25)\"><g transform=\"translate(0 -44)\"><g transform=\"rotate(25)\"><circle r=\"10.1\" fill=\"#f4d49a\" stroke=\"#42210c\" stroke-width=\"1.6\"/><text text-anchor=\"middle\" y=\"4.42\" fill=\"#371c0f\" font-family=\"Georgia,serif\" font-weight=\"bold\" font-size=\"13\">6</text></g></g></g><g transform=\"rotate(0)\"><g transform=\"translate(0 -44)\"><g transform=\"rotate(0)\"><circle r=\"10.1\" fill=\"#f4d49a\" stroke=\"#42210c\" stroke-width=\"1.6\"/><text text-anchor=\"middle\" y=\"4.42\" fill=\"#371c0f\" font-family=\"Georgia,serif\" font-weight=\"bold\" font-size=\"13\">5</text></g></g></g><g transform=\"rotate(25)\"><g transform=\"translate(0 -44)\"><g transform=\"rotate(-25)\"><circle r=\"10.1\" fill=\"#f4d49a\" stroke=\"#42210c\" stroke-width=\"1.6\"/><text text-anchor=\"middle\" y=\"4.42\" fill=\"#371c0f\" font-family=\"Georgia,serif\" font-weight=\"bold\" font-size=\"13\">4</text></g></g></g><g transform=\"rotate(50)\"><g transform=\"translate(0 -44)\"><g transform=\"rotate(-50)\"><circle r=\"10.1\" fill=\"#f4d49a\" stroke=\"#42210c\" stroke-width=\"1.6\"/><text text-anchor=\"middle\" y=\"4.42\" fill=\"#371c0f\" font-family=\"Georgia,serif\" font-weight=\"bold\" font-size=\"13\">3</text></g></g></g><g transform=\"rotate(75)\"><g transform=\"translate(0 -44)\"><g transform=\"rotate(-75)\"><circle r=\"10.1\" fill=\"#f4d49a\" stroke=\"#42210c\" stroke-width=\"1.6\"/><text text-anchor=\"middle\" y=\"4.42\" fill=\"#371c0f\" font-family=\"Georgia,serif\" font-weight=\"bold\" font-size=\"13\">2</text></g></g></g><g transform=\"rotate(100)\"><g transform=\"translate(0 -44)\"><g transform=\"rotate(-100)\"><circle r=\"10.1\" fill=\"#f4d49a\" stroke=\"#42210c\" stroke-width=\"1.6\"/><text text-anchor=\"middle\" y=\"4.42\" fill=\"#371c0f\" font-family=\"Georgia,serif\" font-weight=\"bold\" font-size=\"13\">1</text></g></g></g></g><g transform=\"translate(277 237)\"><g class=\"fv-call\"><radialGradient id=\"hotlight\"><stop stop-color=\"#fffce0\"/><stop offset=\".19\" stop-color=\"#ffbe40\"/><stop offset=\".48\" stop-color=\"#ff4700\" stop-opacity=\".75\"/><stop offset=\"1\" stop-color=\"#ff4314\" stop-opacity=\"0\"/></radialGradient><circle r=\"29\" fill=\"url(#hotlight)\"/></g></g><g transform=\"translate(105 851) scale(1 .916)\"><circle r=\"63\" fill=\"none\" stroke=\"#dfb373\" stroke-width=\"18\"/><g transform=\"rotate(0)\"><path d=\"M0 -71v6\" stroke=\"#573010\" stroke-width=\".9\"/></g><g transform=\"rotate(5.625)\"><path d=\"M0 -71v3\" stroke=\"#573010\" stroke-width=\".9\"/></g><g transform=\"rotate(11.25)\"><path d=\"M0 -71v3\" stroke=\"#573010\" stroke-width=\".9\"/></g><g transform=\"rotate(16.875)\"><path d=\"M0 -71v3\" stroke=\"#573010\" stroke-width=\".9\"/></g><g transform=\"rotate(22.5)\"><path d=\"M0 -71v6\" stroke=\"#573010\" stroke-width=\".9\"/></g><g transform=\"rotate(28.125)\"><path d=\"M0 -71v3\" stroke=\"#573010\" stroke-width=\".9\"/></g><g transform=\"rotate(33.75)\"><path d=\"M0 -71v3\" stroke=\"#573010\" stroke-width=\".9\"/></g><g transform=\"rotate(39.375)\"><path d=\"M0 -71v3\" stroke=\"#573010\" stroke-width=\".9\"/></g><g transform=\"rotate(45)\"><path d=\"M0 -71v6\" stroke=\"#573010\" stroke-width=\".9\"/></g><g transform=\"rotate(50.625)\"><path d=\"M0 -71v3\" stroke=\"#573010\" stroke-width=\".9\"/></g><g transform=\"rotate(56.25)\"><path d=\"M0 -71v3\" stroke=\"#573010\" stroke-width=\".9\"/></g><g transform=\"rotate(61.875)\"><path d=\"M0 -71v3\" stroke=\"#573010\" stroke-width=\".9\"/></g><g transform=\"rotate(67.5)\"><path d=\"M0 -71v6\" stroke=\"#573010\" stroke-width=\".9\"/></g><g transform=\"rotate(73.125)\"><path d=\"M0 -71v3\" stroke=\"#573010\" stroke-width=\".9\"/></g><g transform=\"rotate(78.75)\"><path d=\"M0 -71v3\" stroke=\"#573010\" stroke-width=\".9\"/></g><g transform=\"rotate(84.375)\"><path d=\"M0 -71v3\" stroke=\"#573010\" stroke-width=\".9\"/></g><g transform=\"rotate(90)\"><path d=\"M0 -71v6\" stroke=\"#573010\" stroke-width=\".9\"/></g><g transform=\"rotate(95.625)\"><path d=\"M0 -71v3\" stroke=\"#573010\" stroke-width=\".9\"/></g><g transform=\"rotate(101.25)\"><path d=\"M0 -71v3\" stroke=\"#573010\" stroke-width=\".9\"/></g><g transform=\"rotate(106.875)\"><path d=\"M0 -71v3\" stroke=\"#573010\" stroke-width=\".9\"/></g><g transform=\"rotate(112.5)\"><path d=\"M0 -71v6\" stroke=\"#573010\" stroke-width=\".9\"/></g><g transform=\"rotate(118.125)\"><path d=\"M0 -71v3\" stroke=\"#573010\" stroke-width=\".9\"/></g><g transform=\"rotate(123.75)\"><path d=\"M0 -71v3\" stroke=\"#573010\" stroke-width=\".9\"/></g><g transform=\"rotate(129.375)\"><path d=\"M0 -71v3\" stroke=\"#573010\" stroke-width=\".9\"/></g><g transform=\"rotate(135)\"><path d=\"M0 -71v6\" stroke=\"#573010\" stroke-width=\".9\"/></g><g transform=\"rotate(140.625)\"><path d=\"M0 -71v3\" stroke=\"#573010\" stroke-width=\".9\"/></g><g transform=\"rotate(146.25)\"><path d=\"M0 -71v3\" stroke=\"#573010\" stroke-width=\".9\"/></g><g transform=\"rotate(151.875)\"><path d=\"M0 -71v3\" stroke=\"#573010\" stroke-width=\".9\"/></g><g transform=\"rotate(157.5)\"><path d=\"M0 -71v6\" stroke=\"#573010\" stroke-width=\".9\"/></g><g transform=\"rotate(163.125)\"><path d=\"M0 -71v3\" stroke=\"#573010\" stroke-width=\".9\"/></g><g transform=\"rotate(168.75)\"><path d=\"M0 -71v3\" stroke=\"#573010\" stroke-width=\".9\"/></g><g transform=\"rotate(174.375)\"><path d=\"M0 -71v3\" stroke=\"#573010\" stroke-width=\".9\"/></g><g transform=\"rotate(180)\"><path d=\"M0 -71v6\" stroke=\"#573010\" stroke-width=\".9\"/></g><g transform=\"rotate(185.625)\"><path d=\"M0 -71v3\" stroke=\"#573010\" stroke-width=\".9\"/></g><g transform=\"rotate(191.25)\"><path d=\"M0 -71v3\" stroke=\"#573010\" stroke-width=\".9\"/></g><g transform=\"rotate(196.875)\"><path d=\"M0 -71v3\" stroke=\"#573010\" stroke-width=\".9\"/></g><g transform=\"rotate(202.5)\"><path d=\"M0 -71v6\" stroke=\"#573010\" stroke-width=\".9\"/></g><g transform=\"rotate(208.125)\"><path d=\"M0 -71v3\" stroke=\"#573010\" stroke-width=\".9\"/></g><g transform=\"rotate(213.75)\"><path d=\"M0 -71v3\" stroke=\"#573010\" stroke-width=\".9\"/></g><g transform=\"rotate(219.375)\"><path d=\"M0 -71v3\" stroke=\"#573010\" stroke-width=\".9\"/></g><g transform=\"rotate(225)\"><path d=\"M0 -71v6\" stroke=\"#573010\" stroke-width=\".9\"/></g><g transform=\"rotate(230.625)\"><path d=\"M0 -71v3\" stroke=\"#573010\" stroke-width=\".9\"/></g><g transform=\"rotate(236.25)\"><path d=\"M0 -71v3\" stroke=\"#573010\" stroke-width=\".9\"/></g><g transform=\"rotate(241.875)\"><path d=\"M0 -71v3\" stroke=\"#573010\" stroke-width=\".9\"/></g><g transform=\"rotate(247.5)\"><path d=\"M0 -71v6\" stroke=\"#573010\" stroke-width=\".9\"/></g><g transform=\"rotate(253.125)\"><path d=\"M0 -71v3\" stroke=\"#573010\" stroke-width=\".9\"/></g><g transform=\"rotate(258.75)\"><path d=\"M0 -71v3\" stroke=\"#573010\" stroke-width=\".9\"/></g><g transform=\"rotate(264.375)\"><path d=\"M0 -71v3\" stroke=\"#573010\" stroke-width=\".9\"/></g><g transform=\"rotate(270)\"><path d=\"M0 -71v6\" stroke=\"#573010\" stroke-width=\".9\"/></g><g transform=\"rotate(275.625)\"><path d=\"M0 -71v3\" stroke=\"#573010\" stroke-width=\".9\"/></g><g transform=\"rotate(281.25)\"><path d=\"M0 -71v3\" stroke=\"#573010\" stroke-width=\".9\"/></g><g transform=\"rotate(286.875)\"><path d=\"M0 -71v3\" stroke=\"#573010\" stroke-width=\".9\"/></g><g transform=\"rotate(292.5)\"><path d=\"M0 -71v6\" stroke=\"#573010\" stroke-width=\".9\"/></g><g transform=\"rotate(298.125)\"><path d=\"M0 -71v3\" stroke=\"#573010\" stroke-width=\".9\"/></g><g transform=\"rotate(303.75)\"><path d=\"M0 -71v3\" stroke=\"#573010\" stroke-width=\".9\"/></g><g transform=\"rotate(309.375)\"><path d=\"M0 -71v3\" stroke=\"#573010\" stroke-width=\".9\"/></g><g transform=\"rotate(315)\"><path d=\"M0 -71v6\" stroke=\"#573010\" stroke-width=\".9\"/></g><g transform=\"rotate(320.625)\"><path d=\"M0 -71v3\" stroke=\"#573010\" stroke-width=\".9\"/></g><g transform=\"rotate(326.25)\"><path d=\"M0 -71v3\" stroke=\"#573010\" stroke-width=\".9\"/></g><g transform=\"rotate(331.875)\"><path d=\"M0 -71v3\" stroke=\"#573010\" stroke-width=\".9\"/></g><g transform=\"rotate(337.5)\"><path d=\"M0 -71v6\" stroke=\"#573010\" stroke-width=\".9\"/></g><g transform=\"rotate(343.125)\"><path d=\"M0 -71v3\" stroke=\"#573010\" stroke-width=\".9\"/></g><g transform=\"rotate(348.75)\"><path d=\"M0 -71v3\" stroke=\"#573010\" stroke-width=\".9\"/></g><g transform=\"rotate(354.375)\"><path d=\"M0 -71v3\" stroke=\"#573010\" stroke-width=\".9\"/></g><g transform=\"rotate(0)\"><g transform=\"translate(0 -59)\"><text text-anchor=\"middle\" y=\"2.72\" fill=\"#aa2117\" font-family=\"Georgia,serif\" font-weight=\"bold\" font-size=\"8\">N</text></g></g><g transform=\"rotate(45)\"><g transform=\"translate(0 -59)\"><text text-anchor=\"middle\" y=\"2.72\" fill=\"#44260c\" font-family=\"Georgia,serif\" font-weight=\"bold\" font-size=\"8\">NE</text></g></g><g transform=\"rotate(90)\"><g transform=\"translate(0 -59)\"><text text-anchor=\"middle\" y=\"2.72\" fill=\"#44260c\" font-family=\"Georgia,serif\" font-weight=\"bold\" font-size=\"8\">E</text></g></g><g transform=\"rotate(135)\"><g transform=\"translate(0 -59)\"><text text-anchor=\"middle\" y=\"2.72\" fill=\"#44260c\" font-family=\"Georgia,serif\" font-weight=\"bold\" font-size=\"8\">SE</text></g></g><g transform=\"rotate(180)\"><g transform=\"translate(0 -59)\"><text text-anchor=\"middle\" y=\"2.72\" fill=\"#44260c\" font-family=\"Georgia,serif\" font-weight=\"bold\" font-size=\"8\">S</text></g></g><g transform=\"rotate(225)\"><g transform=\"translate(0 -59)\"><text text-anchor=\"middle\" y=\"2.72\" fill=\"#44260c\" font-family=\"Georgia,serif\" font-weight=\"bold\" font-size=\"8\">SW</text></g></g><g transform=\"rotate(270)\"><g transform=\"translate(0 -59)\"><text text-anchor=\"middle\" y=\"2.72\" fill=\"#44260c\" font-family=\"Georgia,serif\" font-weight=\"bold\" font-size=\"8\">W</text></g></g><g transform=\"rotate(315)\"><g transform=\"translate(0 -59)\"><text text-anchor=\"middle\" y=\"2.72\" fill=\"#44260c\" font-family=\"Georgia,serif\" font-weight=\"bold\" font-size=\"8\">NW</text></g></g></g><defs><clipPath id=\"clipleft\"><circle r=\"1\"/></clipPath></defs><g transform=\"translate(121 434) scale(80 69)\" clip-path=\"url(#clipleft)\"><g class=\"fv-reel\"><image href=\"@art1\" x=\"-1.5125\" y=\"-6.2898550724637685\" width=\"5.25\" height=\"15.217391304347826\" preserveAspectRatio=\"none\"/></g></g><defs><clipPath id=\"clipright\"><circle r=\"1\"/></clipPath></defs><g transform=\"translate(295 434) scale(80 69)\" clip-path=\"url(#clipright)\"><g class=\"fv-reel\"><image href=\"@art1\" x=\"-3.6875\" y=\"-6.2898550724637685\" width=\"5.25\" height=\"15.217391304347826\" preserveAspectRatio=\"none\"/></g></g>"]};
 const ns='http://www.w3.org/2000/svg';
 function layout(side){
- const group=data.filter(a=>a.wing===side).map(({x,y,id,name,d})=>
+ const items=data.filter(a=>a.wing===side);
+ const activeLayers=items.map(({id})=>{
+  const [cx,cy,cw,ch]=activeClips[id]||[0,0,420,1050];
+  return '<defs><clipPath id="fv-ac-'+id+'"><rect x="'+cx+'" y="'+cy+'" width="'+cw+'" height="'+ch+'"/></clipPath></defs><g class="fv-active-layer" data-active-for="'+id+'" clip-path="url(#fv-ac-'+id+')"><image href="'+activeFiles[side]+'" width="420" height="1050" preserveAspectRatio="none"/></g>';
+ }).join('');
+ const group=items.map(({x,y,id,name,d})=>
   '<g role="button" tabindex="0" focusable="true" class="fv-item" data-prop="'+id+'" aria-label="'+name+'"><path class="fv-hit" d="'+d+'"/><g transform="translate('+x+' '+y+')"><rect class="fv-tag" x="-73" y="-18" width="146" height="36" rx="7"/><text class="fv-name" y="7">'+name+'</text><g class="fv-count" transform="translate('+(name.length*10+16)+' -3)"><circle r="13" fill="#a63020" stroke="#df9360"/><text y="5"></text></g></g></g>').join('');
- return '<svg class="fv-side" role="group" aria-label="'+(side?'通信与军务':'机要与政务')+'" viewBox="0 0 420 1050" preserveAspectRatio="none" xmlns="'+ns+'"><image href="'+files[side]+'" width="420" height="1050" preserveAspectRatio="none"/>'+body[side].replaceAll('@art1',files[1])+group+'</svg>'
+ return '<svg class="fv-side" role="group" aria-label="'+(side?'通信与军务':'机要与政务')+'" viewBox="0 0 420 1050" preserveAspectRatio="none" xmlns="'+ns+'"><image href="'+files[side]+'" width="420" height="1050" preserveAspectRatio="none"/>'+activeLayers+body[side].replaceAll('@art1',files[1])+group+'</svg>'
 }
 function mount({host=document.body,onOpen,center,state={}}={}){
  const el=document.createElement('div');el.className='fv-desk';
@@ -45,10 +186,42 @@ function mount({host=document.body,onOpen,center,state={}}={}){
  }
  function activate(item){
   last=item;
+  DeskSfx.play(item.dataset.prop,'press');
   if(small)drawer(false,false);
   const info=data.find(a=>a.id===item.dataset.prop);
   if(onOpen)onOpen(info.id,info.name);else el.dispatchEvent(new CustomEvent('fv:open',{detail:info,bubbles:true}))
  }
+ // 绑定悬停/聚焦/按下时的局部切图变化与专属物理音效
+ let hoveredId=null;
+ function setPropVisual(id,on,down=false){
+  const layer=el.querySelector('[data-active-for="'+id+'"]');
+  const item=el.querySelector('[data-prop="'+id+'"]');
+  if(layer){layer.classList.toggle('is-on',!!on);layer.classList.toggle('is-down',!!down)}
+  if(item){item.classList.toggle('is-down',!!down)}
+  el.classList.toggle('fv-hover-'+id,!!on);
+ }
+ el.querySelectorAll('[data-prop]').forEach(item=>{
+  const id=item.dataset.prop;
+  listen(item,'pointerenter',()=>{
+   hoveredId=id;
+   setPropVisual(id,true,false);
+   DeskSfx.play(id,'hover');
+  });
+  listen(item,'pointerleave',()=>{
+   if(hoveredId===id)hoveredId=null;
+   setPropVisual(id,false,false);
+   if(id==='red_phone')DeskSfx.play(id,'leave');
+  });
+  listen(item,'pointerdown',()=>{
+   DeskSfx.ensureCtx();
+   setPropVisual(id,true,true);
+  });
+  listen(item,'pointerup',()=>{
+   setPropVisual(id,hoveredId===id,false);
+  });
+  listen(item,'focus',()=>setPropVisual(id,true,false));
+  listen(item,'blur',()=>setPropVisual(id,false,false));
+ });
  listen(show,'click',()=>drawer(true));listen(back,'click',()=>drawer(false));
  listen(el,'click',e=>{const item=e.target.closest('[data-prop]');if(item)activate(item)});
  listen(el,'keydown',e=>{
