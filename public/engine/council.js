@@ -45,6 +45,38 @@
   ]
   const CRISIS_POOL = ['工厂罢工', '粮食运输紧张', '铁路中断', '部队调动传闻', '地方干部倒戈倾向', '白鹰局活动升级', '地方代表赴首都受阻', '能源配给告急', '地方财政透支', '港口货轮滞压']
 
+  /** 四大加盟共和国「一省一特色」专属危机池（取代四省同质混抽） */
+  const PROVINCE_CRISIS_POOLS = {
+    '五大湖共和国': [
+      '匹兹堡高炉重大安全事故',
+      '冬季供暖煤电告急',
+      '十月重工夜班联名请愿',
+      '重工矿区电网限电停摆',
+      '钢厂配给拖欠引发怠工'
+    ],
+    '墨西哥湾共和国': [
+      '新奥尔良海关拿骚走私大案',
+      '港口进口抗生素黑市暴涨',
+      '热带风暴冲毁沿岸战备粮仓',
+      '河港码头工人与粮商对峙',
+      '外轮违规靠泊走私泄密'
+    ],
+    '大平原共和国': [
+      '国家战备粮库亏空假账曝光',
+      '跨区农机配件断供僵局',
+      '堪萨斯城调车场货运积压',
+      '谷物合作社惜售引发粮荒',
+      '中部干线专列调度受阻'
+    ],
+    '太平洋共和国': [
+      '白令海防空雷达误报警戒',
+      '海峡冰面偷渡与军官叛逃',
+      '海军基地油料补给账目异常',
+      '白鹰局西岸短波站渗透升级',
+      '太平洋船厂战备加班抗议'
+    ]
+  }
+
   /** 标记某加盟共和国进入稳控/抢修保护期（至少免疫若干个 6h 时段不再重复重爆危机） */
   function markProvinceStabilized(p, ticks = 2, crisisLabel = '局势暂稳', routeMsg = '代表团专列通行顺畅') {
     if (!p) return
@@ -1185,10 +1217,11 @@
 
       const isStabilizedState = /暂稳|见效|恢复|顺畅/.test(p.crisis || '')
       const badlyLow = p.labor < 38 || p.industry < 42 || p.rail < 48
-      // 严禁「局势暂稳」100% 重爆；同时控制每 6h 最多并发 2 条新地方急报，防止刷屏
+      // 严禁「局势暂稳」100% 重爆；同时控制每 6h 最多并发 2 条新地方急报，并按省份专属危机池抽取
       if (badlyLow && alerts.length < 2 && rand(100) < (isStabilizedState ? 22 : 28)) {
-        const pool = CRISIS_POOL.filter(c => c !== p.crisis && c !== p.lastCrisis && !recentCrises.has(c))
-        const pickFrom = pool.length ? pool : CRISIS_POOL.filter(c => c !== p.crisis)
+        const provPool = PROVINCE_CRISIS_POOLS[p.name] || CRISIS_POOL
+        const pool = provPool.filter(c => c !== p.crisis && c !== p.lastCrisis && !recentCrises.has(c))
+        const pickFrom = pool.length ? pool : provPool.filter(c => c !== p.crisis)
         const nextCrisis = pickFrom[rand(pickFrom.length)]
         p.lastCrisis = p.crisis
         p.crisis = nextCrisis
@@ -2774,6 +2807,526 @@
     ]
   }
 
+  /**
+   * 构造 10 大一次性冷战历史名场面与体制内危机（每局至多各触发 1 次，带真实甩锅靶子与两难抉择）
+   */
+  function buildMilestoneCrisisCandidates(g, names) {
+    const s = g.sd, w = s.世界状态, m = s.主席团成员 || {}, ext = s.境外态势 || {}
+    const day = Number(w.天数 || 1)
+    const tension = Number(w.局势紧张度 || 0)
+    const activeRivals = Object.entries(m).filter(([, a]) => a && a.状态 === '在任')
+    const pickActiveBySurnames = (surnames) => {
+      for (const sn of surnames) {
+        const hit = findSeatBySurname(m, [sn])
+        if (hit && m[hit]?.状态 === '在任') return hit
+      }
+      return ''
+    }
+    const topHostile = activeRivals
+      .filter(([n]) => !g.pacts?.[n])
+      .sort((a, b) => ((b[1].阴谋进度 || 0) - (b[1].对玩家态度 || 0)) - ((a[1].阴谋进度 || 0) - (a[1].对玩家态度 || 0)))[0]?.[0] || activeRivals[0]?.[0] || ''
+    const topHostileShort = topHostile ? topHostile.split('·').at(-1) : '反对派'
+    const kaneName = pickActiveBySurnames(['凯恩'])
+    const gregName = pickActiveBySurnames(['格雷戈里'])
+    const lambName = pickActiveBySurnames(['兰伯特'])
+    const stoneName = pickActiveBySurnames(['斯通'])
+    const klausName = pickActiveBySurnames(['克劳斯', '霍恩'])
+    const scapegoatSecurity = kaneName || gregName || topHostile
+    const scapegoatSecShort = scapegoatSecurity ? scapegoatSecurity.split('·').at(-1) : '保卫口'
+    const scapegoatBureaucrat = lambName || gregName || topHostile
+    const scapegoatBurShort = scapegoatBureaucrat ? scapegoatBureaucrat.split('·').at(-1) : '官僚系'
+
+    const recruitedKeys = Object.keys(g.recruitedPawns || {}).filter(k => g.recruitedPawns[k]?.active)
+    const targetPawn = recruitedKeys.find(k => GREEDY_PAWNS.includes(k)) || recruitedKeys[0] || ''
+    const targetPawnShort = targetPawn ? targetPawn.split('·').at(-1) : ''
+
+    const redBoxUnopened = !g.redBox || g.redBox.status === 'sealed'
+    const list = []
+
+    // 1. 第 2 天｜一号官邸遗嘱/药瓶与抢救时间表外泄风波
+    if (day >= 2 && day <= 4) {
+      list.push({
+        id: 'ms_day2_medical_leak',
+        priority: day === 2 ? 96 : 70,
+        category: '一号官邸密报',
+        stamp: '绝密·亲启',
+        sender: '中央保健局暨机要收发处',
+        code: 'MED-1974-02',
+        title: '一号官邸 03:17 抢救时间表影印件外泄风波',
+        body: '清晨换班时，有人在联邦大厦走廊发现了维尔纳临终抢救记录的模糊复写件，上面赫然标着医疗车被二楼门禁延误 19 分钟的批注。中枢暗流瞬间沸腾，各席位正紧盯你是借此掀开死因调查，还是立刻压下风波。',
+        options: [
+          {
+            id: 'A',
+            label: '当即要求设立“医疗审查专案组”，将延误抢救的矛头直指 ' + scapegoatSecShort,
+            hint: scapegoatSecShort + '威信与阴谋受重挫，直接获已核验立案卷宗（解锁合法双规依据），紧张度上升',
+            fx: {
+              legality: 6, tension: 8,
+              prestige: scapegoatSecShort ? { [scapegoatSecShort]: -10 } : undefined,
+              scheme: scapegoatSecShort ? { [scapegoatSecShort]: -12 } : undefined,
+              att: scapegoatSecShort ? { [scapegoatSecShort]: -14 } : undefined,
+              grantDossier: scapegoatSecurity ? {
+                title: '03:17 医疗延误立案专函',
+                target: scapegoatSecurity,
+                summary: '由保健局影印件核实：一号官邸封锁期间急救车被强行滞留 19 分钟，' + scapegoatSecurity + '负有直接督办与封锁责任。',
+                source: '医疗审查专案组初核',
+                chain: '维尔纳死亡延误疑云',
+                cred: 90
+              } : undefined
+            }
+          },
+          {
+            id: 'B',
+            label: '动用机要与宣传口径统一定调“正常心源性猝逝”，严令封存复写件',
+            hint: '迅速为华盛顿降温（紧张度大幅下降、合法性小涨），但放过一次借机问责对手的窗口',
+            fx: { legality: 5, capital: 4, tension: -8 }
+          },
+          {
+            id: 'C',
+            label: '暗中截留全部原始复写件，私下递话给涉事核心换取经费与票仓妥协',
+            hint: '大赚秘密资金与政治资本，但局势微升且易引人猜忌',
+            fx: { funds: 10, capital: 8, tension: 4, legality: -3 }
+          }
+        ]
+      })
+    }
+
+    // 2. 第 2–4 天｜《真理灯塔报》排字房重大政治错版事故
+    if (day >= 2 && day <= 5) {
+      list.push({
+        id: 'ms_press_misprint',
+        priority: 76,
+        category: '意识形态特急',
+        stamp: '特急·政治事故',
+        sender: '《真理灯塔报》排字房值班总编',
+        code: 'PROP-1974-07',
+        title: '《真理灯塔报》头版悼词排字房“重大政治错版事故”',
+        body: '今日加印的十万份国丧号外惊现严重政治排错：本应置顶的“集体领导原则”段落被莫名抽换，且主席团排名顺序颠倒。印厂已紧急停机，但已有数千份流出华盛顿街头，反对派随时可能借题发难。',
+        options: [
+          {
+            id: 'A',
+            label: '抢先反咬此案系 ' + topHostileShort + ' 派系暗中干预口径，要求追查排字指令来源',
+            hint: '重创' + topHostileShort + '威信并赚取政治资本，但双方彻底交恶、紧张度抬头',
+            fx: {
+              capital: 10, tension: 6,
+              prestige: topHostileShort ? { [topHostileShort]: -9 } : undefined,
+              att: topHostileShort ? { [topHostileShort]: -12 } : undefined
+            }
+          },
+          {
+            id: 'B',
+            label: '连夜动用秘密经费秘密回收错版，并保下老排字工免遭整肃',
+            hint: '消耗 6 秘密资金，大幅稳住工人与宣传阵线、降温局势',
+            fx: { funds: -6, tension: -6, legality: 4, bloc: ['工人与工会代表', 10] }
+          },
+          {
+            id: 'C',
+            label: '顺水推舟借错版宣示“反对个人专断、回归集体接班”，稳住法理高地',
+            hint: '大幅提升合法性与党务系好感，紧张度略升',
+            fx: { legality: 9, tension: 4, bloc: ['中央党务系统', 8] }
+          }
+        ]
+      })
+    }
+
+    // 3. 第 3–5 天｜华盛顿特供商店围堵与“黑市洋货特权丑闻”
+    if (day >= 3 && day <= 6) {
+      list.push({
+        id: 'ms_special_supply_scandal',
+        priority: 82,
+        category: '首都民生急电',
+        stamp: '特急·舆情预警',
+        sender: '华盛顿特区商业与治安联席室',
+        code: 'CIV-1974-19',
+        title: '华盛顿特供商店后门遭市民围堵与“黑市洋货丑闻”',
+        body: '国营副食店前市民凌晨四点仍买不到黄油和面包，却当众撞见高级干部黑色专车从特供商店后门装走整箱进口香烟与罐头。愤怒的十月重工工人已围住街口，罗斯拉维亚短波电台同步插播嘲讽。',
+        options: [
+          {
+            id: 'A',
+            label: '高调公开特供领用清单、顺势打“反官僚特权”民粹牌敲打 ' + scapegoatBurShort,
+            hint: '合法性、工人与四大省倾向大涨，重挫' + scapegoatBurShort + '威信，但得罪政务院官僚团',
+            fx: {
+              legality: 10, provinceAll: 6,
+              bloc: ['工人与工会代表', 10],
+              bloc2: ['政务院官僚团', -9],
+              prestige: scapegoatBurShort ? { [scapegoatBurShort]: -8 } : undefined,
+              att: scapegoatBurShort ? { [scapegoatBurShort]: -10 } : undefined
+            }
+          },
+          {
+            id: 'B',
+            label: '火速开仓向首都平价店投放战备肉糖，花钱消灾安抚民众',
+            hint: '消耗政治资本与秘密资金各 6 点，大幅平息紧张度并拉高工人支持',
+            fx: { capital: -6, funds: -6, tension: -10, bloc: ['工人与工会代表', 7] }
+          },
+          {
+            id: 'C',
+            label: '令巡警迅速清场并封锁涉事商店账册，力保高级干部体面',
+            hint: '讨好政务院官僚团并增军警威慑，但合法性与工人情绪受损',
+            fx: { security: 5, legality: -6, tension: 8, bloc: ['政务院官僚团', 9], bloc2: ['工人与工会代表', -6] }
+          }
+        ]
+      })
+    }
+
+    // 4. 第 4 天｜红星广场 / 圆柱大厅瞻仰人潮踩踏惨剧（1953 莫斯科葬礼原型）
+    if (day >= 4 && day <= 6) {
+      list.push({
+        id: 'ms_day4_funeral_stampede',
+        priority: day === 4 ? 98 : 84,
+        category: '国葬突发惨案',
+        stamp: '绝密·最高特急',
+        sender: '国葬治丧委员会现场指挥部',
+        code: 'FUN-1974-04',
+        title: '红星广场圆柱大厅瞻仰人潮突发严重踩踏惨剧',
+        body: '数十万悼念群众涌向圆柱大厅，因广场北侧军车设卡收窄通道导致严重挤压踩踏，现场伤亡惨重、哀嚎一片。此刻全华盛顿都在看最高中枢由谁出面担责——这是一场随时能把政敌送上问责席的风暴。',
+        options: [
+          {
+            id: 'A',
+            label: '当场定性为安保与治丧调度渎职，将责任铁案扣向 ' + scapegoatSecShort,
+            hint: scapegoatSecShort + '威信暴跌 −12、阴谋 −12，同时生成已核验问责卷宗可直接用于合法双规',
+            fx: {
+              legality: 6, tension: 6,
+              prestige: scapegoatSecShort ? { [scapegoatSecShort]: -12 } : undefined,
+              scheme: scapegoatSecShort ? { [scapegoatSecShort]: -12 } : undefined,
+              att: scapegoatSecShort ? { [scapegoatSecShort]: -16 } : undefined,
+              grantDossier: scapegoatSecurity ? {
+                title: '红星广场国葬安全渎职调查报告',
+                target: scapegoatSecurity,
+                summary: '治丧指挥部核查证实：北侧警备封路指令失当酿成重大踩踏惨剧，' + scapegoatSecurity + '难辞其咎。',
+                source: '治丧委员会事故核查组',
+                chain: '权力越界与密谋链',
+                cred: 92
+              } : undefined
+            }
+          },
+          {
+            id: 'B',
+            label: '亲赴现场撤除多余路障、公开致哀并调用急救力量安抚市民',
+            hint: '消耗 6 政治资本，赢得极高合法性、地方民心并显著缓和首都紧张局势',
+            fx: { legality: 12, capital: -6, tension: -9, provinceAll: 5 }
+          },
+          {
+            id: 'C',
+            label: '严密封锁伤亡数字，对外宣称“境外白鹰局破坏分子制造恐慌”',
+            hint: '强化军警控制并转移内部矛盾，但推高局势紧张度与白令海戒备',
+            fx: { security: 8, tension: 8, foreign: ['罗斯拉维亚战备', 6], legality: -4 }
+          }
+        ]
+      })
+    }
+
+    // 5. 第 3–6 天｜切尔诺贝利前夜式·五大湖重化/矿井毒雾泄漏瞒报危机（带暗雷机制）
+    if (day >= 3 && day <= 6) {
+      list.push({
+        id: 'ms_chemical_coverup',
+        priority: 86,
+        category: '绝密灾害密电',
+        stamp: '绝密·限本人阅',
+        sender: '五大湖共和国重工业安全督察组',
+        code: 'HAZ-1974-11',
+        title: '匹兹堡近郊重化厂毒雾泄漏：地方急电请求“国丧期间全面瞒报”',
+        body: '五大湖重化工联合体夜间储罐爆裂，有毒氯气顺风飘过两座工人宿舍区。地方党委急电华盛顿恳求：“国葬当前绝不可外泄，请中央下封口令！”——瞒报能保住眼下体面，但一旦日后曝光将成致命死穴。',
+        options: [
+          {
+            id: 'A',
+            label: '铁面派中央巡视组公开追责撤职，顺势敲打五大湖工业系 ' + (stoneName ? '斯通' : topHostileShort),
+            hint: '合法性与工人支持暴涨、五大湖进入 18h 稳控恢复期，但紧张度上升且激怒地方官僚',
+            fx: {
+              legality: 10, tension: 7,
+              bloc: ['工人与工会代表', 10],
+              prestige: stoneName ? { '斯通': -10 } : (topHostileShort ? { [topHostileShort]: -8 } : undefined),
+              att: stoneName ? { '斯通': -12 } : undefined,
+              stabilizeProvince: { name: '五大湖共和国', delta: 14, ticks: 3 }
+            }
+          },
+          {
+            id: 'B',
+            label: '下达绝密封口令死压消息，对外称“常规防空烟幕演练”力保国葬体面',
+            hint: '立竿见影降温（紧张度 −8）且获地方工业派感激，但会埋下一颗随时可能被对手挖出的瞒报暗雷！',
+            fx: {
+              tension: -8, capital: 5,
+              att: stoneName ? { '斯通': 12 } : undefined,
+              plantCoverupBomb: {
+                id: 'bomb_pittsburgh_chem',
+                title: '匹兹堡重化厂毒雾泄漏瞒报黑幕',
+                summary: '你曾亲批绝密封口令掩盖匹兹堡毒雾泄漏事故，若被高敌意政敌截获将引发合法性重创。'
+              }
+            }
+          },
+          {
+            id: 'C',
+            label: '暗中拨付 10 秘密资金购入特效药并派医疗专列秘密救治疏散',
+            hint: '花钱买稳：不留瞒报暗雷，五大湖三项指标大涨并进入稳控保护期',
+            fx: {
+              funds: -10, legality: 5, tension: -4,
+              stabilizeProvince: { name: '五大湖共和国', delta: 16, ticks: 3 }
+            }
+          }
+        ]
+      })
+    }
+
+    // 6. 第 4–5 天｜外国吊唁团驻地·科研专家/高干子弟企图叛逃西欧
+    if (day >= 4 && day <= 6) {
+      list.push({
+        id: 'ms_diplomat_defection',
+        priority: 85,
+        category: '外事安全急报',
+        stamp: '绝密·外事特急',
+        sender: '外交部礼宾司暨反谍外勤处',
+        code: 'DIP-1974-09',
+        title: '西欧吊唁团驻地突发叛逃风波：核心导弹材料专家翻墙求庇护',
+        body: '趁外国吊唁团抵京出席国葬仪轨，一名掌握关键合金配方的国防所高干专家带着加密笔记本闯入西欧保守列强代表团下榻宾馆请求政治庇护。外勤已封锁路口，但强闯将引发重大外交危机。',
+        options: [
+          {
+            id: 'A',
+            label: '强令内卫包围宾馆施压交人，并借机追责 ' + scapegoatSecShort + ' 反谍失职',
+            hint: '增军警威慑并重挫' + scapegoatSecShort + '威信，但西欧金融渗透与首都紧张度飙升',
+            fx: {
+              security: 7, tension: 8, foreign: ['西欧金融渗透', 10],
+              prestige: scapegoatSecShort ? { [scapegoatSecShort]: -10 } : undefined,
+              att: scapegoatSecShort ? { [scapegoatSecShort]: -10 } : undefined
+            }
+          },
+          {
+            id: 'B',
+            label: '派密使与西欧特使私下交易：默许放行家眷换取对方交回笔记并批复外汇额度',
+            hint: '秘密资金大涨 +12 且压低西欧渗透 −10，但会留下通敌留痕 +12',
+            fx: { funds: 12, foreign: ['西欧金融渗透', -10], foreign2: ['通敌留痕', 12] }
+          },
+          {
+            id: 'C',
+            label: '在主席团与吊唁团间发出严正外交照会，依法定引渡程序体面封堵',
+            hint: '稳健提升合法性与政治资本，局势小幅上升',
+            fx: { legality: 8, capital: 6, tension: 4 }
+          }
+        ]
+      })
+    }
+
+    // 7. 第 5 天｜南岭农工共和国突发政变求援急电
+    if (day >= 5 && day <= 7) {
+      list.push({
+        id: 'ms_day5_southridge_coup',
+        priority: day === 5 ? 95 : 80,
+        category: '盟国军情急电',
+        stamp: '绝密·最高战备',
+        sender: '总参谋部南方联络处',
+        code: 'ALL-1974-05',
+        title: '南岭农工共和国突发亲西欧军变，盟国总统火急求援',
+        body: '趁华盛顿权力真空，新大陆南方缓冲盟国「南岭农工共和国」爆发右翼军官政变，机场与电台已被包围。当地亲联邦派急电请求立刻空运轻武器与秘密经费，否则南方航道侧翼将在 48 小时内易手。',
+        options: [
+          {
+            id: 'A',
+            label: '火速批复军援专机与 8 点秘密经费稳住南方盟友阵线',
+            hint: '消耗秘密资金与少量军警资源，赢得军方代表团狂热支持、克劳斯/霍恩好感并压制白令海试探',
+            fx: {
+              funds: -8, security: -4,
+              bloc: ['军方代表团', 12],
+              foreign: ['罗斯拉维亚战备', -8],
+              att: klausName ? { [klausName.split('·').at(-1)]: 10 } : undefined
+            }
+          },
+          {
+            id: 'B',
+            label: '按兵不动、声明“国丧期间以首都权力交接为最高优先”，拒绝涉险',
+            hint: '保住全部筹码并省出政治资本 +8，但军方代表团与合法性因“软弱丧权”受损',
+            fx: { capital: 8, legality: -6, bloc: ['军方代表团', -8] }
+          },
+          {
+            id: 'C',
+            label: '宣布外交调停并趁乱接管南岭经拿骚自由港的灰色结算渠道',
+            hint: '大赚秘密资金 +10、政治资本 +6，并顺手截断部分西欧渗透',
+            fx: { funds: 10, capital: 6, foreign: ['西欧金融渗透', -6], tension: 3 }
+          }
+        ]
+      })
+    }
+
+    // 8. 第 6 天｜红匣子核密码值班超期警报（仅当尚未启封红匣子）
+    if (day >= 6 && redBoxUnopened) {
+      list.push({
+        id: 'ms_day6_redbox_timeout',
+        priority: 97,
+        category: '战略核控警报',
+        stamp: '绝密·核威慑级',
+        sender: '战略火箭军值班指挥所',
+        code: 'NUC-1974-06',
+        title: '「红匣子」核密码周期值班超期，战略火箭军来电核问指挥链',
+        body: '自维尔纳逝世已过去整整五昼夜，最高核密码箱「红匣子」仍未完成法定三方核验启封。太平洋导弹井值班指挥官刚刚发来暗语电报询问“最高军委签发权限是否中断”，军中焦虑正在快速蔓延。',
+        options: [
+          {
+            id: 'A',
+            label: '以主席团联席名义强令火箭军延展旧密码 48 小时，全力拖至全会闭幕',
+            hint: '暂避冒险启封，但军方代表团信任下滑、局势紧张度攀升',
+            fx: { bloc: ['军方代表团', -8], tension: 8, capital: 4 }
+          },
+          {
+            id: 'B',
+            label: '公开向军委与全会承诺 24 小时内依程序完成红匣子核验并邀军方监证',
+            hint: '大幅赢得合法性、军方代表团拥戴与克劳斯系好感',
+            fx: { legality: 8, bloc: ['军方代表团', 10], att: klausName ? { [klausName.split('·').at(-1)]: 8 } : undefined }
+          },
+          {
+            id: 'C',
+            label: '暗中调拨 6 秘密资金疏通总参与值班军官，提前建立临时军警授权链',
+            hint: '消耗 6 秘密资金，显著拉升军警控制 +10',
+            fx: { funds: -6, security: 10, tension: 4 }
+          }
+        ]
+      })
+    }
+
+    // 9. 第 3–6 天｜配给券信用挤兑与首都日用品抢购潮
+    if (day >= 3 && (Number(ext.西欧金融渗透 || 0) >= 42 || tension >= 58)) {
+      list.push({
+        id: 'ms_ration_bank_run',
+        priority: 81,
+        category: '财政配给急报',
+        stamp: '特急·经济稳控',
+        sender: '联邦物资配给总局暨国营商业委',
+        code: 'FIN-1974-14',
+        title: '华盛顿突发配给券信用挤兑：食糖、煤油与食盐抢购潮蔓延',
+        body: '受境外金融做空与中枢动荡流言冲击，华盛顿与卫星城镇爆发大规模抢购潮，民众疯狂抛出储蓄券囤积食盐、火柴与煤油，多处配给站货架三小时即被抢空。',
+        options: [
+          {
+            id: 'A',
+            label: '立即开闸投放国家战略储备粮糖，稳住首都与工业区民心',
+            hint: '消耗 6 政治资本，显著压低紧张度 −10、提升合法性 +8 与工人支持',
+            fx: { capital: -6, legality: 8, tension: -10, bloc: ['工人与工会代表', 8] }
+          },
+          {
+            id: 'B',
+            label: '宣布首都凭票限量戒严并铁腕查抄黑市倒爷仓库',
+            hint: '大幅打击西欧金融渗透 −10、提升军警控制 +8，但紧张度上升且民众不满',
+            fx: { security: 8, foreign: ['西欧金融渗透', -10], tension: 6, bloc: ['工人与工会代表', -6] }
+          },
+          {
+            id: 'C',
+            label: '动用 10 秘密资金经拿骚自由港紧急外采紧俏商品连夜补货',
+            hint: '迅速平抑恐慌（紧张度 −8、合法性 +6），但产生通敌留痕 +8',
+            fx: { funds: -10, legality: 6, tension: -8, foreign: ['通敌留痕', 8] }
+          }
+        ]
+      })
+    }
+
+    // 10. 第 3–6 天｜已招募中枢棋子遭对手反渗透告警（动态指向真实已招募棋子！）
+    if (day >= 3 && targetPawn) {
+      list.push({
+        id: 'ms_pawn_compromised',
+        priority: 88,
+        category: '暗线绝密告警',
+        stamp: '绝密·反渗透预警',
+        sender: '加密死信箱紧急来电',
+        code: 'PAWN-1974-08',
+        title: '暗线告警：己方棋子「' + targetPawn + '」疑遭 ' + topHostileShort + ' 反向盯梢',
+        body: '你费心收编的中枢关键棋子「' + targetPawn + '」（' + (PAWN_SPECS[targetPawn]?.role || '核心暗线') + '）刚刚通过加密死信箱急报：' + topHostileShort + ' 的人已摸到其私下往来线索，随时可能反手抓捕审讯并顺藤摸瓜咬出你。',
+        options: [
+          {
+            id: 'A',
+            label: '立刻划拨 10 秘密资金帮 ' + targetPawnShort + ' 擦净账目、收买核查员保住暗线',
+            hint: '消耗 10 秘密资金，完整保住该棋子的所有强力光环并赚取政治资本 +6',
+            fx: {
+              funds: -10, capital: 6,
+              pawnOutcome: { name: targetPawn, mode: 'protect' }
+            }
+          },
+          {
+            id: 'B',
+            label: '果断“断尾弃子”：抢先向主席团抛出其违规材料彻底撇清关系',
+            hint: '失去「' + targetPawn + '」的棋子光环，但保住零污点并反赚合法性 +8、降温局势',
+            fx: {
+              legality: 8, tension: -4,
+              pawnOutcome: { name: targetPawn, mode: 'sacrifice' }
+            }
+          },
+          {
+            id: 'C',
+            label: '将计就计，命令 ' + targetPawnShort + ' 向 ' + topHostileShort + ' 递送假情报反设陷阱',
+            hint: '高风险高回报（手腕/机密暗判）：成功可保人并重创' + topHostileShort + '阴谋 −18；失手则暗线暴露出局',
+            fx: {
+              pawnOutcome: { name: targetPawn, mode: 'counterintel', rival: topHostile }
+            }
+          }
+        ]
+      })
+    }
+
+    return list
+  }
+
+  /**
+   * 优先检测并触发一条尚未在本局出现过的一次性冷战里程碑危机（以红头特急公文形式落案，0 AP 批示）
+   */
+  function maybeTriggerMilestoneCrisis(g, names, rand, tick = false) {
+    const w = g.sd.世界状态
+    if (g.end || g.pendingDispatch || g.pendingMotion) return null
+    if (g.dispatchPeriod === w.治丧倒计时小时) return null
+    g.firedMilestoneCrises ??= []
+    const fired = new Set(g.firedMilestoneCrises)
+    const cands = buildMilestoneCrisisCandidates(g, names)
+      .filter(c => !fired.has(c.id))
+      .sort((a, b) => (b.priority || 50) - (a.priority || 50))
+    if (!cands.length) return null
+
+    const top = cands[0]
+    // 当日核心历史大事件（priority >= 90）只要满足条件立即优先上桌；其余体制丑闻在跨时段或 55% 概率触发
+    if (top.priority < 90 && !tick && rand(100) >= 55) return null
+
+    g.dispatchPeriod = w.治丧倒计时小时
+    g.firedMilestoneCrises.push(top.id)
+    const doc = {
+      id: top.id,
+      category: top.category,
+      stamp: top.stamp,
+      sender: top.sender,
+      code: top.code,
+      title: top.title,
+      body: top.body,
+      options: top.options.map(o => ({ id: o.id, label: o.label, hint: o.hint })),
+      milestoneFxMap: Object.fromEntries(top.options.map(o => [o.id, o.fx])),
+      isMilestone: true,
+      isAi: false,
+      day: w.天数,
+      time: w.时刻,
+      turn: g.turn
+    }
+    g.pendingDispatch = doc
+    return doc
+  }
+
+  /**
+   * 瞒报暗雷反噬检测：若玩家此前在重化泄漏等危机选择了「封口瞒报」，跨时段推进时可能被高敌意对手挖出引爆
+   */
+  function checkCoverupBombs(g, rand, receipts = []) {
+    const bombs = g.coverupBombs
+    if (!Array.isArray(bombs) || !bombs.length || g.end) return null
+    const s = g.sd, w = s.世界状态, m = s.主席团成员 || {}, pr = s.主角.政治资源
+    const hostile = Object.entries(m)
+      .filter(([n, a]) => a && a.状态 === '在任' && !g.pacts?.[n] && ((a.对玩家态度 ?? 0) <= -15 || (a.阴谋进度 ?? 0) >= 45))
+      .sort((a, b) => (b[1].阴谋进度 || 0) - (a[1].阴谋进度 || 0))[0]
+    if (!hostile) return null
+    const bomb = bombs.find(b => b && !b.exploded && ((g.turn || 0) - (b.plantedTurn || 0)) >= 2)
+    if (!bomb) return null
+    if (rand(100) >= 38) return null
+
+    bomb.exploded = true
+    const [rName] = hostile
+    pr.合法性 = Math.max(0, (pr.合法性 || 0) - 12)
+    w.局势紧张度 = clamp0100((w.局势紧张度 || 0) + 10)
+    if (s.地方与部门票仓?.['工人与工会代表']) {
+      s.地方与部门票仓['工人与工会代表'].倾向 = limit(s.地方与部门票仓['工人与工会代表'].倾向 - 10)
+    }
+    receipts.push('【瞒报暗雷被引爆！】' + rName + ' 暗中挖出了你此前压下的《' + bomb.title + '》并向中枢捅破！合法性 −12，紧张度 +10，工人票仓 −10！')
+    g.chronicle ??= []
+    g.chronicle.push('第' + (w.天数 || 1) + '天 · ' + rName + '引爆瞒报黑幕《' + bomb.title + '》')
+    if (!s.待处理事件) {
+      s.待处理事件 = '【瞒报黑幕曝光】' + rName + ' 截获并当众捅破了《' + bomb.title + '》，主席团与工人代表一片哗然，必须立刻压下风波！'
+    }
+    return bomb
+  }
+
   function shouldTriggerDispatch(g, rand, tick = false) {
     const w = g.sd.世界状态
     if (g.end || g.pendingDispatch || g.pendingMotion) return false
@@ -2839,8 +3392,9 @@
       const opt = docOpt || tplOpt
       if (!opt) throw Error('批示选项无效')
       chosenLabel = opt.label
-      // AI 动态公文或启用大模型动态裁定时，优先执行 AI 裁定的有界数值变化；无动态裁定时平滑回退到预设或温和基准
-      fx = (customFx && typeof customFx === 'object') ? customFx : (tplOpt?.fx || { legality: 3, capital: 2 })
+      // 里程碑冷战专题危机优先执行专属确定性机制（防 AI 覆写掉甩锅卷宗/弃子/暗雷效果）
+      const msFx = doc.isMilestone && doc.milestoneFxMap ? doc.milestoneFxMap[opt.id] : null
+      fx = msFx || ((customFx && typeof customFx === 'object') ? customFx : (tplOpt?.fx || { legality: 3, capital: 2 }))
     }
 
     const notes = []
@@ -2871,14 +3425,69 @@
         notes.push(fk + ' ' + (fv > 0 ? '+' : '') + fv)
       }
     }
-    if (Array.isArray(fx.bloc)) {
-      const [bk, bv] = fx.bloc
+    for (const bEntry of [fx.bloc, fx.bloc2].filter(Array.isArray)) {
+      const [bk, bv] = bEntry
       if (bk && blocs[bk] && Number.isFinite(bv)) {
         blocs[bk].倾向 = limit(blocs[bk].倾向 + bv)
         if (bk === local && Array.isArray(g.provinces)) {
           for (const pv of g.provinces) pv.score = limit(pv.score + bv)
         }
         notes.push(bk + '倾向 ' + (bv > 0 ? '+' : '') + bv)
+      }
+    }
+    if (fx.stabilizeProvince && fx.stabilizeProvince.name && Array.isArray(g.provinces)) {
+      const sp = fx.stabilizeProvince
+      const pv = g.provinces.find(p => p.name === sp.name)
+      if (pv) {
+        const d = Number(sp.delta || 14)
+        pv.industry = clamp0100(Math.max((pv.industry ?? 50) + d, 36))
+        pv.labor = clamp0100(Math.max((pv.labor ?? 50) + d, 36))
+        pv.rail = clamp0100(Math.max((pv.rail ?? 55) + d, 50))
+        pv.score = limit((pv.score || 0) + Math.round(d * 0.6))
+        markProvinceStabilized(pv, Number(sp.ticks || 3), '局势暂稳', '专列与厂矿调度恢复顺畅')
+        notes.push(pv.name + '三项指标 +' + d + '（进入稳控保护期）')
+      }
+    }
+    if (fx.grantDossier && fx.grantDossier.title && fx.grantDossier.target) {
+      const gd = fx.grantDossier
+      grantVerifiedDossier(g, gd.title, gd.target, gd.summary || '专题核查实证', gd.source || '中枢专案组', gd.chain || '权力越界与密谋链', 0, gd.cred || 90)
+      notes.push('获已核验立案卷宗《' + gd.title + '》（可作合法双规实证）')
+    }
+    if (fx.plantCoverupBomb && fx.plantCoverupBomb.id) {
+      g.coverupBombs ??= []
+      if (!g.coverupBombs.some(b => b.id === fx.plantCoverupBomb.id)) {
+        g.coverupBombs.push({ ...fx.plantCoverupBomb, plantedTurn: g.turn || 0, exploded: false })
+        notes.push('已埋下瞒报暗雷《' + fx.plantCoverupBomb.title + '》')
+      }
+    }
+    if (fx.pawnOutcome && fx.pawnOutcome.name) {
+      const po = fx.pawnOutcome
+      const pName = po.name
+      if (po.mode === 'protect') {
+        notes.push('成功保住中枢棋子「' + pName + '」（光环继续生效）')
+      } else if (po.mode === 'sacrifice') {
+        if (g.recruitedPawns?.[pName]) delete g.recruitedPawns[pName]
+        if (h.密谋承诺?.[pName]) delete h.密谋承诺[pName]
+        notes.push('已断尾弃子，解除「' + pName + '」暗线与光环')
+      } else if (po.mode === 'counterintel') {
+        const statScore = Math.max(Number(h.属性?.手腕 || 12), Number(h.属性?.机密 || 12))
+        const counterOk = statScore >= 14 || (money.军警控制 || 0) >= 45
+        const rName = po.rival
+        if (counterOk) {
+          if (rName && m[rName]?.状态 === '在任') {
+            m[rName].阴谋进度 = Math.max(0, (m[rName].阴谋进度 || 0) - 18)
+            m[rName].威信 = clamp0100((m[rName].威信 || 50) - 8)
+            notes.push('反间计大成！保住「' + pName + '」并重创' + rName.split('·').at(-1) + '阴谋 −18、威信 −8')
+          } else {
+            money.政治资本 = Math.min(100, money.政治资本 + 8)
+            notes.push('反间计成功，保住「' + pName + '」并获政治资本 +8')
+          }
+        } else {
+          if (g.recruitedPawns?.[pName]) delete g.recruitedPawns[pName]
+          if (h.密谋承诺?.[pName]) delete h.密谋承诺[pName]
+          money.合法性 = Math.max(0, money.合法性 - 6)
+          notes.push('反间计失手！「' + pName + '」身份暴露出局，合法性 −6')
+        }
       }
     }
     if (Array.isArray(fx.province)) {
@@ -4572,6 +5181,7 @@
     ensureRedBox, syncRedBox, resolveRedBoxAction,
     BROADCAST_ROUTES, ensureBroadcast, computeBroadcastPower, resolveBroadcast,
     previewPlenum, MEDAL_SPECS, computeEarnedMedals, execFundOperation, markProvinceStabilized,
+    PROVINCE_CRISIS_POOLS, maybeTriggerMilestoneCrisis, checkCoverupBombs,
     isArmedSeat, triggerArmedMidgameGrab, findDesperateArmedRival, syncMidgameGrabs, runRivalCounterPvp
   }
 })
