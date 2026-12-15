@@ -366,7 +366,11 @@
     const key = String(actorId || '').trim().toLowerCase()
     const name = String(actorName || '').trim()
     // 若使用通用立绘代号但角色名可精确匹配专属声线，优先使用专属声线
-    const genericIds = new Set(['aide', 'guard', 'doctor', 'worker'])
+    const genericIds = new Set(['aide', 'guard', 'doctor', 'worker', 'archivist', 'commission_aide', 'council_aide', 'courier', 'driver', 'guards_aide', 'interior_aide', 'media_aide', 'nurse', 'operator', 'regional_aide', 'reporter', 'secretariat_aide', 'soldier'])
+    const staffVoiceFallback = {
+      secretariat_aide: 'aide', council_aide: 'aide', media_aide: 'aide', regional_aide: 'aide', archivist: 'aide', courier: 'aide', operator: 'aide', reporter: 'aide',
+      commission_aide: 'guard', interior_aide: 'guard', guards_aide: 'guard', soldier: 'guard', driver: 'worker', nurse: 'doctor'
+    }
     if (name && genericIds.has(key)) {
       if (NAME_TO_ID[name]) return { id: NAME_TO_ID[name], ...PROFILES[NAME_TO_ID[name]] }
       for (const [k, v] of Object.entries(PROFILES)) {
@@ -374,6 +378,7 @@
       }
     }
     if (PROFILES[key]) return { id: key, ...PROFILES[key] }
+    if (staffVoiceFallback[key] && PROFILES[staffVoiceFallback[key]]) return { id: key, ...PROFILES[staffVoiceFallback[key]] }
     if (NAME_TO_ID[name]) {
       const id = NAME_TO_ID[name]
       return { id, ...PROFILES[id] }
