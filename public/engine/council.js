@@ -713,18 +713,24 @@
     if (kind === '地方稳控') {
       const p = g.provinces.find(x => x.name === b.region)
       check(p, '请指定要稳控的共和国')
-      check(money.政治资本 >= 5, '政治资本不足 5')
-      money.政治资本 -= 5
-      const ok = roll('手腕')
+      const useFunds = b.payMode === 'funds'
+      if (useFunds) {
+        check((money.秘密资金 || 0) >= 8, '用秘密资金拨款稳控需要至少 8 秘密资金')
+        money.秘密资金 -= 8
+      } else {
+        check((money.政治资本 || 0) >= 5, '政治资本不足 5（可切换使用 8 秘密资金拨款稳控）')
+        money.政治资本 -= 5
+      }
+      const ok = roll('手腕', undefined, useFunds ? 2 : 0)
       if (ok) {
         p.industry = clamp0100(p.industry + 14); p.labor = clamp0100(p.labor + 12)
         p.rail = clamp0100(p.rail + 15); p.loyalty = clamp0100(p.loyalty + 10)
-        p.score = limit(p.score + 14)
+        p.score = limit(p.score + (useFunds ? 18 : 14))
         const oldCrisis = p.crisis
         p.crisis = '局势暂稳'; p.routeStatus = '代表团专列通行顺畅'
         w.局势紧张度 = clamp0100(w.局势紧张度 - 4)
         blocs[local].倾向 = weighted(g)
-        receipts.push('地方稳控【成功】' + p.name + '解除「' + oldCrisis + '」，工业 ' + p.industry + ' / 铁路 ' + p.rail + '，代表团倾向 ' + p.score + '，紧张度 −4')
+        receipts.push('地方稳控【成功' + (useFunds ? ' · 秘密拨款直达' : '') + '】' + p.name + '解除「' + oldCrisis + '」，工业 ' + p.industry + ' / 铁路 ' + p.rail + '，代表团倾向 ' + p.score + '，紧张度 −4')
       } else {
         p.labor = clamp0100(p.labor - 6); p.score = limit(p.score - 4)
         blocs[local].倾向 = weighted(g)
@@ -1648,7 +1654,7 @@
     return ''
   }
 
-  function resolveRivalMotion(g, names, voteChoice, lobbyTarget, rand) {
+  function resolveRivalMotion(g, names, voteChoice, lobbyTarget, rand, lobbyPayMode = 'capital') {
     const motion = g.pendingMotion
     if (!motion) throw Error('当前没有待表决的突发议案')
     const m = g.sd.主席团成员, h = g.sd.主角, w = g.sd.世界状态, money = h.政治资源
@@ -1662,10 +1668,17 @@
     const receipts = []
     let lobbied = ''
     if (lobbyTarget && Object.hasOwn(m, lobbyTarget) && m[lobbyTarget].状态 === '在任' && lobbyTarget !== motion.sponsor) {
-      if (money.政治资本 < 5) throw Error('紧急拉票需要至少 5 政治资本')
-      money.政治资本 -= 5
-      lobbied = lobbyTarget
-      receipts.push('紧急投入 5 政治资本，在唱票前单独稳住了 ' + lobbyTarget + '。')
+      if (lobbyPayMode === 'funds') {
+        if ((money.秘密资金 || 0) < 8) throw Error('白票/秘密资金紧急疏通需要至少 8 秘密资金')
+        money.秘密资金 -= 8
+        lobbied = lobbyTarget
+        receipts.push('暗中划拨 8 秘密资金（白票配额疏通），在唱票前单独稳住了 ' + lobbyTarget + '。')
+      } else {
+        if ((money.政治资本 || 0) < 5) throw Error('紧急拉票需要至少 5 政治资本（也可改用 8 秘密资金疏通）')
+        money.政治资本 -= 5
+        lobbied = lobbyTarget
+        receipts.push('紧急投入 5 政治资本，在唱票前单独稳住了 ' + lobbyTarget + '。')
+      }
     }
     const votes = { [h.姓名]: choice + '(我方)' }
     const reasons = {
@@ -4133,6 +4146,58 @@
     return out
   }
 
+  /** 对特供礼单、拿骚外汇账户与灰色黑金敏感度极高的中枢棋子 */
+  const GREEDY_PAWNS = [
+    '亚瑟·霍普金斯',
+    '沃尔特·芬奇',
+    '雷蒙德·道尔',
+    '爱德华·斯特林',
+    '亨利·范德堡',
+    '卡门·瓦尔德斯'
+  ]
+
+  /**
+   * 执行秘密资金 0-AP 地下调拨操作（支持撤销）：
+   * - hire_agents：暗钱雇佣外围暗桩与便衣线人（−10 秘密资金 → 军警控制 +7，每日限 1 次）
+   * - wipe_traces：拿骚/灰楼暗线销毁密电（−12 秘密资金 → 通敌留痕 −20，西欧金融渗透 −5）
+   */
+  function execFundOperation(g, fundOp) {
+    const s = g.sd, h = s.主角, w = s.世界状态, pr = h.政治资源 || {}
+    s.境外态势 ??= {}
+    const ext = s.境外态势
+    g.fundCooldowns ??= {}
+    if (fundOp === 'hire_agents') {
+      if (g.fundCooldowns.hireDay === w.天数) throw Error('今日（第 ' + w.天数 + ' 天）已秘密招募过一批外围暗桩，请明日再启用该暗线')
+      if ((pr.秘密资金 || 0) < 10) throw Error('秘密资金不足 10 点（当前 ' + (pr.秘密资金 || 0) + ' 点）')
+      pr.秘密资金 = Math.max(0, (pr.秘密资金 || 0) - 10)
+      pr.军警控制 = Math.min(100, (pr.军警控制 || 0) + 7)
+      w.局势紧张度 = clamp0100((w.局势紧张度 || 0) + 2)
+      g.fundCooldowns.hireDay = w.天数
+      return {
+        op: 'hire_agents',
+        title: '暗钱雇佣外围暗桩 · 0 AP',
+        summary: '通过秘密经费在灰楼外围与首都警备区发展了一批可控线人与行动班子：秘密资金 −10，军警控制 +7，紧张度 +2。',
+        notes: ['秘密资金 −10', '军警控制 +7', '局势紧张度 +2', '明日（第 ' + ((w.天数 || 1) + 1) + ' 天）可再次激活']
+      }
+    }
+    if (fundOp === 'wipe_traces') {
+      const curTrace = Number(ext.通敌留痕 || 0)
+      if (curTrace <= 0) throw Error('当前通敌留痕为 0，无需花费秘密资金销毁密电')
+      if ((pr.秘密资金 || 0) < 12) throw Error('秘密资金不足 12 点（当前 ' + (pr.秘密资金 || 0) + ' 点）')
+      pr.秘密资金 = Math.max(0, (pr.秘密资金 || 0) - 12)
+      const drop = Math.min(curTrace, 20)
+      ext.通敌留痕 = clamp0100(curTrace - drop)
+      ext.西欧金融渗透 = clamp0100((ext.西欧金融渗透 || 0) - 5)
+      return {
+        op: 'wipe_traces',
+        title: '暗线销毁密电 · 0 AP',
+        summary: '通过拿骚与中枢暗线买通转接员及档案封存人，成功烧毁并抹除了跨境秘密电报原件：秘密资金 −12，通敌留痕 −' + drop + '，西欧渗透 −5。',
+        notes: ['秘密资金 −12', '通敌留痕 −' + drop, '西欧金融渗透 −5']
+      }
+    }
+    throw Error('未知的秘密资金调拨指令')
+  }
+
   return {
     ensure, prepare, sync, privateView, finish, brief, relation, stance, publicStance,
     contact, voices, getSchedule, dossierChains, createInvestigationDossier, tickProvinces, ensureDossiers,
@@ -4143,11 +4208,11 @@
     syncWorldNarrativeState, adjustFear, computePurgeSupport, executeAssistedPurge,
     computePrivateWhispers, computeMapAlerts, pickProactiveCaller, acceptPrivatePact,
     checkCrisisEscalation, resolveEscalatedCrisis,
-    PAWN_SPECS, activatePawn, computeWargamePawnBonus, applyPawnTickAuras,
+    PAWN_SPECS, GREEDY_PAWNS, activatePawn, computeWargamePawnBonus, applyPawnTickAuras,
     PRESIDIUM_DOMAIN_PREFS, findAssistants, runCoAssist,
     DEPT_SPECS, ensureDepartments, syncDepartments, getDeptCheckBonus, resolveDeptAppointment,
     ensureRedBox, syncRedBox, resolveRedBoxAction,
     BROADCAST_ROUTES, ensureBroadcast, computeBroadcastPower, resolveBroadcast,
-    previewPlenum, MEDAL_SPECS, computeEarnedMedals
+    previewPlenum, MEDAL_SPECS, computeEarnedMedals, execFundOperation
   }
 })
