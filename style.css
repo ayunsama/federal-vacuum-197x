@@ -84,7 +84,7 @@ body.reading:before{opacity:.38}.rail{margin-bottom:12px}.rail button{font-size:
 #transitionBanner .tb-inner b{display:block;font-size:18px;letter-spacing:3px;color:#ffe6b8}
 #transitionBanner.red .tb-inner b{color:#ff9486}
 .two{align-items:start}.two>div{min-width:0}
-article{background:linear-gradient(180deg,#efe6d4ee,#e5d8bfef),url(img/ui/paper_dossier.jpg) center/cover;color:#2a2422;border:1px solid #a8926d66;box-shadow:0 14px 34px #00000055}
+article{background:linear-gradient(180deg,#efe6d4e6,#e4d6bcef),url(art197x/textures/vellum.webp) 0 0/540px 540px repeat;color:#2a2422;border:1px solid #a8926d66;box-shadow:0 14px 34px #00000055}
 .still{position:relative;background:#262529;isolation:isolate;overflow:hidden}
 .still img,figure img{display:block;width:100%}.still img{max-height:46vh;object-fit:cover;object-position:center 50%}
 .subtitle{padding:24px 5%;color:#fff1d6}.still img+.subtitle{position:absolute;inset:auto 0 0;background:linear-gradient(transparent,#0a1013f7);padding-top:12%}
@@ -626,37 +626,88 @@ dialog:has(.tut-shell) section{height:100%;display:flex;flex-direction:column}
 .pc-pact-card.signed b{color:#8be4b3}
 .pc-pact-card.declined{border-color:#ffffff22;border-left-color:#888;background:#16191d;opacity:.82}
 
-/* 左右两翼 3D 实物互动桌面台（宽屏桌面端自动贴合左右留白区） */
-.desk-wing{position:fixed;top:74px;width:132px;display:flex;flex-direction:column;gap:10px;z-index:25;pointer-events:auto}
-.desk-wing-left{left:14px}
-.desk-wing-right{right:14px}
-.dw-head{font:700 11px/1.2 Consolas,monospace;letter-spacing:.12em;color:#cbb07a;text-align:center;padding:4px 6px;border-bottom:1px solid #d4a24c44;background:linear-gradient(180deg,#1a1714dd,#121417cc);border-radius:3px}
-.desk-wing-item{position:relative;display:flex;flex-direction:column;align-items:center;gap:5px;width:100%;padding:8px 6px 7px;background:linear-gradient(160deg,#1d1915ee,#111417f0);border:1px solid #d4a24c44;border-radius:4px;cursor:pointer;transition:transform .18s ease,border-color .18s ease,box-shadow .18s ease;box-shadow:0 6px 18px #00000055}
-.desk-wing-item:hover{transform:translateY(-2px);border-color:#e8be6c;box-shadow:0 8px 22px #00000077,0 0 12px #d4a24c33}
-.desk-wing-item.is-active{border-color:#d4a24c88}
-.desk-wing-item.is-alert{border-color:#e05648cc;box-shadow:0 0 14px #e0564844;animation:wingPulse 2.2s infinite}
-@keyframes wingPulse{0%,100%{box-shadow:0 0 10px #e0564838}50%{box-shadow:0 0 18px #ff635477}}
-.dw-thumb{width:84px;height:84px;display:flex;align-items:center;justify-content:center;border-radius:3px;background:radial-gradient(circle at 50% 45%,#2c231a,#101316 74%);border:1px solid #ffffff12;overflow:hidden}
-.dw-thumb img{width:100%;height:100%;object-fit:contain;opacity:0;transition:opacity .35s ease,transform .25s ease}
-.dw-thumb img.ready{opacity:1}
-.desk-wing-item:hover .dw-thumb img.ready{transform:scale(1.08)}
-.dw-meta{text-align:center;width:100%}
-.dw-meta b{display:block;font:700 12px/1.3 var(--serif);color:#f3e3c2}
-.dw-meta small{display:block;font-size:10.5px;line-height:1.3;color:#a99d88;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.desk-wing-item.is-alert .dw-meta small{color:#ff9b90;font-weight:700}
-.dw-badge{position:absolute;top:5px;right:5px;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:#c94236;color:#fff5e8;font:700 10px/18px Consolas,monospace;text-align:center;box-shadow:0 0 8px #c9423699}
-@media(max-width:1459px){.desk-wing{display:none}}
+/* V3 精绘办公桌主界面布局适配（取代旧常驻 3D 侧栏，底色 #150d08 延展至极宽屏） */
+[hidden]{display:none!important}
+header{position:relative;z-index:20}
+body.reading{background:#150d08}
+body.reading:before{background:linear-gradient(90deg,#150d08c8 0%,#150d08a0 20%,#101215eb 30%,#101215eb 70%,#150d08a0 80%,#150d08c8 100%),url(art197x/textures/walnut.webp) 0 0/850px 850px repeat;opacity:1;filter:none}
+body.reading main{position:relative;z-index:8;width:clamp(880px,56.5vw,1080px);margin:14px auto 72px}
+body.reading .fv-desk{--fv-z:9;--fv-bottom:18px}
+@media(max-width:1319px){body.reading main{width:min(94%,1040px)}}
+@media(max-width:900px){body.reading main{width:min(96%,100%);margin-bottom:88px}body.reading .fv-desk{--fv-bottom:66px}}
 
-/* 剧情现场 3D 实物触发条 & 档案室 3D 拆封按钮 & 上下文互动弹窗 */
+/* 独立 3D 聚焦层（左 60% 大模型旋转缩放，右 40% 状态与操作；移动端上下排） */
+.desk-focus-overlay{position:fixed;inset:0;z-index:100;display:flex;align-items:center;justify-content:center;padding:20px}
+.dfo-backdrop{position:absolute;inset:0;background:rgba(7,8,10,.8);backdrop-filter:blur(5px)}
+.dfo-panel{position:relative;z-index:1;width:min(1080px,96vw);max-height:90dvh;display:grid;grid-template-columns:60fr 40fr;background:linear-gradient(165deg,#1b1714f7,#111518fa);border:1px solid #c5a36a77;border-radius:6px;box-shadow:0 24px 64px #000000cc;overflow:hidden}
+.dfo-stage-col{position:relative;display:flex;flex-direction:column;min-height:480px;background:radial-gradient(circle at 42% 36%,#2b2017,#101215 76%);border-right:1px solid #c5a36a38}
+.dfo-stage-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:12px 14px 6px}
+.dfo-code{font:11.5px/1.3 Consolas,monospace;letter-spacing:.08em;color:#cbb07a}
+.dfo-light-bar{display:flex;gap:5px;flex-wrap:wrap}
+.dfo-light-bar button{padding:4px 8px;font-size:11.5px;background:#171513cc;border-color:#c5a36a44}
+.dfo-canvas-host{flex:1;min-height:380px;position:relative;display:flex;align-items:center;justify-content:center}
+.dfo-fb-img{max-width:84%;max-height:360px;object-fit:contain}
+.dfo-fb-box{padding:24px;text-align:center;color:#d6c39e;font-size:13.5px}
+.dfo-status{padding:7px 14px 10px;font-size:11.5px;color:#b8ab95;border-top:1px solid #ffffff10}
+.dfo-info-col{display:flex;flex-direction:column;gap:12px;padding:18px 20px;overflow:auto;max-height:90dvh}
+.dfo-title-bar h2{font-size:21px;color:#f5e5c5;margin:0}
+.dfo-sub{font-size:13px;color:#d8bd8a;padding:6px 10px;background:#1c1712;border-left:3px solid #c5a36a;border-radius:2px}
+.dfo-body{font-size:13.5px;line-height:1.72;color:#e3d9c7}
+.dfo-body p{margin:0 0 8px}
+.dfo-actions{padding-top:10px;border-top:1px dashed #c5a36a44;display:flex;flex-direction:column;gap:8px}
+.dfo-actions>small{font-size:11.5px;color:#b8ab95}
+.dfo-action-list{display:flex;flex-direction:column;gap:7px}
+.dfo-act-btn{display:flex;flex-direction:column;gap:3px;width:100%;text-align:left;padding:10px 12px;min-height:44px;background:#171d22;border:1px solid #c5a36a48;border-radius:4px}
+.dfo-act-btn:hover:not(:disabled){background:#271e16;border-color:#e5bc7f}
+.dfo-act-btn.red{background:linear-gradient(105deg,#8d2a22,#b13d30);border-color:#e77e5855}
+.dfo-act-main{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%}
+.dfo-act-main b{font:600 13.5px var(--serif);color:#f7ebd4}
+.dfo-act-main em{font:700 11px Consolas,monospace;padding:2px 6px;border-radius:2px;background:#0d111499;color:#e8c785;flex-shrink:0}
+.dfo-act-btn small{font-size:11.5px;color:#b4a792}
+.dfo-foot{margin-top:auto;padding-top:10px;border-top:1px solid #ffffff12;display:flex;flex-direction:column;gap:6px}
+.dfo-foot small{font-size:11px;color:#938a7c}
+@media(max-width:860px){
+ .desk-focus-overlay{padding:8px}
+ .dfo-panel{grid-template-columns:1fr;max-height:94dvh;overflow:auto}
+ .dfo-stage-col{min-height:270px;border-right:none;border-bottom:1px solid #c5a36a38}
+ .dfo-canvas-host{min-height:220px}
+ .dfo-info-col{max-height:none;overflow:visible}
+}
+
+/* 剧情现场 3D 实物触发条 & 档案室 3D 拆封按钮 */
 .story-artifact-strip{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:8px 0 10px;padding:9px 13px;background:linear-gradient(135deg,#271f14,#14171a);border:1px solid #d4a24c77;border-left:4px solid #e2b153;border-radius:3px}
 .story-artifact-strip b{display:block;font:700 13.5px/1.35 var(--serif);color:#fae3b2;margin:2px 0}
 .story-artifact-strip small{display:block;font-size:11.5px;color:#c2b59e}
 .sa-tag{display:inline-block;padding:1px 7px;font:700 10px/1.35 Consolas,monospace;letter-spacing:.06em;color:#f5cd78;border:1px solid #d4a24c88;border-radius:2px;background:#362813;margin-bottom:2px}
 .sb-doc-3d-btn{margin-top:6px;padding:3px 8px!important;font-size:11.5px!important;background:#211c14!important;border:1px solid #d4a24c66!important;color:#f1d79d!important;border-radius:3px!important;cursor:pointer}
 .sb-doc-3d-btn:hover{background:#312618!important;border-color:#e8be6c!important}
-.glb-tab-ph{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:3px;background:#231e17;border:1px solid #d4a24c55;color:#e6c48c;font:700 11px Consolas,monospace;flex-shrink:0}
-.glb-ctx-body{font-size:13px;line-height:1.68;color:#e4dac8;margin-top:6px}
-.glb-ctx-actions{margin-top:10px;padding-top:10px;border-top:1px dashed #d4a24c44}
-.glb-ctx-actions small{display:block;font-size:11px;color:#cbb07a;margin-bottom:6px;letter-spacing:.05em}
-.glb-action-list{display:flex;flex-direction:column;gap:7px}
-.glb-action-list button{width:100%;text-align:left;padding:8px 11px;font-size:12.5px}
+
+/* 雪夜办公室首屏标题菜单（art197x/menu/office.webp） & 真实业务 SVG 红章 */
+body.title-menu:before{background:linear-gradient(90deg,#090a0de0 0%,#0b0c10b8 38%,#0b0c1038 68%,#090a0d55 100%),url(art197x/menu/office.webp) center/cover no-repeat;opacity:1;filter:none}
+body.title-menu header{background:linear-gradient(180deg,#0b0d10cc,transparent);border-bottom-color:#c5a36a28;box-shadow:none}
+body.title-menu main{width:100%;max-width:none;margin:0;padding:0}
+.title-stage{min-height:calc(100dvh - 78px);display:flex;align-items:center;padding:32px 6vw 48px}
+.title-col{width:min(420px,92vw);margin-left:clamp(0px,3vw,64px);display:flex;flex-direction:column;align-items:center;text-align:center}
+.title-crest{width:76px;height:76px;border-radius:50%;object-fit:cover;border:1.5px solid #c5a36aaa;box-shadow:0 0 26px #dfb87244,0 8px 20px #00000099;margin-bottom:14px}
+.title-wordmark{width:min(340px,82vw);height:auto;filter:drop-shadow(0 6px 18px #000000cc)}
+.title-quote{margin:12px 0 8px;font:400 13.5px/1.6 var(--serif);letter-spacing:.1em;color:#d6c5a5;text-shadow:0 2px 8px #000}
+.title-rule{width:min(310px,78vw);height:auto;opacity:.88;margin:4px 0 18px}
+.title-nav{width:100%;display:flex;flex-direction:column;gap:9px}
+.title-btn{display:flex;flex-direction:column;align-items:center;gap:2px;width:100%;padding:12px 18px;background:linear-gradient(180deg,#181512cc,#111316d6);border:1px solid #c5a36a52;border-radius:3px;font:600 16px/1.3 var(--serif);letter-spacing:.18em;color:#f2e2c2;box-shadow:0 6px 20px #00000066}
+.title-btn small{font:400 11.5px/1.35 system-ui,sans-serif;letter-spacing:.04em;color:#aba08d}
+.title-btn:hover,.title-btn:focus-visible{background:linear-gradient(180deg,#2d2117e8,#1b1714f0);border-color:#e5bc7f;color:#ffebc4}
+.title-btn.primary{background:linear-gradient(105deg,#8f2c22e6,#b54132e6);border-color:#e89b6e77;color:#fff4df}
+.title-btn.primary small{color:#f8d4c3}
+.title-btn.primary:hover{background:linear-gradient(105deg,#a93529,#c94d3c)}
+@media(max-width:760px){
+ body.title-menu:before{background:linear-gradient(180deg,#090b0fd8,#0a0c10e8),url(art197x/menu/office.webp) center/cover no-repeat}
+ .title-stage{justify-content:center;padding:24px 16px 40px}
+ .title-col{margin-left:0}
+}
+.official-stamp{height:24px;width:auto;vertical-align:middle;filter:drop-shadow(0 1px 3px #00000088)}
+.df-stamp-wrap .official-stamp{height:40px;transform:rotate(-5deg)}
+.sb-doc-badges{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+
+/* 1974 单色浅铜 SVG 遮罩图标（art197x/icons/*.svg，自动继承 currentColor 适配深浅底与焦点态） */
+.ico{display:inline-block;width:1.08em;height:1.08em;vertical-align:-0.16em;margin-right:4px;background-color:currentColor;-webkit-mask:var(--ico) center/contain no-repeat;mask:var(--ico) center/contain no-repeat;flex-shrink:0}
+.ico-r{margin-right:0;margin-left:5px}
