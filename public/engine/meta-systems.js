@@ -591,14 +591,55 @@
     return chronHtml + pawnHtml + medalHtml;
   }
 
+  const PRESIDIUM_EXPR_IDS = new Set(['gregory', 'kane', 'horn', 'lambert', 'moro', 'klaus', 'stone']);
+
   /**
-   * 差分立绘安全渲染器：优先尝试加载 public/img/expr/<id>_<mood>.png，若尚未放图则无缝回退 img/<id>.png
+   * 将中文神态词或角色当前政治状态映射为 4 套差分代号：smirk / angry / tense / detained / calm
    */
-  function renderExprPortrait(id, mood, alt = '') {
+  function resolveExprMood(id, moodText = '', seatName = '') {
+    if (!PRESIDIUM_EXPR_IDS.has(id)) return 'calm';
+    const curG = getG();
+    const members = curG?.sd?.主席团成员 || {};
+    const resolvedName = seatName && members[seatName]
+      ? seatName
+      : Object.keys(members).find(n => (getData()?.people || []).some(p => p.id === id && p.姓名 === n)) || '';
+    const mObj = resolvedName ? members[resolvedName] : null;
+    const isDetained = !!(mObj && mObj.状态 !== '在任') || !!curG?.restraints?.[resolvedName]?.suspended;
+
+    const mt = String(moodText || '').trim();
+    if (/软禁|落魄|憔悴|颓|失势|被捕|审讯|押解|摘章|惨败|灰败|戴铐|停职|隔离|缺席/.test(mt)) return 'detained';
+    if (isDetained) return 'detained';
+    if (mt) {
+      if (/震怒|暴怒|大怒|怒|厉声|斥责|拍案|喝止|冷喝|森冷|杀意|强硬|逼视|警告|愤|斥|压迫|激昂|铁青|反对|质疑|严厉|锋利/.test(mt)) return 'angry';
+      if (/冷笑|嘲讽|讥笑|得意|微笑|玩味|挑眉|俯视|轻笑|似笑非笑|胜券|胸有成竹|阴笑|嗤笑|狡黠|从容|赞成|欣慰|笑/.test(mt)) return 'smirk';
+      if (/惊|疑|慌|紧绷|动摇|失色|汗|苍白|焦虑|凝重|沉重|戒备|警惕|迟疑|犹豫|不安|紧张|担忧|僵住|错愕|观望|保留|顾虑/.test(mt)) return 'tense';
+      if (/平静|淡然|克制|沉稳|温和|肃穆/.test(mt)) return 'calm';
+    }
+    if (mObj) {
+      const att = Number(mObj.对玩家态度 ?? 0);
+      const sch = Number(mObj.阴谋进度 ?? 0);
+      if (att <= -30) return 'angry';
+      if (sch >= 75 || (att < 0 && (curG?.sd?.世界状态?.局势紧张度 || 0) >= 80)) return 'tense';
+      if (curG?.pacts?.[resolvedName] || att >= 45) return 'smirk';
+    }
+    return 'calm';
+  }
+
+  function resolveExprSrc(id, moodText = '', seatName = '') {
+    const mood = resolveExprMood(id, moodText, seatName);
+    return mood === 'calm' ? `img/${id}.png` : `img/expr/${id}_${mood}.png`;
+  }
+
+  /**
+   * 差分立绘安全渲染器：优先加载 public/img/expr/<id>_<mood>.png，异常时无缝回退 img/<id>.png
+   */
+  function renderExprPortrait(id, mood, alt = '', seatName = '', cl = 'portrait') {
     const safeId = esc(id || 'gregory');
-    const safeMood = esc(mood || 'calm');
-    if (safeMood === 'calm') return `<img class="portrait" src="img/${safeId}.png" alt="${esc(alt)}">`;
-    return `<img class="portrait" src="img/expr/${safeId}_${safeMood}.png" onerror="this.onerror=null;this.src='img/${safeId}.png'" alt="${esc(alt)}">`;
+    const resolvedMood = ['smirk', 'angry', 'tense', 'detained', 'calm'].includes(mood)
+      ? (PRESIDIUM_EXPR_IDS.has(id) ? mood : 'calm')
+      : resolveExprMood(id, mood, seatName || alt);
+    if (resolvedMood === 'calm') return `<img class="${esc(cl)}" src="img/${safeId}.png" alt="${esc(alt)}" onerror="this.style.display='none'">`;
+    return `<img class="${esc(cl)}" src="img/expr/${safeId}_${esc(resolvedMood)}.png" onerror="this.onerror=null;this.src='img/${safeId}.png'" alt="${esc(alt)}">`;
   }
 
   global.FedMeta = {
@@ -610,6 +651,8 @@
     openPlenumModal,
     openChronicleModal,
     renderDecadeEpilogueBlock,
+    resolveExprMood,
+    resolveExprSrc,
     renderExprPortrait,
     ALL_ENDINGS_CATALOG
   };

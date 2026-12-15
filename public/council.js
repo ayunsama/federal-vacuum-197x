@@ -99,7 +99,8 @@ function meeting(replay = false) {
       const a = i * 2 * Math.PI / 7
       const seat = g.seats[n]
       const isSusp = !!g.restraints?.[n]?.suspended
-      return `<button class="chairseat ${isSusp ? 'suspended-seat' : ''}" data-chair="${i}" style="left:${50 + 38 * Math.sin(a)}%;top:${49 + 37 * Math.cos(a)}%">${img(id)}<b>${esc(n.split('·').at(-1))}</b><small>${i ? (isSusp ? '停职待查' : esc(seat?.publicStance || seat?.stance)) : '我方席位'}</small></button>`
+      const seatImg = window.FedMeta ? FedMeta.renderExprPortrait(id, isSusp ? 'detained' : (seat?.publicStance || seat?.stance || ''), n, n) : img(id)
+      return `<button class="chairseat ${isSusp ? 'suspended-seat' : ''}" data-chair="${i}" style="left:${50 + 38 * Math.sin(a)}%;top:${49 + 37 * Math.cos(a)}%">${seatImg}<b>${esc(n.split('·').at(-1))}</b><small>${i ? (isSusp ? '停职待查' : esc(seat?.publicStance || seat?.stance)) : '我方席位'}</small></button>`
     }).join('')}
   </div>
   <div id="speaker" aria-live="polite"></div>
@@ -150,7 +151,9 @@ function meeting(replay = false) {
       <span>政治压力：<b>${esc(a.pressure)}</b> ${a.conditionMet ? '<strong class="good">[已写入修正案]</strong>' : '<strong class="warn">[未满足]</strong>'}</span>
       <small>公开口风：${esc(a.publicStance)} ｜ 私下真实态：${esc(a.stance)}（态度 ${m.对玩家态度}）</small>
     </div>` : ''
-    $('#speaker').innerHTML = `${img(id)}<div>
+    const speakerMood = !activeSeat ? 'detained' : (curVote ? (curVote === '赞成' ? 'smirk' : curVote === '反对' ? 'angry' : 'tense') : (a?.publicStance || ''))
+    const speakerImg = window.FedMeta ? FedMeta.renderExprPortrait(id, speakerMood, n, n) : img(id)
+    $('#speaker').innerHTML = `${speakerImg}<div>
       <div class="talk-head"><em>${esc(n)}</em>　<small>${i ? esc(a.relation) : '我方主持'}</small><button type="button" class="tts-btn" id="seatSpeakBtn" data-idle="念诵本席">念诵本席</button></div>
       <div class="speech-line">“${esc(speech)}”</div>
       ${voteReason}${pressureBox}
