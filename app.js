@@ -399,7 +399,7 @@ const TUTORIAL_STEPS=[
    {
     heading:'三、右侧政务态势侧栏（最关键的仪表盘）',
     cards:[
-     ['7 日时钟、四大资源与局势紧张度','合法性（归零即输）；政治资本（写修正案/结盟/稳控/拉票的硬通货）；军警控制（直接决定军推攻力）；秘密资金（暗线筹码）；局势紧张度（达到 60 进入武装戒严态，军推不再触发政变反噬）。'],
+     ['7 日时钟、四大资源与局势紧张度','合法性（归零即输）；政治资本（写修正案/结盟/稳控/拉票）；军警控制（影响双规与军推攻力）；秘密资金（可 0 AP 雇佣暗桩加军警、销掉通敌留痕，或在收买配角/紧急拉票/稳控地方/安抚工潮时砸钱开路）；局势紧张度（达 60 军推不再触发政变反噬）。'],
      ['主席团六席实时状态行','每名对手依次显示：当前真实所在地点（标「同场」可面谈，异地走红机专线）、政敌剩余 AP、是否受决议约束、公开口风、对玩家态度（转正易拿赞成票）以及最右侧红色阴谋进度条（≥65% 务必立刻用「调查政敌」打断）。'],
      ['底部五大折叠账本','「我方资源·个人能力」查六维与技能；「全会票仓·120 席」实时估算当前能否过 61 票线；「机密档案与承诺」看先主席最后一面秘闻与在库卷宗；「境外与战区」看国际压力与首都交火；「本局记录」可随时回看任意回合。']
     ]
@@ -954,7 +954,11 @@ function status(){
   const tip=add&&db.sources?.[k]?.length?`加成来源：${db.sources[k].join('；')}`:''
   return `<span class="chip ${add?'has-bonus':''}" ${tip?`title="${esc(tip)}"`:''}>${esc(k)} ${esc(v)}${add?` <b class="stat-plus">(+${add})</b>`:''}</span>`
  }).join('')
- return `<aside class="status"><div class="box clock"><div class="days">${Array.from({length:7},(_,j)=>'<span class="'+(j+1===w.天数?'now':j<w.天数?'done':'')+'">0'+(j+1)+'</span>').join('')}</div><div class="between"><div class="meta">DAY 0${esc(w.天数)} · ${esc(w.时刻)} · ${esc(w.治丧倒计时小时)}H</div>${alertTag}</div><div class="chair">${img(data.people[g.i]?.id||'gregory')}<div><h3>${esc(h.姓名)}</h3><em>行动点　${'◆ '.repeat(apCur)}${'◇ '.repeat(Math.max(0,3-apCur))}</em></div></div><div class="funds">${Object.entries(p).filter(([k])=>k!=='AP').map(([k,v])=>'<span>'+esc(k)+'<b>'+esc(v)+'</b></span>').join('')}</div>${bar('局势紧张度',w.局势紧张度)}<small>主席团${g.auth?'已授权':'需4票'} · 全会${g.ratified?'已追认':'第7天需61票'}</small><details><summary>如何接班</summary>按每日日程推进：清晨读简报、上午批文核验、午后议场谈判并起草修正案、傍晚稳控地方票仓、深夜处理密谋与证据链。每次行动用 1 AP，用尽或休整推进 6 小时并回满。</details><div class="warn">${esc(s.待处理事件)}</div><button class="mobile" onclick="this.closest('aside').classList.toggle('show')">展开 / 收起政务侧栏</button></div>
+ const canHireAgents=!g.end&&(Number(p.秘密资金)||0)>=10&&g.fundCooldowns?.hireDay!==w.天数
+ const hireDoneToday=g.fundCooldowns?.hireDay===w.天数
+ const traceVal=Number(s.境外态势?.通敌留痕||0)
+ const canWipeTrace=!g.end&&traceVal>0&&(Number(p.秘密资金)||0)>=12
+ return `<aside class="status"><div class="box clock"><div class="days">${Array.from({length:7},(_,j)=>'<span class="'+(j+1===w.天数?'now':j<w.天数?'done':'')+'">0'+(j+1)+'</span>').join('')}</div><div class="between"><div class="meta">DAY 0${esc(w.天数)} · ${esc(w.时刻)} · ${esc(w.治丧倒计时小时)}H</div>${alertTag}</div><div class="chair">${img(data.people[g.i]?.id||'gregory')}<div><h3>${esc(h.姓名)}</h3><em>行动点　${'◆ '.repeat(apCur)}${'◇ '.repeat(Math.max(0,3-apCur))}</em></div></div><div class="funds">${Object.entries(p).filter(([k])=>k!=='AP').map(([k,v])=>'<span>'+esc(k)+'<b>'+esc(v)+'</b></span>').join('')}</div><div class="fund-ops"><button type="button" class="fund-op-btn" data-fund-op="hire_agents" ${canHireAgents?'':'disabled'} title="消耗 10 秘密资金雇佣外围暗桩：军警控制 +7、紧张度 +2（0 AP，每日限 1 次）">${ico('relations')}<span>${hireDoneToday?'暗桩已招募':'雇佣暗桩 · 军警+7'}</span><em>${hireDoneToday?'今日已用':'-10秘资'}</em></button><button type="button" class="fund-op-btn ${traceVal>=35?'warn':''}" data-fund-op="wipe_traces" ${canWipeTrace?'':'disabled'} title="消耗 12 秘密资金销毁跨境密电：通敌留痕 −20、西欧渗透 −5（0 AP）">${ico('dossier')}<span>${traceVal>0?'暗线销电 · 留痕−20':'无通敌留痕'}</span><em>${traceVal>0?'-12秘资':'0留痕'}</em></button></div>${bar('局势紧张度',w.局势紧张度)}<small>主席团${g.auth?'已授权':'需4票'} · 全会${g.ratified?'已追认':'第7天需61票'}</small><details><summary>如何接班</summary>按每日日程推进：清晨读简报、上午批文核验、午后议场谈判并起草修正案、傍晚稳控地方票仓、深夜处理密谋与证据链。每次行动用 1 AP，用尽或休整推进 6 小时并回满。</details><div class="warn">${esc(s.待处理事件)}</div><button class="mobile" onclick="this.closest('aside').classList.toggle('show')">展开 / 收起政务侧栏</button></div>
  ${info('我方资源 · 个人能力',Object.entries(p).slice(1).map(([k,v])=>bar(k,v)).join('')+Object.entries(h.基础状态).map(([k,v])=>bar(k,v.当前,v.最大)).join('')+statChips+'<p>技能 · '+esc(Object.keys(h.技能).join('、'))+'</p>')}
  ${renderDeptDrawer()}
  ${window.FedMeta?FedMeta.renderSidebarHub(g):''}
@@ -1482,12 +1486,24 @@ function buildActionSpec(k){
    fail:'地方代表敷衍推诿，倾向 −6',
    risk:'仅改善单团政治意向，若当地爆发工潮/铁路危机需同步稳控'
   },
-  '地方稳控':{
-   cost:apCost+'、5 政治资本',
-   ok:'解除当地危机，全面拉升工业/工人/铁路/忠诚度，倾向 +14、紧张度 −4',
-   fail:'地方官僚拖延塞责，工人情绪下滑',
-   risk:'需耗费 5 政治资本，适合用于化解罢工与地方代表赴首都受阻危机'
-  },
+  '地方稳控':(()=>{
+   const useFunds=val('payMode')==='funds'
+   return {
+    cost:apCost+(useFunds?'、8 秘密资金':'、5 政治资本'),
+    ok:useFunds?'秘密资金直拨地方（手腕检定 +2）：解除当地危机，代表团倾向 +18、工业/工人/铁路/忠诚度大幅回升':'解除当地危机，全面拉升工业/工人/铁路/忠诚度，倾向 +14、紧张度 −4',
+    fail:'地方官僚拖延塞责，工人情绪下滑',
+    risk:useFunds?'需耗费 8 秘密资金，真金白银直达矿区与铁路局，成功率更高':'政资不足时可切换改用 8 秘密资金拨款稳控'
+   }
+  })(),
+  '安抚工潮':(()=>{
+   const useFunds=val('payMode')==='funds'
+   return {
+    cost:apCost+(useFunds?'、8 秘密资金':''),
+    ok:useFunds?'拨付 8 秘密资金补贴格但斯克与本土工会：跨海工潮 −25、紧张度 −3、五大湖工人情绪 +8':'通过外交与工会暗线缓和欧陆红星工潮（−15）',
+    fail:'无检定失败风险（必定生效）',
+    risk:useFunds?'耗费 8 秘密资金换取几乎翻倍的工潮降温与本土安抚效果':'若同时遇到本土罢工压力，可勾选秘密外汇补贴'
+   }
+  })(),
   '拉拢票仓':{
    cost:apCost,
    ok:'指定系统或地方联合票仓倾向 +18',
@@ -1518,11 +1534,14 @@ function buildActionSpec(k){
    const recruited=!!g.recruitedPawns?.[selOther]
    const npcObj=data.npc?.find(a=>a.name===selOther)
    const dcNum=npcObj?.raw?.match(/收买DC\s*(\d+)/)?.[1]||'13'
+   const isBribe=!!$('#bribeSwitch')?.checked
+   const isGreedy=Array.isArray(g.greedyPawns)&&g.greedyPawns.includes(selOther)
+   const bribeBonus=isBribe?(isGreedy?6:4):0
    return {
-    cost:apCost+' · 手腕检定 DC '+dcNum+(recruited?'（已收编·巩固联络）':''),
+    cost:apCost+' · 手腕检定 DC '+dcNum+(isBribe?'（附 8 秘密资金 → +'+bribeBonus+' 加值）':'')+(recruited?'（已收编·巩固联络）':''),
     ok:sp?(recruited?'已收编：巩固暗线政治资本 +3；持续光环生效中 → '+sp.passive:'收编即效：'+sp.instant+'；持续光环：'+sp.passive):'联络中枢关键配角获取暗线助力与政治资本 +5',
     fail:'对方有所顾忌暂未松口，空耗 1 AP',
-    risk:'不同中枢棋子握有截然不同的实权（直接掉铁证、降外患、稳票仓、总机监听或军推内应开门）'
+    risk:isGreedy?'提示：该人物对特供礼单与秘密外汇高度受用，动用 8 秘密资金可获 +6 检定加成':'不同中枢棋子握有截然不同的实权（直接掉铁证、降外患、稳票仓、总机监听或军推内应开门）'
    }
   })(),
   '白令海威慑':{
@@ -1954,6 +1973,24 @@ function play(i=g.log.length-1){
  })
  if($('#openStoryArtBtn')&&storyArt)$('#openStoryArtBtn').onclick=()=>openDeskProp(storyArt.id,storyArt.context)
  syncDeskWingsUI()
+ document.querySelectorAll('.fund-op-btn').forEach(btn=>btn.onclick=()=>task(async()=>{
+  const fundOp=btn.dataset.fundOp
+  $('#notice').textContent=fundOp==='hire_agents'?'正在划拨秘密资金雇佣外围暗桩…':'正在动用暗线销毁跨境密电…'
+  g=await api('funds',{id:g.id,turn:g.turn,fundOp})
+  const res=g.lastFundResult
+  play()
+  if(res?.deltas?.length)showDeltaToasts(res.deltas)
+  if(res)flashTransition(res.title,res.summary,'gold')
+ }))
+ document.querySelectorAll('.fund-op-btn').forEach(btn=>btn.onclick=()=>task(async()=>{
+  const fundOp=btn.dataset.fundOp
+  $('#notice').textContent=fundOp==='hire_agents'?'正在划拨秘密资金雇佣外围暗桩…':'正在动用暗线销毁跨境密电…'
+  g=await api('funds',{id:g.id,turn:g.turn,fundOp})
+  const res=g.lastFundResult
+  play()
+  if(res?.deltas?.length)showDeltaToasts(res.deltas)
+  if(res)flashTransition(res.title,res.summary,'gold')
+ }))
  if($('#openWhisperBtn'))$('#openWhisperBtn').onclick=()=>openPrivateChat($('#openWhisperBtn').dataset.who)
  if($('#openMapAlertBtn'))$('#openMapAlertBtn').onclick=()=>$('#map')?.click()
  if($('#bridgeVoteBtn'))$('#bridgeVoteBtn').onclick=()=>{
@@ -2020,7 +2057,17 @@ function play(i=g.log.length-1){
  const discussWhoOpts=[['全体在场','全体在场委员（仅与同处「'+(w.地点||'当前地点')+'」者面对面议事）'],...Object.keys(s.主席团成员).map(n=>{const loc=g.seats?.[n]?.location||'联邦大厦';const same=loc===(w.地点||'一号官邸');return [n,n+'（'+(same?'同场 · '+loc:loc+' · 红机专线')+'）']})]
  const curWho=val('who')||Object.keys(s.主席团成员)[0]
  const allyToggle=(k==='游说委员'||k==='缔结同盟')?`<label class="inline-check"><input type="checkbox" id="allySwitch" ${k==='缔结同盟'?'checked':''}> 同时正式提议结盟（耗 8~10 政资）</label>`:''
- const lobbyOpts=[['','不额外拉票（省 5 政资）'],...Object.keys(s.主席团成员).filter(n=>s.主席团成员[n].状态==='在任'&&n!==g.pendingMotion?.sponsor).map(n=>[n,'紧急拉拢 '+n.split('·').at(-1)+'（耗 5 政资）'])]
+ const lobbyOpts=[['','不额外拉票（省钱）'],...Object.keys(s.主席团成员).filter(n=>s.主席团成员[n].状态==='在任'&&n!==g.pendingMotion?.sponsor).map(n=>[n,'紧急拉拢 '+n.split('·').at(-1)])]
+ const curLobbyPay=val('lobbyPayMode')||((h.政治资源?.政治资本??0)<5&&(h.政治资源?.秘密资金??0)>=8?'funds':'capital')
+ const lobbyPayOpts=[['capital','政治资本 (耗 5 政资)'],['funds','秘密资金 · 白票疏通 (耗 8 秘资)']]
+ const curPayMode=val('payMode')||(k==='地方稳控'&&((h.政治资源?.政治资本??0)<5&&(h.政治资源?.秘密资金??0)>=8)?'funds':k==='地方稳控'?'capital':'')
+ const localPayOpts=[['capital','政治资本拨款（耗 5 政资）'],['funds','秘密资金直拨（耗 8 秘资 · 检定 +2）']]
+ const laborPayOpts=[['','常规外交安抚（工潮 −15）'],['funds','秘密外汇补贴工会（耗 8 秘资 · 工潮 −25 / 紧张度 −3）']]
+ const canBribeFunds=(h.政治资源?.秘密资金??0)>=8
+ const curBribe=!!$('#bribeSwitch')?.checked&&canBribeFunds
+ const selNpcForBribe=val('other')||data.npc?.[0]?.name||''
+ const isGreedyNpc=Array.isArray(g.greedyPawns)&&g.greedyPawns.includes(selNpcForBribe)
+ const bribeToggle=k==='接触配角'?`<label class="inline-check" title="${canBribeFunds?'消耗 8 秘密资金打点特供礼单或外汇账户':'当前秘密资金不足 8 点'}"><input type="checkbox" id="bribeSwitch" ${curBribe?'checked':''} ${canBribeFunds?'':'disabled'}> 附特供礼单/外汇（−8 秘资，检定 +${isGreedyNpc?6:4}）</label>`:''
  const voteOpts=g.pendingMotion?.isCrisis
   ?[['赞成','赞成（支持通过该紧急提案）'],['反对','反对（否决该紧急提案）'],['弃权','弃权（暂且观望）']]
   :g.pendingMotion?.isAlly
@@ -2028,17 +2075,28 @@ function play(i=g.log.length-1){
   :[['反对','反对（力阻对方提案通过）'],['赞成','赞成（顺水推舟换妥协）'],['弃权','弃权（观望避锋芒）']]
  const privShortcut=k==='自由讨论'?`<div class="field"><label>1v1 加密私聊 / 约同盟提案</label><button type="button" id="openPrivShortcut" style="width:100%">${ico('phone')}打开红机私聊小窗（独立记忆）</button></div>`:''
  $('#args').innerHTML=
-  (k==='表决政敌议案'?arg('我方表态','voteChoice',voteOpts)+arg('会前紧急拉票','lobbyTarget',lobbyOpts):'')+
+  (k==='表决政敌议案'?arg('我方表态','voteChoice',voteOpts)+arg('会前紧急拉票','lobbyTarget',lobbyOpts)+arg('拉票支付方式','lobbyPayMode',lobbyPayOpts,curLobbyPay):'')+
   (k==='应对危机'?arg('应对属性（反应检定）','stat',CRISIS_STATS):k==='自由行动'?arg('主检定属性','stat',FREE_ACTION_STATS):'')+
   (k==='自由讨论'?arg('议事范围','who',discussWhoOpts):['议场发言','起草修正案','缔结同盟','交易卷宗','技能','先攻','调查政敌','隔离审查','游说委员','自由行动'].includes(k)?arg('对象','who',Object.keys(s.主席团成员),curWho):'')+
   allyToggle+
   (k==='自由讨论'?arg('前往地点（0 AP 移动）','place',placeOpts)+privShortcut:'')+
   (['拉拢票仓'].includes(k)?arg('票仓','bloc',data.blocs):'')+
-  (k==='接触配角'?arg(`配角（${data.npc.length} 枚实权棋子）`,'other',data.npc.map(a=>[a.name,(g.recruitedPawns?.[a.name]?'✓[已收编] ':'')+(a.name)+'（'+(g.pawnSpecs?.[a.name]?.role||a.role)+'）'])):
+  (k==='接触配角'?arg(`配角（${data.npc.length} 枚实权棋子）`,'other',data.npc.map(a=>[a.name,(g.recruitedPawns?.[a.name]?'✓[已收编] ':'')+(a.name)+'（'+(g.pawnSpecs?.[a.name]?.role||a.role)+'）']))+bribeToggle:
    k==='技能'?arg('技能','skill',Object.keys(h.技能)):
-   ['争取地方','地方稳控'].includes(k)?arg('代表团','region',g.provinces.map(p=>p.name)):
+   ['争取地方','地方稳控'].includes(k)?arg('代表团','region',g.provinces.map(p=>p.name))+(k==='地方稳控'?arg('稳控经费','payMode',localPayOpts,curPayMode):''):
+   k==='安抚工潮'?arg('安抚方式','payMode',laborPayOpts,curPayMode):
    ['交易卷宗','公开卷宗','核验卷宗','销毁卷宗'].includes(k)?arg('卷宗','file',unusedFiles.length?unusedFiles:['（无在库卷宗）']):
    k==='军推'?arg('节点','node',['联邦大厦','广播塔','电话总局','灰楼','三号桥'])+arg('方式','method',['强攻','断补','策反']):'')
+ if($('#lobbyPayMode'))$('#lobbyPayMode').value=curLobbyPay
+ if($('#payMode'))$('#payMode').value=curPayMode
+ if($('#bribeSwitch'))$('#bribeSwitch').onchange=()=>previewAction()
+ if(k==='接触配角'&&$('#other'))$('#other').addEventListener('change',()=>{
+  const lbl=$('#bribeSwitch')?.parentElement
+  if(lbl){
+   const greedy=Array.isArray(g.greedyPawns)&&g.greedyPawns.includes(val('other'))
+   lbl.lastChild.textContent=` 附特供礼单/外汇（−8 秘资，检定 +${greedy?6:4}）`
+  }
+ })
  if($('#who')&&curWho&&k!=='自由讨论'&&[...$('#who').options].some(o=>o.value===curWho))$('#who').value=curWho
  if($('#openPrivShortcut'))$('#openPrivShortcut').onclick=()=>{const wv=val('who');openPrivateChat(wv&&wv!=='全体在场'?wv:'')}
  if($('#allySwitch'))$('#allySwitch').onchange=()=>{$('#kind').value=$('#allySwitch').checked?'缔结同盟':'游说委员';syncQuickPills();previewAction()}
@@ -2058,7 +2116,10 @@ function play(i=g.log.length-1){
   const defChoice=pm.isCrisis?'赞成':pm.isAlly?'赞成':'反对'
   const curChoice=val('voteChoice')||defChoice
   const curLobby=val('lobbyTarget')||''
-  const canAffordLobby=(h.政治资源?.政治资本??0)>=5
+  const curLobbyPay=val('lobbyPayMode')||((h.政治资源?.政治资本??0)<5&&(h.政治资源?.秘密资金??0)>=8?'funds':'capital')
+  const useFundsLobby=curLobbyPay==='funds'
+  const lobbyCostLabel=useFundsLobby?'8 秘资':'5 政资'
+  const canAffordLobby=useFundsLobby?(h.政治资源?.秘密资金??0)>=8:(h.政治资源?.政治资本??0)>=5
   const sponsorShort=pm.sponsor.split('·').at(-1)
   const playerObj=data.people.find(p=>p.姓名===h.姓名)||{id:'gregory'}
   const themeCls=pm.isCrisis?'crisis':pm.isAlly?'ally':'rival'
@@ -2125,18 +2186,18 @@ function play(i=g.log.length-1){
    let leanCls='swing',leanTxt='摇摆观望',reasonTxt='双方拉锯，临场表态存在变数'
    if(score>=14){
     estYes++;leanCls='yes';leanTxt=isLob?'拉拢→赞成':'倾向赞成'
-    reasonTxt=isLob?'已投入 5 政资会前稳住，大概率投赞成':pm.isAlly?(isPact?'同盟立场一致，支持联名提案':'对当前局势持配合态度'):(link?.allied?'与提案人结盟，大概率附议':'对我方态度偏冷，倾向附议提案')
+    reasonTxt=isLob?`已投入 ${lobbyCostLabel} 会前稳住，大概率投赞成`:pm.isAlly?(isPact?'同盟立场一致，支持联名提案':'对当前局势持配合态度'):(link?.allied?'与提案人结盟，大概率附议':'对我方态度偏冷，倾向附议提案')
    }else if(score<=-10){
     estNo++;leanCls='no';leanTxt=isLob?'拉拢→反对':'倾向反对'
-    reasonTxt=isLob?'已投入 5 政资会前稳住，大概率投反对':n===pm.target?'本案矛头直指该席，必然强烈抵制':isPact?'基于我方同盟默契，大概率站队我方':'对提案动机存疑，倾向反对'
+    reasonTxt=isLob?`已投入 ${lobbyCostLabel} 会前稳住，大概率投反对`:n===pm.target?'本案矛头直指该席，必然强烈抵制':isPact?'基于我方同盟默契，大概率站队我方':'对提案动机存疑，倾向反对'
    }else{
     estSwing++
    const activeSeatsCount=1+Object.values(s.主席团成员||{}).filter(a=>a&&a.状态==='在任').length
    const majorityThr=Math.floor(activeSeatsCount/2)+1
-   reasonTxt=isLob?'已投入 5 政资施压，但仍受临场波动影响':'态度居中，是决定是否过 '+majorityThr+' 票的关键摇摆席'
+   reasonTxt=isLob?`已投入 ${lobbyCostLabel} 施压，但仍受临场波动影响`:'态度居中，是决定是否过 '+majorityThr+' 票的关键摇摆席'
    }
    const relTag=isPact?'<span class="bs-meta-tag ally">同盟</span>':isRestr?'<span class="bs-meta-tag bound">受约束</span>':link?.allied?'<span class="bs-meta-tag warn">连线提案方</span>':`<span class="bs-meta-tag">态度 ${esc(a.对玩家态度)}</span>`
-   const lobBtn=`<button type="button" class="bs-lobby-btn ${isLob?'active':''}" data-bs-lobby="${esc(n)}" ${!isLob&&!canAffordLobby?'disabled title="政治资本不足 5"':''}>${isLob?'✓ 已选拉拢（点此取消）':'+ 紧急拉拢 (5政资)'}</button>`
+   const lobBtn=`<button type="button" class="bs-lobby-btn ${isLob?'active':''}" data-bs-lobby="${esc(n)}" ${!isLob&&!canAffordLobby?`disabled title="${useFundsLobby?'秘密资金不足 8':'政治资本不足 5（可在下方切换 8 秘密资金疏通）'}"`:''}>${isLob?'✓ 已选拉拢（点此取消）':`+ 紧急拉拢 (${lobbyCostLabel})`}</button>`
    seatRows.push(`<tr class="bs-row ${isLob?'lobbied':''}">
     <td><div class="bs-who">${img(pObj.id)}<div><b>${esc(n)}</b><small>${esc(loc)}</small></div></div></td>
     <td>${relTag}<span class="bs-meta-sub">${esc(g.seats?.[n]?.publicStance||'观望')}</span></td>
@@ -2247,7 +2308,8 @@ function play(i=g.log.length-1){
  })
  $('#send').onclick=()=>task(async()=>{
  $('#notice').textContent='正在推演第 '+(g.turn+1)+' 轮…'
- const b=Object.fromEntries('kind text who bloc other skill file node method region place stat voteChoice lobbyTarget'.split(' ').map(k=>[k,val(k)]))
+ const b=Object.fromEntries('kind text who bloc other skill file node method region place stat voteChoice lobbyTarget lobbyPayMode payMode'.split(' ').map(k=>[k,val(k)]))
+ b.bribeWithFunds=$('#bribeSwitch')?.checked?'1':''
  const prevDay=g.sd.世界状态.天数
  g=await api('turn',{...b,id:g.id,turn:g.turn,who:b.who||Object.keys(s.主席团成员)[0],bloc:b.bloc||data.blocs[0]})
  if(g._mode&&data.config&&data.config.mode!==g._mode){

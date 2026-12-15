@@ -756,3 +756,11 @@ body.title-menu main{width:100%;max-width:none;margin:0;padding:0}
 .dac-opt select{margin-top:3px;padding:4px 7px;font-size:12px}
 .dac-foot{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}
 @media(max-width:720px){.dac-controls{grid-template-columns:1fr}}
+.fund-ops{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:7px 0 9px}
+.fund-op-btn{display:flex;align-items:center;justify-content:space-between;gap:5px;padding:5px 8px!important;background:#161d22!important;border:1px solid #d4a24c44!important;border-radius:3px;color:#ead7b0!important;font-size:11px!important;line-height:1.25!important;text-align:left;cursor:pointer;transition:border-color .15s,background .15s}
+.fund-op-btn:hover:not(:disabled){border-color:#f0c46c!important;background:#251e14!important;color:#fff2d4!important}
+.fund-op-btn.warn:not(:disabled){border-color:#e05a4b88!important;background:#2b1514!important;color:#ffc4bc!important}
+.fund-op-btn span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fund-op-btn em{font-style:normal;font:700 10px Consolas,monospace;color:#dfb872;white-space:nowrap}
+.fund-op-btn:disabled{opacity:.42;cursor:not-allowed}
+.fund-op-btn:disabled em{color:#8e8679}

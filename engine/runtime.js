@@ -540,6 +540,8 @@
         plenumPreview: council.previewPlenum(g),
         lastPlenumReport: g.lastPlenumReport || null,
         medalSpecs: council.MEDAL_SPECS,
+        greedyPawns: council.GREEDY_PAWNS || [],
+        fundCooldowns: g.fundCooldowns || {},
         lastAudience: codex?.LAST_AUDIENCES?.[g.i] || null,
         canUndo: Array.isArray(g._history) && g._history.length > 0,
         undoCount: Array.isArray(g._history) ? g._history.length : 0,
@@ -668,7 +670,7 @@
       if (kind === '表决政敌议案') {
         check(g.pendingMotion, '当前没有待表决的突发议案')
         const defaultVote = g.pendingMotion.isAlly ? '赞成' : '反对'
-        const res = council.resolveRivalMotion(g, names, b.voteChoice || defaultVote, b.lobbyTarget || '', rand)
+        const res = council.resolveRivalMotion(g, names, b.voteChoice || defaultVote, b.lobbyTarget || '', rand, b.lobbyPayMode || 'capital')
         const isAllyMotion = !!res.motion.isAlly
         const isCrisisTruce = res.motion.type === 'crisis_truce'
         const isCrisisPoison = res.motion.type === 'crisis_poison'
@@ -945,7 +947,7 @@
           if (candKind === '全会表决') return !!(g.auth && w.天数 >= 5)
           if (candKind === '军推') return ['强攻', '断补', '策反'].includes(cand.method) && ['联邦大厦', '广播塔', '电话总局', '灰楼', '三号桥'].includes(cand.node)
           if (['公开卷宗', '交易卷宗', '核验卷宗', '销毁卷宗'].includes(candKind)) return unusedFiles.includes(cand.file)
-          if (['争取地方', '地方稳控'].includes(candKind)) return provNames.includes(cand.region) && (candKind !== '地方稳控' || pr.政治资本 >= 5)
+          if (['争取地方', '地方稳控'].includes(candKind)) return provNames.includes(cand.region) && (candKind !== '地方稳控' || pr.政治资本 >= 5 || pr.秘密资金 >= 8)
           if (candKind === '起草修正案') return pr.政治资本 >= 5 && active.includes(cand.who)
           if (candKind === '缔结同盟') {
             const targetM = m[cand.who]
@@ -1050,7 +1052,7 @@
       const deptCheck = council.getDeptCheckBonus(g, kind, t)
       if (deptCheck.bonus > 0) receipts.push('【掌控部门特权生效】' + deptCheck.notes.join('，') + '（本次检定总加值 +' + deptCheck.bonus + '）。')
       const totalAssistBonus = Math.min(7, coAssist.totalBonus + deptCheck.bonus)
-      const roll = (k, n = dc) => ['成功', '大成功'].includes(run('@roll(主角,' + k + ',DC=' + Math.max(5, n - totalAssistBonus) + ')').outcome)
+      const roll = (k, n = dc, extra = 0) => ['成功', '大成功'].includes(run('@roll(主角,' + k + ',DC=' + Math.max(5, n - totalAssistBonus - (Number(extra) || 0)) + ')').outcome)
       const tick = kind === '休整' || pr.AP.当前 === 1
       check(pr.AP.当前 > 0, '行动点耗尽')
       const attitude = (v, delta) => { v.对玩家态度 = clamp(v.对玩家态度 + delta) }
@@ -1138,7 +1140,16 @@
           const a = npc.find(v => v.name === other)
           check(a, '请选择配角')
           E.rewriteMessage(s, a.raw)
-          if (roll('手腕', Number(a.raw.match(/收买DC\s*(\d+)/)?.[1] || dc))) {
+          const useFundsBribe = b.bribeWithFunds === '1' || b.bribeWithFunds === true
+          let fundBonus = 0
+          if (useFundsBribe) {
+            check((pr.秘密资金 || 0) >= 8, '随行附带特供礼单/外汇筹码需要至少 8 秘密资金')
+            pr.秘密资金 -= 8
+            const isGreedy = Array.isArray(council.GREEDY_PAWNS) && council.GREEDY_PAWNS.includes(other)
+            fundBonus = isGreedy ? 6 : 4
+            receipts.push('【黑金重礼疏通】动用 8 秘密资金打点关节，本次收买检定获 +' + fundBonus + ' 额外加值' + (isGreedy ? '（对方高度受用）' : '') + '。')
+          }
+          if (roll('手腕', Number(a.raw.match(/收买DC\s*(\d+)/)?.[1] || dc), fundBonus)) {
             council.activatePawn(g, other, a.raw, receipts)
           }
           break
@@ -1198,7 +1209,23 @@
           break
         }
         case '西欧贷款': run('@foreign(势力=西欧联盟,行动=暗中交易,变化=+10)'); break
-        case '安抚工潮': run('@foreign(势力=欧陆红星,行动=秘密安抚,变化=-15)'); break
+        case '安抚工潮': {
+          const useFundsForLabor = b.payMode === 'funds'
+          if (useFundsForLabor) {
+            check((pr.秘密资金 || 0) >= 8, '拨付秘密外汇稳住工会需要至少 8 秘密资金')
+            pr.秘密资金 -= 8
+            run('@foreign(势力=欧陆红星,行动=秘密安抚,变化=-25)')
+            run('@tension(变化=-3)')
+            const lakesProv = (g.provinces || []).find(p => p.name.includes('五大湖'))
+            if (lakesProv) {
+              lakesProv.labor = Math.min(100, (lakesProv.labor || 50) + 8)
+            }
+            receipts.push('【暗线外汇稳工】拨付 8 秘密资金补贴格但斯克造船厂与本土工会，跨海工潮 −25、紧张度 −3。')
+          } else {
+            run('@foreign(势力=欧陆红星,行动=秘密安抚,变化=-15)')
+          }
+          break
+        }
         case '白令海威慑': {
           run('@foreign(势力=罗斯拉维亚,行动=边疆威慑,变化=+12)')
           const mil = s.地方与部门票仓['军方代表团']
@@ -2281,6 +2308,7 @@
       g.floorEvents ??= []
       g.directorChat ??= []
       g.combat ??= { target: '', playerInit: null, rivalInit: null, winner: '', log: [] }
+      g.fundCooldowns ??= {}
       g.auth = !!g.auth
       g.ratified = !!g.ratified
       council.ensure(g, names)
@@ -2484,8 +2512,40 @@
       return g
     }
 
+    /**
+     * 秘密资金 0-AP 地下调拨通道（雇佣外围暗桩补强军警控制 / 暗线销毁密电消除通敌留痕）
+     */
+    function execFunds(g, b) {
+      check(!g.end, '本局已结束')
+      council.ensure(g, names)
+      const prevHistory = Array.isArray(g._history) ? g._history : []
+      const preSnap = snapshotOf(g)
+      const s = g.sd, h = s.主角, w = s.世界状态, pr = h.政治资源
+      const before = resources(pr, w)
+      const beforeTrace = Number(s.境外态势?.通敌留痕 || 0)
+      const res = council.execFundOperation(g, b.fundOp)
+      guard(s)
+      council.syncWorldNarrativeState(g, names)
+      council.brief(g, '秘密经费调拨')
+      g.chronicle = [...(g.chronicle || []), '第' + w.天数 + '天 ' + w.时刻 + '｜暗线｜' + res.title + '｜' + res.notes.join('，')].slice(-28)
+      g.memory = (String(g.memory || '') + '\n【秘密经费调拨】第' + w.天数 + '天' + w.时刻 + '执行「' + res.title + '」：' + res.summary).slice(-1800)
+      const snapshot = resources(pr, w)
+      const deltas = []
+      const reason = res.title
+      for (const [k, v] of Object.entries(snapshot)) {
+        if (v !== before[k]) deltas.push({ label: k, from: before[k], to: v, delta: v - before[k], reason, category: 'resource' })
+      }
+      const afterTrace = Number(s.境外态势?.通敌留痕 || 0)
+      if (afterTrace !== beforeTrace) {
+        deltas.push({ label: '通敌留痕', from: beforeTrace, to: afterTrace, delta: afterTrace - beforeTrace, reason, category: 'foreign' })
+      }
+      g.lastFundResult = { ...res, deltas, ts: Date.now() }
+      g._history = [...prevHistory, preSnap].slice(-MAX_HISTORY)
+      return g
+    }
+
     return {
-      start, view, preview, turn, undo, directorChat, privateChat, signDispatch, llm, listModels, check, normalizeSave, initPayload,
+      start, view, preview, turn, undo, directorChat, privateChat, signDispatch, execFunds, llm, listModels, check, normalizeSave, initPayload,
       ensureCommit: g => { council.ensure(g, names); g.worldVersion = 4; g.id = uuid(); return g },
       slotSummary: g => g ? g.sd.主角.姓名 + ' · 第' + g.sd.世界状态.天数 + '天 · ' + g.turn + '轮' : '空白'
     }
