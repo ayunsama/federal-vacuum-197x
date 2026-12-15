@@ -904,14 +904,59 @@ function renderForeignPanel(foreign,warzone){
  return info('境外与战区',gauges.join('')+notes.join('')+wzHtml,'foreign_panel')
 }
 
+function renderDeptDrawer(){
+ const depts=g.departments||{},specs=g.deptSpecs||window.FedCouncil?.DEPT_SPECS||{}
+ const heroName=g.sd?.主角?.姓名||''
+ const list=Object.values(depts)
+ const owned=list.filter(d=>d.holder===heroName&&(d.mode==='native'||d.mode==='concurrent'))
+ const allied=list.filter(d=>d.mode==='ally'&&d.holder)
+ const vacant=list.filter(d=>d.mode==='vacant')
+ const fmtStats=(sp)=>[...Object.entries(sp.attrBonus||{}),...Object.entries(sp.sixBonus||{})].map(([k,v])=>`${k} +${v}`).join(' · ')
+ const makeCard=(d)=>{
+  const sp=specs[d.id];if(!sp)return ''
+  const isNative=d.mode==='native',isConc=d.mode==='concurrent',isAlly=d.mode==='ally',isVac=d.mode==='vacant'
+  const cls=isConc?'conc':isAlly?'ally':isVac?'vacant':'native'
+  const badge=isNative?'本职':isConc?'兼任':isAlly?'盟友代管':'职位空缺'
+  const holderLine=isAlly?`托管人：${d.holder.split('·').at(-1)}`:isVac?`原主管：${d.originalOwner.split('·').at(-1)}`:`执掌：${heroName.split('·').at(-1)}`
+  return `<div class="dept-card ${cls}" title="${esc(sp.flavor)}">
+   <div class="dc-art">
+    <img src="${esc(sp.art)}" alt="${esc(sp.name)}" onerror="this.remove()">
+    <div class="dc-emblem">${ico(sp.icon||'council')}</div>
+    <span class="dc-badge ${cls}">${badge}</span>
+   </div>
+   <div class="dc-body">
+    <b>${esc(sp.name)}</b>
+    <small class="dc-holder">${esc(holderLine)}</small>
+    ${isNative?'<div class="dc-perk">基础本职权责（已计入初始面板）</div>':isAlly?`<div class="dc-perk good">相关检定协助 +1 · 盟友协同生效</div>`:`<div class="dc-perk ${isConc?'good':''}">${esc(fmtStats(sp))}<br>${esc(sp.perkLabel)}</div>`}
+    ${isVac&&!g.end?`<button type="button" class="dc-act-btn" onclick="openDeptAppointCard('${esc(d.id)}')">发起人事任命 →</button>`:''}
+   </div>
+  </div>`
+ }
+ const cardsHtml=[...owned,...allied,...vacant].map(makeCard).join('')
+ const summaryTag=`掌控部门 · ${owned.length} 张权力卡${allied.length?' · '+allied.length+' 托管':''}${vacant.length?` <span class="dc-vac-pill">${vacant.length} 空缺</span>`:''}`
+ return `<details class="dept-drawer" ${vacant.length?'open':''}><summary>${ico('council')}<span>${summaryTag}</span></summary><div class="dept-card-grid">${cardsHtml||'<div class="sb-empty">暂无部门卡牌</div>'}</div></details>`
+}
+window.openDeptAppointCard=(deptId)=>{
+ window._shelvedDepts?.delete?.(deptId)
+ window._focusDeptId=deptId
+ play()
+ setTimeout(()=>$('#deptAppointCard')?.scrollIntoView({behavior:'smooth',block:'center'}),60)
+}
 function status(){
  const s=g.sd,h=s.主角,p=h.政治资源,w=s.世界状态
  const pct=(v,max=100)=>Math.min(100,Math.max(0,(Number(v)||0)/max*100))
  const bar=(k,v,max=100)=>`<div class="between">${esc(k)}<em>${esc(v)} / ${esc(max)}</em></div><div class="bar"><i style="width:${pct(v,max)}%"></i></div>`
  const alertTag=w.局势紧张度>=70?'<span class="badge-alert">红色警戒</span>':w.局势紧张度>=45?'<span class="badge-warn">局势紧绷</span>':'<span class="badge-ok">秩序受控</span>'
  const apCur=Math.max(0,Math.min(6,Number(p.AP?.当前)||0))
+ const db=g.deptBonuses||{attr:{},six:{},sources:{}}
+ const statChips=Object.entries({...h.属性,...h.六维}).map(([k,v])=>{
+  const add=(db.attr?.[k]||0)+(db.six?.[k]||0)
+  const tip=add&&db.sources?.[k]?.length?`加成来源：${db.sources[k].join('；')}`:''
+  return `<span class="chip ${add?'has-bonus':''}" ${tip?`title="${esc(tip)}"`:''}>${esc(k)} ${esc(v)}${add?` <b class="stat-plus">(+${add})</b>`:''}</span>`
+ }).join('')
  return `<aside class="status"><div class="box clock"><div class="days">${Array.from({length:7},(_,j)=>'<span class="'+(j+1===w.天数?'now':j<w.天数?'done':'')+'">0'+(j+1)+'</span>').join('')}</div><div class="between"><div class="meta">DAY 0${esc(w.天数)} · ${esc(w.时刻)} · ${esc(w.治丧倒计时小时)}H</div>${alertTag}</div><div class="chair">${img(data.people[g.i]?.id||'gregory')}<div><h3>${esc(h.姓名)}</h3><em>行动点　${'◆ '.repeat(apCur)}${'◇ '.repeat(Math.max(0,3-apCur))}</em></div></div><div class="funds">${Object.entries(p).filter(([k])=>k!=='AP').map(([k,v])=>'<span>'+esc(k)+'<b>'+esc(v)+'</b></span>').join('')}</div>${bar('局势紧张度',w.局势紧张度)}<small>主席团${g.auth?'已授权':'需4票'} · 全会${g.ratified?'已追认':'第7天需61票'}</small><details><summary>如何接班</summary>按每日日程推进：清晨读简报、上午批文核验、午后议场谈判并起草修正案、傍晚稳控地方票仓、深夜处理密谋与证据链。每次行动用 1 AP，用尽或休整推进 6 小时并回满。</details><div class="warn">${esc(s.待处理事件)}</div><button class="mobile" onclick="this.closest('aside').classList.toggle('show')">展开 / 收起政务侧栏</button></div>
- ${info('我方资源 · 个人能力',Object.entries(p).slice(1).map(([k,v])=>bar(k,v)).join('')+Object.entries(h.基础状态).map(([k,v])=>bar(k,v.当前,v.最大)).join('')+Object.entries({...h.属性,...h.六维}).map(([k,v])=>`<span class="chip">${esc(k)} ${esc(v)}</span>`).join('')+'<p>技能 · '+esc(Object.keys(h.技能).join('、'))+'</p>')}
+ ${info('我方资源 · 个人能力',Object.entries(p).slice(1).map(([k,v])=>bar(k,v)).join('')+Object.entries(h.基础状态).map(([k,v])=>bar(k,v.当前,v.最大)).join('')+statChips+'<p>技能 · '+esc(Object.keys(h.技能).join('、'))+'</p>')}
+ ${renderDeptDrawer()}
  <div class="rivals"><div class="meta between"><span>主席团席位　/　地点 · AP · 态度 · 阴谋 · 私聊</span>${helpBtn('rivals_panel')}</div>${Object.entries(s.主席团成员).map(([k,m])=>{const seat=g.seats?.[k];const loc=seat?.location||'联邦大厦';const same=m.状态==='在任'&&loc===(w.地点||'一号官邸');const res=g.restraints?.[k];const rap=seat?.ap??2,rapMax=seat?.apMax??2;const pid=data.people.find(a=>a.姓名===k)?.id||'gregory';const pCnt=(g.privateChats?.[k]||[]).length;const canChat=m.状态==='在任'&&!g.end;return `<div class="line" title="所在地点：${esc(loc)}｜政敌剩余行动点：${esc(rap)}/${esc(rapMax)}${res?'｜受决议约束：'+esc(res.title):''}｜政治压力：${esc(seat?.pressure||'')}">${img(pid)}<div>${esc(k.split('·').at(-1))} <span class="loc-tag ${same?'here':/匹兹堡|途中|未抵京|未抵华盛顿|未抵首都/.test(loc)?'far':''}">${same?'同场·':''}${esc(loc)}</span><span class="loc-tag ${rap>0?'rap':'rap-zero'}" title="本 6 小时时段政敌剩余行动点">AP ${esc(rap)}/${esc(rapMax)}</span>${res?'<span class="loc-tag bound">受约束</span>':''}${canChat?`<button type="button" class="pc-mini-btn ${pCnt?'has-msg':''}" onclick="openPrivateChat('${esc(k)}')" title="打开与 ${esc(k)} 的一对一独立私聊小窗（0 AP，独立记忆）">${same?'密谈':'红机'}${pCnt?'·'+Math.ceil(pCnt/2):''}</button>`:''}<small>${esc(seat?.publicStance||m.状态)}${seat?.conditionMet?' · 已允条件':''}</small></div><em>${esc(m.对玩家态度)}</em><span class="bar" title="阴谋 ${esc(m.阴谋进度)}%"><i style="width:${pct(m.阴谋进度)}%"></i></span></div>`}).join('')}</div>
  ${renderBlocsPanel(s.地方与部门票仓)}
  ${renderDossiersPanel(h.机密档案库,h.密谋承诺,g.lastAudience)}
@@ -1780,6 +1825,20 @@ function play(i=g.log.length-1){
  const pm=g.pendingMotion||null
  const pd=g.pendingDispatch||null
  const pdStrip=pd?`<div class="dispatch-strip"><div><span class="ds-stamp">${esc(pd.stamp||'特急')}</span><b>案头待批公文（0 AP）：《${esc(pd.title)}》</b><small>${esc(pd.sender)} · 需以「${esc(h.职务)}」身份签署批示</small></div><button type="button" class="red" id="openDispatchBtn">展开宗卷签批 →</button></div>`:''
+ window._shelvedDepts??=new Set()
+ const vacantDepts=!past&&!g.end?Object.values(g.departments||{}).filter(d=>d.mode==='vacant'&&!window._shelvedDepts.has(d.id)):[]
+ const activeVac=vacantDepts.find(d=>d.id===window._focusDeptId)||vacantDepts[0]||null
+ const activeVacSpec=activeVac?(g.deptSpecs?.[activeVac.id]||window.FedCouncil?.DEPT_SPECS?.[activeVac.id]):null
+ const activeAllies=Object.entries(s.主席团成员||{}).filter(([,m])=>m?.状态==='在任').map(([n])=>n)
+ const vacBox=activeVac&&activeVacSpec?`<div id="deptAppointCard" class="dept-appoint-card">
+  <div class="between"><div class="dac-head">${stampSvg('待审')}<div><b>人事任命案 · ${esc(activeVacSpec.name)}</b><small>原负责人：${esc(activeVac.originalOwner)}（已离任） · 当前状态：职位空缺</small></div></div>${vacantDepts.length>1?`<select id="dacDeptSel">${vacantDepts.map(d=>{const sp=g.deptSpecs?.[d.id]||window.FedCouncil?.DEPT_SPECS?.[d.id];return `<option value="${esc(d.id)}" ${d.id===activeVac.id?'selected':''}>${esc(sp?.name||d.id)}</option>`}).join('')}</select>`:''}</div>
+  <div class="dac-perks"><span>部门权力：<b>${esc([...Object.entries(activeVacSpec.attrBonus||{}),...Object.entries(activeVacSpec.sixBonus||{})].map(([k,v])=>k+' +'+v).join(' · '))}</b> ｜ ${esc(activeVacSpec.perkLabel)}</span></div>
+  <div class="dac-controls">
+   <label class="dac-opt"><input type="radio" name="dacMode" value="self" checked><span><b>本人兼任</b><small>获全部加成 · 紧张度 +5 · 非盟友 −5</small></span></label>
+   <label class="dac-opt"><input type="radio" name="dacMode" value="ally" ${activeAllies.length?'':'disabled'}><span><b>任命同僚</b><select id="dacNominee" ${activeAllies.length?'':'disabled'}>${activeAllies.map(n=>`<option value="${esc(n)}">${esc(n)}${g.pacts?.[n]?'（盟友）':''}</option>`).join('')}</select><small>对方态度 +20 · 我方相关检定 +1</small></span></label>
+  </div>
+  <div class="dac-foot"><button type="button" id="dacShelve">暂时搁置（0 AP）</button><button type="button" class="red" id="dacSubmit" ${(h.政治资源?.AP?.当前||0)<=0?'disabled':''}>提交主席团表决（1 AP）→</button></div>
+ </div>`:''
  const storyArt=!past?detectStoryArtifact(v,g):null
  const storyArtStrip=storyArt?`<div class="story-artifact-strip"><div><span class="sa-tag">3D 现场实物</span><b>${esc(storyArt.label)}</b><small>${esc(storyArt.hint)}</small></div><button type="button" id="openStoryArtBtn">3D 拆封与互动 →</button></div>`:''
  const topCall=!past&&!g.end&&unreadCalls.length?unreadCalls[0]:null
@@ -1835,10 +1894,23 @@ function play(i=g.log.length-1){
   </section>`
  }
  $('main').innerHTML=`<div class="between rail"><div class="meta">档案 0${slot}　/　${esc(w.当前阶段)}　/　${past?'回看第 '+i+' 轮 · 侧栏为当前局势':'第 '+esc(g.turn)+' 轮'}</div><div><button onclick="play()">最新进度 · 第 ${esc(g.turn)} 轮</button> ${undoBtn} ${privBtn} ${dirBtn} ${past||g.end?'':'<button class="red" onclick="document.getElementById(\'choice\').scrollIntoView({behavior:\'smooth\'})">拟定指令 ↓</button>'}</div></div>${past?'':guideBanner()}${politicalTools()}<div class="two"><div>${report(v,past?null:g.wargameNodes)}
- ${past?'<button onclick="play()">返回最新进度</button>':g.end?renderEndingCard():`<section id="choice" class="box"><div class="between"><h2 class="inline-title">拟定${esc(deptLabel(h))}指令 ${helpBtn('turn_flow')}</h2><span class="ap-pill-badge">剩余 ${h.政治资源.AP.当前}/3 AP</span></div>${pdStrip}${storyArtStrip}${coupBox}${pmBox}${crisisBox}${whisperStrip}${mapAlertStrip}${bridgeStrip}<div class="choice-hint">${esc(nextStepHint())}</div>${v.options.map((o,k)=>`<button class="opt" data-k="${k}">0${k+1}　${esc(o)}</button>`).join('')}<div class="core-grid">${specialBtns}${CORE_QUICK_ACTIONS.map(([k,label,sub,tip,icon])=>`<button type="button" class="qa-pill" data-kind="${esc(k)}" title="${esc(tip)}">${HELP_TOPICS['action_'+k]?helpBtn('action_'+k,'qa-q'):''}<b>${ico(icon)}${esc(label)}</b><small>${esc(sub)}</small></button>`).join('')}</div>${dossierBar}<div class="text-wrap"><textarea id="text" rows="3" maxlength="1500" placeholder="输入行动，或点选上方建议后修改。"></textarea><div class="text-counter" id="textCounter">0 / 1500 字</div></div><div class="row" id="args"></div><details id="advActions" class="adv-drawer"><summary>展开专业 / 掀桌指令（卷宗 · 地方 · 外交 · 军推 · 1v1 技能）</summary><div class="adv-inner">${field('全部 28 项指令（已分组）',renderKindSelect(defaultKind))}</div></details><div id="actionPreview"></div><div class="between"><small>${data.config.mode==='demo'?'离线演示模式':'实时推演'} · 自动存档</small><button class="red" id="send">发起讨论（0 AP）→</button></div></section>`}</div>${status()}</div>
+ ${past?'<button onclick="play()">返回最新进度</button>':g.end?renderEndingCard():`<section id="choice" class="box"><div class="between"><h2 class="inline-title">拟定${esc(deptLabel(h))}指令 ${helpBtn('turn_flow')}</h2><span class="ap-pill-badge">剩余 ${h.政治资源.AP.当前}/3 AP</span></div>${pdStrip}${vacBox}${storyArtStrip}${coupBox}${pmBox}${crisisBox}${whisperStrip}${mapAlertStrip}${bridgeStrip}<div class="choice-hint">${esc(nextStepHint())}</div>${v.options.map((o,k)=>`<button class="opt" data-k="${k}">0${k+1}　${esc(o)}</button>`).join('')}<div class="core-grid">${specialBtns}${CORE_QUICK_ACTIONS.map(([k,label,sub,tip,icon])=>`<button type="button" class="qa-pill" data-kind="${esc(k)}" title="${esc(tip)}">${HELP_TOPICS['action_'+k]?helpBtn('action_'+k,'qa-q'):''}<b>${ico(icon)}${esc(label)}</b><small>${esc(sub)}</small></button>`).join('')}</div>${dossierBar}<div class="text-wrap"><textarea id="text" rows="3" maxlength="1500" placeholder="输入行动，或点选上方建议后修改。"></textarea><div class="text-counter" id="textCounter">0 / 1500 字</div></div><div class="row" id="args"></div><details id="advActions" class="adv-drawer"><summary>展开专业 / 掀桌指令（卷宗 · 地方 · 外交 · 军推 · 1v1 技能）</summary><div class="adv-inner">${field('全部 28 项指令（已分组）',renderKindSelect(defaultKind))}</div></details><div id="actionPreview"></div><div class="between"><small>${data.config.mode==='demo'?'离线演示模式':'实时推演'} · 自动存档</small><button class="red" id="send">发起讨论（0 AP）→</button></div></section>`}</div>${status()}</div>
  ${past||g.end?'':`<div class="mobile-dock"><button onclick="meeting()">会议厅</button><button onclick="$('#map').click()">地图</button><button onclick="vault()">档案室</button><button onclick="bulletin()">简报</button><button class="red" onclick="document.getElementById('choice').scrollIntoView({behavior:'smooth'})">下达指令</button></div>`}`
  if($('#hideGuide'))$('#hideGuide').onclick=()=>{try{localStorage.setItem('fed197x_guide_hide','1')}catch{}$('#guideBanner')?.remove()}
  if($('#openDispatchBtn'))$('#openDispatchBtn').onclick=()=>openDispatchModal()
+ if($('#dacDeptSel'))$('#dacDeptSel').onchange=()=>{window._focusDeptId=$('#dacDeptSel').value;play()}
+ if($('#dacShelve')&&activeVac)$('#dacShelve').onclick=()=>{window._shelvedDepts.add(activeVac.id);play()}
+ if($('#dacSubmit')&&activeVac)$('#dacSubmit').onclick=()=>task(async()=>{
+  const mode=document.querySelector('input[name="dacMode"]:checked')?.value||'self'
+  const nominee=$('#dacNominee')?.value||''
+  $('#notice').textContent='正在向主席团提交人事任命案并唱票表决…'
+  const prevDay=g.sd?.世界状态?.天数
+  g=await api('turn',{id:g.id,kind:'人事任命',deptId:activeVac.id,assignMode:mode,nominee,text:''})
+  play()
+  const latest=g.log.at(-1)
+  if(latest?.deltas)showDeltaToasts(latest.deltas)
+  flashTransition(mode==='self'?'人事兼任案已表决':'同僚任命案已表决','主席团已完成唱票并更新部门权力卡','gold')
+ })
  if($('#openStoryArtBtn')&&storyArt)$('#openStoryArtBtn').onclick=()=>openDeskProp(storyArt.id,storyArt.context)
  syncDeskWingsUI()
  if($('#openWhisperBtn'))$('#openWhisperBtn').onclick=()=>openPrivateChat($('#openWhisperBtn').dataset.who)
@@ -1935,7 +2007,8 @@ function play(i=g.log.length-1){
   const spec=buildActionSpec(val('kind'))
   const warnClass=spec.dossier&&(spec.dossier.可能伪造||spec.dossier.伪造确认)?'warn':''
   const assists=window.FedCouncil?.findAssistants?.(g,spec.k,val('who'),$('#text')?.value||'')||[]
-  const assistHtml=assists.length?`<div class="ap-assist">${ico('relations')}<b>预计协同协助：</b>${assists.map(a=>`<span>${esc(a.name)}（${esc(a.tag)} · 协助成功 +${a.bonus}）</span>`).join('、')}</div>`:''
+  const dBonus=window.FedCouncil?.getDeptCheckBonus?.(g,spec.k,$('#text')?.value||'')||{bonus:0,notes:[]}
+  const assistHtml=(assists.length||dBonus.bonus>0)?`<div class="ap-assist">${ico('relations')}${dBonus.bonus>0?`<b>掌控部门特权：</b><span>${esc(dBonus.notes.join('、'))}</span>${assists.length?' ｜ ':''}`:''}${assists.length?`<b>预计协同协助：</b>${assists.map(a=>`<span>${esc(a.name)}（${esc(a.tag)} · 协助成功 +${a.bonus}）</span>`).join('、')}`:''}</div>`:''
   $('#actionPreview').innerHTML=`<div class="ap-compact"><span class="ap-tag">${esc(spec.k)} · ${esc(spec.cost)}</span><span><b>效果：</b>${esc(spec.ok)}</span><span class="${warnClass}"><b>提示：</b>${esc(spec.risk)}</span>${assistHtml}</div>`
  }
  function renderBallotSheet(){

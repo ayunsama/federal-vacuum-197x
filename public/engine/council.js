@@ -363,6 +363,7 @@
   function ensure(g, names) {
     const { 主席团成员: m, 地方与部门票仓: b } = g.sd
     factions.init(g, names)
+    syncDepartments(g)
     g.provinces ??= regions.slice(0, 4).map((r, i) => ({
       name: r.name, seats: r.seats, force: forces[i], issue: issues[i], score: b[local].倾向, visits: 0, ...PROVINCE_DEFAULTS[i]
     }))
@@ -1111,6 +1112,7 @@
     const b = g.sd.地方与部门票仓[local], delta = b.倾向 - weighted(g)
     for (const p of g.provinces) p.score = limit(p.score + delta)
     b.倾向 = weighted(g)
+    syncDepartments(g)
   }
 
   function privateView(g, n) {
@@ -3251,21 +3253,24 @@
       const loc = g.seats?.[name]?.location || ''
       const pref = PRESIDIUM_DOMAIN_PREFS[name]
       const isAllyHere = loc === curLoc && (hasPact || att >= 45)
-      const isDomainMatch = Boolean(pref && (hasPact || att >= 15) && (
-        pref.actions.includes(kind) || (kind === '自由行动' && pref.kw.test(rawText))
+      const inheritedDepts = Object.values(g.departments || {}).filter(d => d && d.mode === 'ally' && d.holder === name)
+      const inheritedSpec = inheritedDepts.map(d => DEPT_SPECS[d.id]).find(sp => sp && (sp.actions.includes(kind) || (kind === '自由行动' && sp.kw.test(rawText))))
+      const isDomainMatch = Boolean((hasPact || att >= 15) && (
+        (pref && (pref.actions.includes(kind) || (kind === '自由行动' && pref.kw.test(rawText)))) ||
+        inheritedSpec
       ))
       if (!isAllyHere && !isDomainMatch) continue
       const bonus = (isAllyHere && isDomainMatch) ? 3 : 2
-      const tag = (isAllyHere && isDomainMatch) ? '同场盟友 · 本职契合' : isAllyHere ? '同场盟友帮腔' : '本职偏好协办'
-      const score = (isAllyHere && isDomainMatch ? 200 : isAllyHere ? 120 : 100) + (pref && pref.actions[0] === kind ? 15 : 0) + att
+      const tag = (isAllyHere && isDomainMatch) ? '同场盟友 · 本职契合' : inheritedSpec ? '托管部门协办 · ' + inheritedSpec.name : isAllyHere ? '同场盟友帮腔' : '本职偏好协办'
+      const score = (isAllyHere && isDomainMatch ? 200 : isAllyHere ? 120 : 100) + (pref && pref.actions[0] === kind ? 15 : inheritedSpec ? 12 : 0) + att
       cands.push({
         name,
         short: name.split('·').at(-1),
         tag,
         bonus,
-        stat: pref?.stat || '手腕',
+        stat: inheritedSpec?.stat || pref?.stat || '手腕',
         mod: pref?.mod ?? 3,
-        flavor: pref?.flavor || '在场出面站台协办',
+        flavor: inheritedSpec ? ('动用受托掌管的' + inheritedSpec.name + '渠道相助') : (pref?.flavor || '在场出面站台协办'),
         isAllyHere,
         isDomainMatch,
         score
@@ -3328,6 +3333,245 @@
     return { totalBonus, assistants, notes, events }
   }
 
+  // ===== 部门继承与权力再分配（权力卡牌系统）=====
+  const DEPT_SPECS = {
+    secretariat: {
+      id: 'secretariat', name: '中央书记处', owner: '亚历山德拉·格雷戈里', icon: 'council', art: 'art197x/depts/secretariat.webp',
+      stat: '手腕', attrBonus: { 手腕: 1 }, sixBonus: { 智力: 2 }, checkBonus: 2,
+      perkLabel: '议案、复核与票仓检定 +2',
+      actions: ['主席团表决', '起草修正案', '核验卷宗', '拉拢票仓'],
+      kw: /程序|复核|名单|全会|书记处|档案|修正案|法统/,
+      flavor: '掌控全会日程、人事复核与中央公文印信的权力总枢纽。'
+    },
+    security: {
+      id: 'security', name: '国家保卫部', owner: '露西娅·凯恩', icon: 'lock', art: 'art197x/depts/security.webp',
+      stat: '机密', attrBonus: { 机密: 2 }, sixBonus: { 感知: 2 }, checkBonus: 2,
+      perkLabel: '调查、核验与审查检定 +2',
+      actions: ['调查政敌', '核验卷宗', '销毁卷宗', '隔离审查'],
+      kw: /情报|窃听|监听|保卫|黑料|查证|内务|暗线/,
+      flavor: '灰楼地下档案库、内卫警卫与首都秘密监听网的最高实权机关。'
+    },
+    guards: {
+      id: 'guards', name: '近卫军防务部', owner: '玛格丽特·霍恩', icon: 'compass', art: 'art197x/depts/guards.webp',
+      stat: '威望', attrBonus: { 威望: 1 }, sixBonus: { 力量: 2 }, checkBonus: 2,
+      perkLabel: '首都军推攻力与威慑检定 +2',
+      actions: ['军推', '白令海威慑', '地方稳控'],
+      kw: /近卫|装甲|戒严|战备|清场|军事|强硬|白令海/,
+      flavor: '拱卫首都外环与三号桥防线的近卫装甲劲旅指挥权。'
+    },
+    cabinet: {
+      id: 'cabinet', name: '联邦政务院', owner: '维多利亚·兰伯特', icon: 'dossier', art: 'art197x/depts/cabinet.webp',
+      stat: '手腕', attrBonus: { 手腕: 1 }, sixBonus: { 智力: 2 }, checkBonus: 2,
+      perkLabel: '财政、外贸与行政稳控检定 +2',
+      actions: ['西欧贷款', '缓和局势', '地方稳控', '交易卷宗'],
+      kw: /财政|外汇|贷款|配给|车皮|政务院|经济|外贸|拨款|粮食/,
+      flavor: '总揽全国粮煤配给、外汇拨款与外贸试点的行政财政中枢。'
+    },
+    propaganda: {
+      id: 'propaganda', name: '中央宣传部', owner: '埃琳娜·莫罗', icon: 'press', art: 'art197x/depts/propaganda.webp',
+      stat: '威望', attrBonus: { 威望: 1 }, sixBonus: { 魅力: 2 }, checkBonus: 2,
+      perkLabel: '舆论、发言与工潮安抚检定 +2',
+      actions: ['公开卷宗', '议场发言', '安抚工潮', '拉拢票仓'],
+      kw: /舆论|报纸|真理灯塔|社论|宣传|演讲|民意|造势|安抚/,
+      flavor: '执掌《真理灯塔报》、广播塔社论口径与全国理论定调的喉舌机器。'
+    },
+    military: {
+      id: 'military', name: '中央军事委员会', owner: '海因里希·克劳斯', icon: 'flag', art: 'art197x/depts/military.webp',
+      stat: '意志', attrBonus: { 意志: 2 }, sixBonus: { 体质: 1 }, checkBonus: 2,
+      perkLabel: '军事动员、威慑与危机应对 +2',
+      actions: ['军推', '白令海威慑', '应对危机'],
+      kw: /军委|老将|总参|边防|稳定|防务|军心|白令海/,
+      flavor: '统辖联邦总参谋部与战时元老威望的最高军事领导机关。'
+    },
+    industry: {
+      id: 'industry', name: '地方工业铁路委', owner: '帕维尔·斯通', icon: 'map', art: 'art197x/depts/industry.webp',
+      stat: '威望', attrBonus: { 威望: 1, 意志: 1 }, sixBonus: { 体质: 1 }, checkBonus: 2,
+      perkLabel: '地方稳控、争取地方与工潮 +2',
+      actions: ['地方稳控', '争取地方', '安抚工潮'],
+      kw: /地方|钢厂|工厂|工人|铁路|匹兹堡|工业|代表团|煤粮|工潮/,
+      flavor: '扼守匹兹堡重工业与四大共和国煤粮铁路动脉的地方实权枢纽。'
+    }
+  }
+
+  function ensureDepartments(g) {
+    if (!g?.sd) return {}
+    const heroName = g.sd.主角?.姓名 || ''
+    g.departments ??= {}
+    for (const spec of Object.values(DEPT_SPECS)) {
+      if (!g.departments[spec.id]) {
+        const isHeroNative = spec.owner === heroName
+        g.departments[spec.id] = {
+          id: spec.id,
+          holder: spec.owner,
+          originalOwner: spec.owner,
+          mode: isHeroNative ? 'native' : 'native_npc',
+          grantedTurn: 0
+        }
+      }
+    }
+    return g.departments
+  }
+
+  function syncDepartments(g) {
+    if (!g?.sd) return
+    const depts = ensureDepartments(g)
+    const members = g.sd.主席团成员 || {}
+    const hero = g.sd.主角
+    const heroName = hero?.姓名 || ''
+    for (const d of Object.values(depts)) {
+      if (!d.holder || d.holder === heroName) continue
+      const m = members[d.holder]
+      const inactive = !m || m.状态 !== '在任' || !!g.restraints?.[d.holder]?.suspended
+      if (inactive) {
+        d.holder = null
+        d.mode = 'vacant'
+      }
+    }
+    // 计算兼任部门带来的实时属性加值（不重复叠加本职，失去部门时自动扣除）
+    const nextAttr = {}, nextSix = {}, sources = {}
+    for (const d of Object.values(depts)) {
+      if (d.mode !== 'concurrent' || d.holder !== heroName) continue
+      const sp = DEPT_SPECS[d.id]
+      if (!sp) continue
+      for (const [k, v] of Object.entries(sp.attrBonus || {})) {
+        nextAttr[k] = (nextAttr[k] || 0) + v
+        sources[k] = [...(sources[k] || []), sp.name + '（兼任 +' + v + '）']
+      }
+      for (const [k, v] of Object.entries(sp.sixBonus || {})) {
+        nextSix[k] = (nextSix[k] || 0) + v
+        sources[k] = [...(sources[k] || []), sp.name + '（兼任 +' + v + '）']
+      }
+    }
+    const prevAttr = g._appliedDeptAttr || {}
+    const prevSix = g._appliedDeptSix || {}
+    if (hero?.属性) {
+      const keys = new Set([...Object.keys(prevAttr), ...Object.keys(nextAttr)])
+      for (const k of keys) {
+        const diff = (nextAttr[k] || 0) - (prevAttr[k] || 0)
+        if (diff && typeof hero.属性[k] === 'number') hero.属性[k] = Math.max(1, hero.属性[k] + diff)
+      }
+    }
+    if (hero?.六维) {
+      const keys = new Set([...Object.keys(prevSix), ...Object.keys(nextSix)])
+      for (const k of keys) {
+        const diff = (nextSix[k] || 0) - (prevSix[k] || 0)
+        if (diff && typeof hero.六维[k] === 'number') hero.六维[k] = Math.max(1, hero.六维[k] + diff)
+      }
+    }
+    g._appliedDeptAttr = nextAttr
+    g._appliedDeptSix = nextSix
+    g.deptBonuses = { attr: nextAttr, six: nextSix, sources }
+  }
+
+  function getDeptCheckBonus(g, kind, text = '') {
+    if (!g?.departments) return { bonus: 0, notes: [] }
+    const heroName = g.sd?.主角?.姓名 || ''
+    const raw = String(text || '')
+    let bonus = 0
+    const notes = []
+    for (const d of Object.values(g.departments)) {
+      const sp = DEPT_SPECS[d.id]
+      if (!sp) continue
+      const match = sp.actions.includes(kind) || (kind === '自由行动' && sp.kw.test(raw))
+      if (!match) continue
+      if (d.mode === 'concurrent' && d.holder === heroName) {
+        bonus += sp.checkBonus
+        notes.push(sp.name + '（兼任特权 +' + sp.checkBonus + '）')
+      } else if (d.mode === 'ally' && d.holder && g.sd?.主席团成员?.[d.holder]?.状态 === '在任') {
+        bonus += 1
+        notes.push(sp.name + '（' + d.holder.split('·').at(-1) + '受托协助 +1）')
+      }
+    }
+    return { bonus: Math.min(4, bonus), notes }
+  }
+
+  function resolveDeptAppointment(g, names, deptId, assignMode, nominee, receipts) {
+    syncDepartments(g)
+    const d = g.departments?.[deptId]
+    const sp = DEPT_SPECS[deptId]
+    if (!d || !sp) return { ok: false, reason: '未知部门' }
+    if (d.mode !== 'vacant') return { ok: false, reason: '该部门当前并非空缺状态' }
+
+    const s = g.sd, h = s.主角, m = s.主席团成员, w = s.世界状态
+    const active = names.filter(n => m[n]?.状态 === '在任' && !g.restraints?.[n]?.suspended)
+    const activeSeats = active.length + 1
+    const threshold = Math.floor(activeSeats / 2) + 1
+    const isSelf = assignMode === 'self'
+    const targetHolder = isSelf ? h.姓名 : nominee
+    if (!isSelf && (!targetHolder || !active.includes(targetHolder))) {
+      return { ok: false, reason: '请选择一位在任主席团同僚作为接管人' }
+    }
+
+    const title = isSelf
+      ? '关于由' + h.姓名.split('·').at(-1) + '兼任' + sp.name + '负责人的任命案'
+      : '关于任命' + targetHolder.split('·').at(-1) + '接管' + sp.name + '的人事案'
+    let yes = 1, no = 0, abstain = 0
+    const votes = { [h.姓名]: '赞成' }
+    const reasons = { [h.姓名]: isSelf ? '由我方直接兼任统筹，确保中枢运转不断档。' : '提议交由' + targetHolder.split('·').at(-1) + '同志接管，维持集体领导平衡。' }
+    for (const n of active) {
+      const att = Number(m[n]?.对玩家态度) || 0
+      const isAlly = !!g.pacts?.[n]
+      let score = att + (isAlly ? 28 : 0) + (g.auth ? 8 : 0) + (isSelf ? (isAlly ? -4 : -14) : 8)
+      if (!isSelf && n === targetHolder) score = 120
+      let v = '弃权'
+      if (score >= 18) { v = '赞成'; yes++ }
+      else if (score <= -10) { v = '反对'; no++ }
+      else { abstain++ }
+      votes[n] = v
+      reasons[n] = (!isSelf && n === targetHolder)
+        ? '感谢主席团信任，我定当恪尽职守接管' + sp.name + '。'
+        : v === '赞成'
+          ? (isSelf ? '眼下非常时期，由你兼管可稳住大局，我赞成。' : '此项人事安排兼顾了中枢平衡，我投赞成。')
+          : v === '反对'
+            ? (isSelf ? '一人独揽多部大权违背集体领导原则，我坚决反对。' : '此项任命有结党分权之嫌，我反对。')
+            : '人事兹事体大，我暂且弃权观望。'
+    }
+
+    const passed = yes >= threshold
+    g.sessions ??= []
+    g.sessions.push({
+      turn: (g.turn || 0) + 1,
+      day: w.天数 || 1,
+      title,
+      text: '原负责人' + d.originalOwner + '已退出在任，主席团就' + sp.name + '人事接管方案进行正式唱票表决。',
+      passed, yes, no, abstain, threshold, votes, reasons
+    })
+
+    if (passed) {
+      d.holder = targetHolder
+      d.mode = isSelf ? 'concurrent' : 'ally'
+      d.grantedTurn = (g.turn || 0) + 1
+      g.resolutions ??= []
+      g.resolutions.push({
+        day: w.天数 || 1,
+        title,
+        summary: isSelf
+          ? h.姓名 + '正式兼任' + sp.name + '（' + sp.perkLabel + '）'
+          : targetHolder + '受命接管' + sp.name + '（我方获得相关检定 +1 协助）',
+        yes, no, abstain
+      })
+      if (isSelf) {
+        w.局势紧张度 = Math.min(100, (w.局势紧张度 || 0) + 5)
+        for (const n of active) {
+          if (!g.pacts?.[n] && m[n]) {
+            m[n].对玩家态度 = Math.max(-100, Math.min(100, (m[n].对玩家态度 || 0) - 5))
+          }
+        }
+        syncDepartments(g)
+        receipts.push('【人事任命通过 · 兼任' + sp.name + '】主席团以 ' + yes + ' 票赞成（门槛 ' + threshold + ' 票）批准由你兼任' + sp.name + '！获得权力卡「' + sp.name + '」（' + sp.perkLabel + '）；集权震动引发局势紧张度 +5，非盟友委员态度 −5。')
+      } else {
+        if (m[targetHolder]) {
+          m[targetHolder].对玩家态度 = Math.max(-100, Math.min(100, (m[targetHolder].对玩家态度 || 0) + 20))
+        }
+        syncDepartments(g)
+        receipts.push('【人事任命通过 · 托付' + sp.name + '】主席团以 ' + yes + ' 票赞成（门槛 ' + threshold + ' 票）批准由 ' + targetHolder + ' 接管' + sp.name + '！' + targetHolder.split('·').at(-1) + '态度 +20，并在后续相关事务中为你提供协同协助与 +1 检定加值。')
+      }
+    } else {
+      receipts.push('【人事任命案未通过】《' + title + '》仅获 ' + yes + ' 票赞成（需 ' + threshold + ' 票，反对 ' + no + ' / 弃权 ' + abstain + '），' + sp.name + '继续保持职位空缺。')
+    }
+    return { ok: true, passed, title, yes, no, abstain, threshold, dept: sp, isSelf, targetHolder }
+  }
+
   return {
     ensure, prepare, sync, privateView, finish, brief, relation, stance, publicStance,
     contact, voices, getSchedule, dossierChains, createInvestigationDossier, tickProvinces, ensureDossiers,
@@ -3339,6 +3583,7 @@
     computePrivateWhispers, computeMapAlerts, pickProactiveCaller, acceptPrivatePact,
     checkCrisisEscalation, resolveEscalatedCrisis,
     PAWN_SPECS, activatePawn, computeWargamePawnBonus, applyPawnTickAuras,
-    PRESIDIUM_DOMAIN_PREFS, findAssistants, runCoAssist
+    PRESIDIUM_DOMAIN_PREFS, findAssistants, runCoAssist,
+    DEPT_SPECS, ensureDepartments, syncDepartments, getDeptCheckBonus, resolveDeptAppointment
   }
 })

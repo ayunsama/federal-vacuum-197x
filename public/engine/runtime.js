@@ -274,7 +274,7 @@
       ['工人代表/记者/基层群众', 'worker', '通用基层立绘']
     ]
     const NPC_SPEECH_RULE = '【全员对话气泡铁律】不仅主席团七席，凡是 18 位中枢配角（霍普金斯/芬奇/曼宁/道尔/温斯顿/克鲁格/哈特曼/斯特林/瓦尔德斯/米勒/范德堡/科瓦尔斯基/哈兰/帕克/索科洛夫/布鲁克斯/克罗斯/韦伯）以及任何副手、秘书、警卫军官、保健医生、工人代表开口说话，均必须使用 {角色名}：<头像代号|神态>台词</头像代号> 独立气泡格式（优先使用对应配角代号，临时角色按身份使用 aide/guard/doctor/worker），禁止把重要配角台词混写在普通旁白段里。'
-    const actions = '自由讨论 应对危机 表决政敌议案 自由行动 议场发言 游说委员 起草修正案 拉拢票仓 争取地方 地方稳控 缔结同盟 交易卷宗 核验卷宗 销毁卷宗 调查政敌 接触配角 公开卷宗 主席团表决 全会表决 隔离审查 缓和局势 西欧贷款 安抚工潮 白令海威慑 技能 先攻 恢复 军推 休整'.split(' ')
+    const actions = '自由讨论 应对危机 表决政敌议案 人事任命 自由行动 议场发言 游说委员 起草修正案 拉拢票仓 争取地方 地方稳控 缔结同盟 交易卷宗 核验卷宗 销毁卷宗 调查政敌 接触配角 公开卷宗 主席团表决 全会表决 隔离审查 缓和局势 西欧贷款 安抚工潮 白令海威慑 技能 先攻 恢复 军推 休整'.split(' ')
     const SCENE_PLACES = {
       '一号官邸': 'werner_death',
       '联邦大厦': 'federal_hall',
@@ -527,6 +527,9 @@
         mapAlerts: council.computeMapAlerts(g),
         pawnSpecs: council.PAWN_SPECS,
         recruitedPawns: g.recruitedPawns || {},
+        deptSpecs: council.DEPT_SPECS,
+        departments: g.departments || {},
+        deptBonuses: g.deptBonuses || { attr: {}, six: {}, sources: {} },
         lastAudience: codex?.LAST_AUDIENCES?.[g.i] || null,
         canUndo: Array.isArray(g._history) && g._history.length > 0,
         undoCount: Array.isArray(g._history) ? g._history.length : 0,
@@ -1034,7 +1037,10 @@
       const coAssist = council.runCoAssist(g, kind, focuses.includes(kind) ? who : '', t, rand)
       if (coAssist.events.length) events.push(...coAssist.events)
       if (coAssist.notes.length) receipts.push(...coAssist.notes)
-      const roll = (k, n = dc) => ['成功', '大成功'].includes(run('@roll(主角,' + k + ',DC=' + Math.max(5, n - coAssist.totalBonus) + ')').outcome)
+      const deptCheck = council.getDeptCheckBonus(g, kind, t)
+      if (deptCheck.bonus > 0) receipts.push('【掌控部门特权生效】' + deptCheck.notes.join('，') + '（本次检定总加值 +' + deptCheck.bonus + '）。')
+      const totalAssistBonus = Math.min(7, coAssist.totalBonus + deptCheck.bonus)
+      const roll = (k, n = dc) => ['成功', '大成功'].includes(run('@roll(主角,' + k + ',DC=' + Math.max(5, n - totalAssistBonus) + ')').outcome)
       const tick = kind === '休整' || pr.AP.当前 === 1
       check(pr.AP.当前 > 0, '行动点耗尽')
       const attitude = (v, delta) => { v.对玩家态度 = clamp(v.对玩家态度 + delta) }
@@ -1058,6 +1064,23 @@
       }
       council.prepare(g, names, run, kind, who, b, receipts, roll, check)
       switch (kind) {
+        case '人事任命': {
+          const deptId = String(b.deptId || '').trim()
+          const assignMode = b.assignMode === 'ally' ? 'ally' : 'self'
+          const nominee = String(b.nominee || who || '').trim()
+          const res = council.resolveDeptAppointment(g, names, deptId, assignMode, nominee, receipts)
+          check(res.ok, res.reason || '无法提交人事任命案')
+          events.push({
+            type: 'vote',
+            title: res.title,
+            yes: res.yes,
+            no: res.no,
+            abstain: res.abstain,
+            threshold: res.threshold,
+            passed: res.passed
+          })
+          break
+        }
         case '议场发言': {
           check(t, '请填写公开发言内容')
           const delta = roll('威望') ? 12 : -4
@@ -1210,13 +1233,13 @@
           if (pawnWar.bonus > 0) {
             receipts.push('【中枢棋子内应支援】' + pawnWar.notes.join('，') + '（本轮军推攻力额外 +' + pawnWar.bonus + '）！')
           }
-          run('@wargame(节点=' + nodeInfo.name + ',方式=' + b.method + ',攻力=' + Math.round(9 + pr.军警控制 / 12 + pawnWar.bonus + coAssist.totalBonus) + ',守力=' + nodeInfo.def + ',地形=' + nodeInfo.terrain + ')')
+          run('@wargame(节点=' + nodeInfo.name + ',方式=' + b.method + ',攻力=' + Math.round(9 + pr.军警控制 / 12 + pawnWar.bonus + totalAssistBonus) + ',守力=' + nodeInfo.def + ',地形=' + nodeInfo.terrain + ')')
           break
         }
         case '自由行动': {
           const stat = resolvedFreeStat || '手腕'
           const dcOff = Number.isFinite(Number(freePlan?.dcOffset)) ? Math.max(-2, Math.min(3, Math.round(Number(freePlan.dcOffset)))) : 0
-          const effDc = Math.max(5, Math.min(18, dc + dcOff - coAssist.totalBonus))
+          const effDc = Math.max(5, Math.min(18, dc + dcOff - totalAssistBonus))
           const ev = run('@roll(主角,' + stat + ',DC=' + effDc + ')')
           const outcome = ev.outcome || '失败'
           const succeeded = outcome === '成功' || outcome === '大成功'
