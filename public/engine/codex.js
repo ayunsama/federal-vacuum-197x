@@ -245,13 +245,17 @@
         .map(([, k, v]) => [k.trim(), v.trim()])
         .filter(([k]) => !/^(头像|名称)$/.test(k))
       const role = fields.find(([k]) => /职务|身份|定位/.test(k))?.[1] || '中枢关键人物'
+      const npcAvatarMap = {
+        '罗伯特·哈兰': 'harlan', '海伦·帕克': 'parker', '维克多·索科洛夫': 'sokolov',
+        '塞缪尔·布鲁克斯': 'brooks', '戴安娜·克罗斯': 'cross', '奥托·韦伯': 'weber'
+      }
       list.push({
         id: 'npc_' + idx,
         cat: '配角',
         code: 'NPC-' + String(idx + 1).padStart(2, '0'),
         title: a.name,
         sub: role,
-        avatar: a.id,
+        avatar: npcAvatarMap[a.name] || a.id,
         fields,
         body: fields.map(([k, v]) => k + ': ' + v).join('\n')
       })
