@@ -764,3 +764,5 @@ body.title-menu main{width:100%;max-width:none;margin:0;padding:0}
 .fund-op-btn em{font-style:normal;font:700 10px Consolas,monospace;color:#dfb872;white-space:nowrap}
 .fund-op-btn:disabled{opacity:.42;cursor:not-allowed}
 .fund-op-btn:disabled em{color:#8e8679}
+.ev-bonus-tags{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+.ev-bonus-tags span{font:10.5px Consolas,monospace;padding:1px 6px;background:#261f12;border:1px solid #d4a24c55;border-radius:2px;color:#f1cf88}

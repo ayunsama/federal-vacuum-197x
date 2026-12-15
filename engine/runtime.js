@@ -651,7 +651,27 @@
       const dc = c.difficulty === 'hard' ? 15 : c.difficulty === 'story' ? 10 : 13
       const makeRunner = (receipts, events) => raw => {
         const a = E.rewriteMessage(s, '<检定结算>' + raw + '</检定结算>', { rng: () => rand(1000000) / 1000000 })
-        check(!a.error, a.error); receipts.push(strip(a.text)); events.push(...a.events); return a.events.at(-1)
+        check(!a.error, a.error); receipts.push(strip(a.text))
+        for (const ev of a.events || []) {
+          if (ev?.type === 'roll' && (ev.actor === '主角' || ev.actor === h.姓名)) {
+            const rawVal = Number(h.属性?.[ev.stat] ?? h.六维?.[ev.stat] ?? 10)
+            const sMod = Math.floor((rawVal - 10) / 2)
+            ev.statVal = rawVal
+            ev.mod = sMod
+            ev.extra = (Number(ev.total) || 0) - (Number(ev.d20) || 0) - sMod
+          } else if (ev?.type === 'purge') {
+            const cVal = Number(h.属性?.机密 ?? 10), wVal = Number(h.属性?.手腕 ?? 10)
+            const useStat = cVal >= wVal ? '机密' : '手腕'
+            const sMod = Math.floor((Math.max(cVal, wVal) - 10) / 2)
+            const secB = Math.floor((Number(pr.军警控制 ?? 30) - 30) / 10)
+            ev.statName = useStat
+            ev.statVal = Math.max(cVal, wVal)
+            ev.mod = sMod
+            ev.secBonus = secB
+            ev.extra = (Number(ev.total) || 0) - (Number(ev.d20) || 0) - sMod - secB
+          }
+        }
+        events.push(...a.events); return a.events.at(-1)
       }
       const NO_CHOICE_ENDING = '严禁在正文或 NPC 台词结尾让角色转向玩家发问“你打算先做A还是先做B / 接下来怎么办 / 怎么选”；行动建议只放在 options 数组里，正文必须以冷峻的场景留白、物理细节、沉默对峙或人物单方表态收尾。'
       const ERA_SPEECH_IRON_RULE = '【1974 北美联邦用语铁律】故事背景为 1974 年北美冷战体制的「新大陆联邦（首都华盛顿）」，所有人物对白、公文、发言与叙事必须严格使用现代党政军政治术语：称首都为「华盛顿 / 首都 / 中枢」，称地方首脑为「地方第一书记 / 共和国书记 / 地方大员 / 地方代表 / 工业区负责人」，称赶往首都为「赶赴华盛顿 / 抵达华盛顿 / 进驻首都」。数据结构中的「地方工业诸侯」仅为系统分类代号，严禁任何角色在口头对白、公开发言或决议正文里说出「诸侯」「进京」「入京」「抵京」「京城」「朝堂」「藩镇」「封疆大吏」「本座」「登基」等中国古代宫斗或封建王朝词汇！'
@@ -1052,7 +1072,19 @@
       const deptCheck = council.getDeptCheckBonus(g, kind, t)
       if (deptCheck.bonus > 0) receipts.push('【掌控部门特权生效】' + deptCheck.notes.join('，') + '（本次检定总加值 +' + deptCheck.bonus + '）。')
       const totalAssistBonus = Math.min(7, coAssist.totalBonus + deptCheck.bonus)
-      const roll = (k, n = dc, extra = 0) => ['成功', '大成功'].includes(run('@roll(主角,' + k + ',DC=' + Math.max(5, n - totalAssistBonus - (Number(extra) || 0)) + ')').outcome)
+      const roll = (k, n = dc, extra = 0) => {
+        const extraNum = Number(extra) || 0
+        const extraTotal = totalAssistBonus + extraNum
+        const ev = run('@roll(主角,' + k + ',DC=' + n + (extraTotal ? ',加值=' + extraTotal : '') + ')')
+        if (ev) {
+          const bNotes = []
+          if (deptCheck.bonus > 0) bNotes.push('部门特权 +' + deptCheck.bonus)
+          if (coAssist.totalBonus > 0) bNotes.push('中枢协同 +' + coAssist.totalBonus)
+          if (extraNum > 0) bNotes.push((kind === '接触配角' ? '黑金重礼' : '经费/专项') + ' +' + extraNum)
+          if (bNotes.length) ev.bonusNotes = bNotes
+        }
+        return ['成功', '大成功'].includes(ev?.outcome)
+      }
       const tick = kind === '休整' || pr.AP.当前 === 1
       check(pr.AP.当前 > 0, '行动点耗尽')
       const attitude = (v, delta) => { v.对玩家态度 = clamp(v.对玩家态度 + delta) }
