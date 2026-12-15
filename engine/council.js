@@ -3190,6 +3190,144 @@
     if (notes.length) receipts.push('【暗线棋子持续生效】' + notes.join('；') + '。')
   }
 
+  // ===== 中枢协同协助鉴定（同场盟友帮腔 + 本职偏好共鸣，不含隔离审查/1v1单挑）=====
+  const CO_ASSIST_EXCLUDED = new Set(['隔离审查', '先攻', '技能', '恢复', '休整', '自由讨论', '表决政敌议案', '全会表决'])
+  const PRESIDIUM_DOMAIN_PREFS = {
+    '亚历山德拉·格雷戈里': {
+      actions: ['起草修正案', '核验卷宗', '主席团表决', '拉拢票仓'],
+      kw: /程序|复核|名单|全会|书记处|档案|修正案|法统/,
+      stat: '手腕', mod: 3,
+      flavor: '动用中央书记处程序与复核渠道协办'
+    },
+    '露西娅·凯恩': {
+      actions: ['调查政敌', '核验卷宗', '销毁卷宗'],
+      kw: /情报|窃听|监听|保卫|黑料|查证|内务|暗线/,
+      stat: '机密', mod: 4,
+      flavor: '调动保卫部密档与情报网暗中策应'
+    },
+    '玛格丽特·霍恩': {
+      actions: ['白令海威慑', '军推', '地方稳控'],
+      kw: /近卫|装甲|戒严|战备|清场|军事|强硬|白令海/,
+      stat: '威望', mod: 3,
+      flavor: '以近卫装甲一师战备威慑与军警通道相助'
+    },
+    '维多利亚·兰伯特': {
+      actions: ['西欧贷款', '缓和局势', '地方稳控', '交易卷宗'],
+      kw: /财政|外汇|贷款|配给|车皮|政务院|经济|外贸|拨款|粮食/,
+      stat: '手腕', mod: 3,
+      flavor: '动用政务院财政拨款与外贸配给专签配合'
+    },
+    '埃琳娜·莫罗': {
+      actions: ['公开卷宗', '议场发言', '安抚工潮', '拉拢票仓'],
+      kw: /舆论|报纸|真理灯塔|社论|宣传|演讲|民意|造势|安抚/,
+      stat: '威望', mod: 3,
+      flavor: '通过《真理灯塔报》与宣传口径同步造势定调'
+    },
+    '海因里希·克劳斯': {
+      actions: ['白令海威慑', '军推', '主席团表决'],
+      kw: /军委|老将|总参|边防|稳定|防务|军心|白令海/,
+      stat: '意志', mod: 4,
+      flavor: '以军委元老威望与总参专线居中稳场'
+    },
+    '帕维尔·斯通': {
+      actions: ['地方稳控', '争取地方', '安抚工潮'],
+      kw: /地方|钢厂|工厂|工人|铁路|匹兹堡|工业|代表团|煤粮|工潮/,
+      stat: '意志', mod: 3,
+      flavor: '打通地方工业重镇与铁路调度专线亲自坐镇协助'
+    }
+  }
+
+  function findAssistants(g, kind, targetWho = '', text = '') {
+    if (!g?.sd?.主席团成员 || CO_ASSIST_EXCLUDED.has(kind)) return []
+    const members = g.sd.主席团成员
+    const curLoc = g.sd.世界状态?.地点 || '一号官邸'
+    const rawText = String(text || '')
+    const cands = []
+    for (const [name, m] of Object.entries(members)) {
+      if (!m || m.状态 !== '在任' || g.restraints?.[name]?.suspended) continue
+      if (targetWho && name === targetWho) continue
+      const att = Number(m.对玩家态度) || 0
+      const hasPact = !!g.pacts?.[name]
+      const loc = g.seats?.[name]?.location || ''
+      const pref = PRESIDIUM_DOMAIN_PREFS[name]
+      const isAllyHere = loc === curLoc && (hasPact || att >= 45)
+      const isDomainMatch = Boolean(pref && (hasPact || att >= 15) && (
+        pref.actions.includes(kind) || (kind === '自由行动' && pref.kw.test(rawText))
+      ))
+      if (!isAllyHere && !isDomainMatch) continue
+      const bonus = (isAllyHere && isDomainMatch) ? 3 : 2
+      const tag = (isAllyHere && isDomainMatch) ? '同场盟友 · 本职契合' : isAllyHere ? '同场盟友帮腔' : '本职偏好协办'
+      const score = (isAllyHere && isDomainMatch ? 200 : isAllyHere ? 120 : 100) + (pref && pref.actions[0] === kind ? 15 : 0) + att
+      cands.push({
+        name,
+        short: name.split('·').at(-1),
+        tag,
+        bonus,
+        stat: pref?.stat || '手腕',
+        mod: pref?.mod ?? 3,
+        flavor: pref?.flavor || '在场出面站台协办',
+        isAllyHere,
+        isDomainMatch,
+        score
+      })
+    }
+    return cands.sort((a, b) => b.score - a.score).slice(0, 2)
+  }
+
+  function runCoAssist(g, kind, targetWho, text, rand) {
+    const list = findAssistants(g, kind, targetWho, text)
+    if (!list.length) return { totalBonus: 0, assistants: [], notes: [], events: [] }
+    const members = g.sd.主席团成员 || {}
+    const pr = g.sd.主角?.政治资源
+    let totalBonus = 0
+    const notes = [], events = [], assistants = []
+    const dc = 12
+    for (const a of list) {
+      const d20 = (typeof rand === 'function' ? rand(20) : Math.floor(Math.random() * 20)) + 1
+      const total = d20 + a.mod
+      const crit = d20 === 20
+      const ok = crit || total >= dc
+      const gain = crit ? 4 : ok ? a.bonus : 0
+      totalBonus += gain
+      if (ok && members[a.name]) {
+        members[a.name].对玩家态度 = Math.max(-100, Math.min(100, (members[a.name].对玩家态度 || 0) + (crit ? 3 : 2)))
+      }
+      if (crit && pr) {
+        pr.合法性 = Math.min(100, (pr.合法性 || 0) + 2)
+      }
+      const outcome = crit ? '大成功' : ok ? '成功' : '未果'
+      events.push({
+        type: 'assist',
+        actor: a.name,
+        tag: a.tag,
+        stat: a.stat,
+        d20,
+        mod: a.mod,
+        total,
+        dc,
+        outcome,
+        bonus: gain,
+        flavor: a.flavor
+      })
+      if (ok) {
+        notes.push(
+          '【中枢协同协助 · ' + a.name + '（' + a.tag + '）】' + a.flavor +
+          '（' + a.stat + ' 1d20(' + d20 + ')+' + a.mod + '=' + total + ' vs DC' + dc + ' → ' + outcome +
+          '），为主行动提供 +' + gain + ' 协同加值，' + a.short + '态度 +' + (crit ? 3 : 2) +
+          (crit ? '，中枢协力合法性 +2' : '') + '。'
+        )
+      } else {
+        notes.push(
+          '【中枢协同协助 · ' + a.name + '（' + a.tag + '）】尝试出面帮腔（' +
+          a.stat + ' 1d20(' + d20 + ')+' + a.mod + '=' + total + ' vs DC' + dc + '），但未能压住场子（不拖累主检定）。'
+        )
+      }
+      assistants.push({ ...a, d20, total, ok, crit, gain })
+    }
+    totalBonus = Math.min(5, totalBonus)
+    return { totalBonus, assistants, notes, events }
+  }
+
   return {
     ensure, prepare, sync, privateView, finish, brief, relation, stance, publicStance,
     contact, voices, getSchedule, dossierChains, createInvestigationDossier, tickProvinces, ensureDossiers,
@@ -3200,6 +3338,7 @@
     syncWorldNarrativeState, adjustFear, computePurgeSupport, executeAssistedPurge,
     computePrivateWhispers, computeMapAlerts, pickProactiveCaller, acceptPrivatePact,
     checkCrisisEscalation, resolveEscalatedCrisis,
-    PAWN_SPECS, activatePawn, computeWargamePawnBonus, applyPawnTickAuras
+    PAWN_SPECS, activatePawn, computeWargamePawnBonus, applyPawnTickAuras,
+    PRESIDIUM_DOMAIN_PREFS, findAssistants, runCoAssist
   }
 })

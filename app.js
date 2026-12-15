@@ -987,6 +987,19 @@ function renderEventCards(events){
    </div>`)
    continue
   }
+  if(ev.type==='assist'){
+   const ok=(ev.bonus||0)>0
+   const maxScale=Math.max(24,Number(ev.dc)||12,Number(ev.total)||0)+2
+   cards.push(`<div class="ev-card ev-assist ${ok?'ok':'fail'}">
+    <div class="ev-d20 ${ev.d20===20?'crit':''}"><small>协办</small><b>${esc(ev.d20)}</b></div>
+    <div class="ev-body">
+     <div class="ev-head"><span class="ev-tag assist">${ico('relations')}中枢协同 · ${esc(ev.tag||'协办')}</span><b>${esc(ev.actor)}</b><span class="ev-stamp ${ok?'good':'warn'}">${ok?'协助成功 +'+esc(ev.bonus):'帮腔未果（不拖累）'}</span></div>
+     <div class="ev-sub">${esc(ev.flavor||'')}（${esc(ev.stat||'手腕')} <strong>${esc(ev.total)}</strong> / DC ${esc(ev.dc||12)}）</div>
+     <div class="ev-meter"><div class="ev-meter-fill ${ok?'good':'warn'}" style="width:${pct(Number(ev.total)||0,maxScale)}%"></div><span class="ev-dc-mark" style="left:${pct(Number(ev.dc)||12,maxScale)}%">DC ${esc(ev.dc||12)}</span></div>
+    </div>
+   </div>`)
+   continue
+  }
   if(ev.type==='skill'){
    const ok=ev.hit!==false
    const hasDc=ev.dc!=null&&ev.total!=null
@@ -1920,7 +1933,9 @@ function play(i=g.log.length-1){
  function previewAction(){
   const spec=buildActionSpec(val('kind'))
   const warnClass=spec.dossier&&(spec.dossier.可能伪造||spec.dossier.伪造确认)?'warn':''
-  $('#actionPreview').innerHTML=`<div class="ap-compact"><span class="ap-tag">${esc(spec.k)} · ${esc(spec.cost)}</span><span><b>效果：</b>${esc(spec.ok)}</span><span class="${warnClass}"><b>提示：</b>${esc(spec.risk)}</span></div>`
+  const assists=window.FedCouncil?.findAssistants?.(g,spec.k,val('who'),$('#text')?.value||'')||[]
+  const assistHtml=assists.length?`<div class="ap-assist">${ico('relations')}<b>预计协同协助：</b>${assists.map(a=>`<span>${esc(a.name)}（${esc(a.tag)} · 协助成功 +${a.bonus}）</span>`).join('、')}</div>`:''
+  $('#actionPreview').innerHTML=`<div class="ap-compact"><span class="ap-tag">${esc(spec.k)} · ${esc(spec.cost)}</span><span><b>效果：</b>${esc(spec.ok)}</span><span class="${warnClass}"><b>提示：</b>${esc(spec.risk)}</span>${assistHtml}</div>`
  }
  function renderBallotSheet(){
   const host=$('#pmBallotHost')

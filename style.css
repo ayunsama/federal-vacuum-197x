@@ -711,3 +711,7 @@ body.title-menu main{width:100%;max-width:none;margin:0;padding:0}
 /* 1974 单色浅铜 SVG 遮罩图标（art197x/icons/*.svg，自动继承 currentColor 适配深浅底与焦点态） */
 .ico{display:inline-block;width:1.08em;height:1.08em;vertical-align:-0.16em;margin-right:4px;background-color:currentColor;-webkit-mask:var(--ico) center/contain no-repeat;mask:var(--ico) center/contain no-repeat;flex-shrink:0}
 .ico-r{margin-right:0;margin-left:5px}
+.ap-assist{width:100%;margin-top:4px;padding:5px 9px;background:#1e1912;border:1px solid #c5a36a55;border-left:3px solid #e2b45a;border-radius:3px;color:#f2dca9;font-size:12px;line-height:1.5}
+.ap-assist b{color:#ffe5a8}
+.ev-tag.assist{background:#2d2212;color:#f5d285;border-color:#d4a24c77}
+.ev-card.ev-assist.ok{border-left:3px solid #d4a24c}

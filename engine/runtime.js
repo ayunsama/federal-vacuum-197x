@@ -1031,7 +1031,10 @@
       check(kind !== '全会表决' || (g.auth && w.天数 >= 5), '须先取得主席团授权，且至少等到第 5 天（第 5–6 天为提前紧急全会，第 7 天为正式全会）')
       const receipts = classifiedNote ? [classifiedNote] : [], events = [], run = makeRunner(receipts, events)
       const action = kind + ' ' + (['争取地方', '地方稳控'].includes(kind) ? b.region : ['公开卷宗', '交易卷宗', '核验卷宗', '销毁卷宗'].includes(kind) ? '《' + b.file + '》' : '') + (focuses.includes(kind) ? who : kind === '拉拢票仓' ? bloc : kind === '接触配角' ? other : '') + ' ' + t
-      const roll = (k, n = dc) => ['成功', '大成功'].includes(run('@roll(主角,' + k + ',DC=' + n + ')').outcome)
+      const coAssist = council.runCoAssist(g, kind, focuses.includes(kind) ? who : '', t, rand)
+      if (coAssist.events.length) events.push(...coAssist.events)
+      if (coAssist.notes.length) receipts.push(...coAssist.notes)
+      const roll = (k, n = dc) => ['成功', '大成功'].includes(run('@roll(主角,' + k + ',DC=' + Math.max(5, n - coAssist.totalBonus) + ')').outcome)
       const tick = kind === '休整' || pr.AP.当前 === 1
       check(pr.AP.当前 > 0, '行动点耗尽')
       const attitude = (v, delta) => { v.对玩家态度 = clamp(v.对玩家态度 + delta) }
@@ -1207,13 +1210,13 @@
           if (pawnWar.bonus > 0) {
             receipts.push('【中枢棋子内应支援】' + pawnWar.notes.join('，') + '（本轮军推攻力额外 +' + pawnWar.bonus + '）！')
           }
-          run('@wargame(节点=' + nodeInfo.name + ',方式=' + b.method + ',攻力=' + Math.round(9 + pr.军警控制 / 12 + pawnWar.bonus) + ',守力=' + nodeInfo.def + ',地形=' + nodeInfo.terrain + ')')
+          run('@wargame(节点=' + nodeInfo.name + ',方式=' + b.method + ',攻力=' + Math.round(9 + pr.军警控制 / 12 + pawnWar.bonus + coAssist.totalBonus) + ',守力=' + nodeInfo.def + ',地形=' + nodeInfo.terrain + ')')
           break
         }
         case '自由行动': {
           const stat = resolvedFreeStat || '手腕'
           const dcOff = Number.isFinite(Number(freePlan?.dcOffset)) ? Math.max(-2, Math.min(3, Math.round(Number(freePlan.dcOffset)))) : 0
-          const effDc = Math.max(9, Math.min(18, dc + dcOff))
+          const effDc = Math.max(5, Math.min(18, dc + dcOff - coAssist.totalBonus))
           const ev = run('@roll(主角,' + stat + ',DC=' + effDc + ')')
           const outcome = ev.outcome || '失败'
           const succeeded = outcome === '成功' || outcome === '大成功'
