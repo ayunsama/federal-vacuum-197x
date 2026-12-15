@@ -286,28 +286,91 @@ function meeting(replay = false) {
   }
 }
 
+function shortDeptTag(roleText) {
+  const s = String(roleText || '')
+  if (/保卫|内务/.test(s)) return '国家保卫部'
+  if (/近卫/.test(s)) return '首都近卫军'
+  if (/书记处/.test(s)) return '中央书记处'
+  if (/军委|元帅|总参/.test(s)) return '中央军委'
+  if (/政务院|总理/.test(s)) return '联邦政务院'
+  if (/宣传/.test(s)) return '中央宣传部'
+  if (/工业|五大湖|地方/.test(s)) return '工业与地方'
+  return s.slice(0, 6) || '主席团'
+}
+
 function myNetwork() {
-  const people = memberList(), edges = [], dots = []
-  const color = { 敌对: '#e17963', 盟友: '#77cfac', 友好: '#a4c5cd', 观望: '#c2a57b' }
-  people.forEach(({ id, n }, i) => {
-    const angle = (i - 1) * Math.PI / 3, x = i ? 50 + 36 * Math.sin(angle) : 50, y = i ? 50 - 36 * Math.cos(angle) : 50
-    const type = i ? g.seats[n].relation : '我方'
-    const stroke = color[type] || '#91897c'
-    if (i) edges.push(`<line x1="50" y1="50" x2="${x}" y2="${y}" stroke="${stroke}" stroke-width="${g.pacts[n] ? 1.3 : .6}" ${type === '观望' ? 'stroke-dasharray="2 1"' : ''}/>`)
-    dots.push(`<button class="chairseat" data-person="${i}" style="left:${x}%;top:${y}%;border-color:${stroke}">${img(id)}<b>${esc(n.split('·').at(-1))}</b><small style="color:${stroke}">${esc(type)}</small></button>`)
+  const people = memberList()
+  const color = { 敌对: '#e26a5a', 盟友: '#4fc89a', 友好: '#7ebad4', 观望: '#d1a862', 我方: '#dfb670' }
+  const W = 1000, H = 520
+  const coords = people.map((_, i) => {
+    if (i === 0) return [500, 260]
+    const angle = (i - 1) * Math.PI / 3
+    return [Math.round(500 + 345 * Math.sin(angle)), Math.round(260 - 190 * Math.cos(angle))]
   })
-  agency('我方关系与密约', `<button onclick="network()">返回四层政敌关系网 →</button><div class="links"><svg viewBox="0 0 100 100" preserveAspectRatio="none">${edges.join('')}</svg>${dots.join('')}</div><div id="connection"></div>`)
+  const edges = []
+  const badges = []
+  const dots = []
+  const allyCnt = people.slice(1).filter(p => g.pacts?.[p.n]).length
+  const activeCnt = people.slice(1).filter(p => g.sd.主席团成员?.[p.n]?.状态 === '在任').length
+
+  people.forEach(({ id, n }, i) => {
+    const [cx, cy] = coords[i]
+    const m = i ? g.sd.主席团成员[n] : null
+    const isOut = !!(m && m.状态 !== '在任')
+    const isAlly = !!(i && g.pacts?.[n])
+    const isRestrained = !!(i && g.restraints?.[n])
+    const type = i ? (isOut ? '离任' : isAlly ? '盟友' : g.seats[n].relation) : '我方'
+    const stroke = isOut ? '#576066' : (color[type] || '#91897c')
+    if (i) {
+      const mx = Math.round((500 + cx) / 2), my = Math.round((260 + cy) / 2)
+      const dash = isOut ? '4 5' : type === '观望' ? '7 5' : type === '敌对' ? '9 4' : 'none'
+      edges.push(`<line x1="500" y1="260" x2="${cx}" y2="${cy}" stroke="${stroke}" stroke-width="${isAlly ? 3.2 : isOut ? 1.2 : 2.1}" opacity="${isOut ? .3 : .92}" stroke-dasharray="${dash}"/>`)
+      const lbl = isOut ? '已离任' : `${isAlly ? '★同盟' : type} ${m.对玩家态度 >= 0 ? '+' : ''}${m.对玩家态度}`
+      badges.push(`<g class="intel-edge-badge" data-person-edge="${i}" transform="translate(${mx},${my})">
+        <rect x="-42" y="-11" width="84" height="22" rx="2" fill="#10161be8" stroke="${stroke}" stroke-width="1.2"/>
+        <text y="3.5" text-anchor="middle" fill="${isOut ? '#8b9398' : '#f4e6c8'}" font-size="11" font-weight="700" font-family="Consolas,sans-serif">${esc(lbl)}</text>
+      </g>`)
+    }
+    const att = m ? Number(m.对玩家态度 || 0) : 100
+    const attPct = Math.round((Math.max(-100, Math.min(100, att)) + 100) / 2)
+    const scheme = m ? Number(m.阴谋进度 || 0) : 0
+    const pillCls = isOut ? 'out' : isAlly ? 'ally' : isRestrained ? 'restrained' : ''
+    const pillTxt = !i ? '我方中枢' : isOut ? m.状态 : isAlly ? '★ 正式同盟' : isRestrained ? '受约束' : g.seats[n].relation
+    dots.push(`<button class="intel-node ${!i ? 'is-self' : ''} ${isAlly ? 'is-ally' : ''} ${isOut ? 'is-out' : ''}" data-person="${i}" style="left:${(cx / W * 100).toFixed(2)}%;top:${(cy / H * 100).toFixed(2)}%">
+      <span class="intel-pin"></span>
+      <div class="intel-node-top">${img(id)}<div class="intel-node-id"><b>${esc(n.split('·').at(-1))}</b><span class="dept-tag">${esc(shortDeptTag(i ? m.职务 : g.sd.主角.职务))}</span><span class="intel-status-pill ${pillCls}">${esc(pillTxt)}</span></div></div>
+      ${i && !isOut ? `<div class="intel-bars">
+        <div class="intel-bar-row"><span>态度</span><div class="intel-bar-track"><i class="intel-bar-fill" style="width:${attPct}%;background:${att >= 20 ? '#2f966a' : att <= -20 ? '#c44233' : '#b88a3a'}"></i></div><b class="intel-bar-val">${att >= 0 ? '+' : ''}${att}</b></div>
+        <div class="intel-bar-row"><span>阴谋</span><div class="intel-bar-track"><i class="intel-bar-fill" style="width:${scheme}%;background:${scheme >= 70 ? '#c43b2b' : '#7b55a8'}"></i></div><b class="intel-bar-val">${scheme}%</b></div>
+      </div>` : ''}
+    </button>`)
+  })
+
+  agency('我方关系与密约档案', `<div class="intel-header">
+    <div class="intel-stamp-row"><span class="intel-stamp">绝密 · 中枢人脉辐射图</span><span class="intel-code">FILE // PRES-MY-${g.sd.世界状态.天数}D · 第 ${g.turn} 轮</span></div>
+    <div class="intel-kpis"><span class="intel-kpi">在任同僚<b>${activeCnt}/6</b></span><span class="intel-kpi">正式同盟<b>${allyCnt}</b></span><button onclick="network()">切换：六席四层谍报关系网 →</button></div>
+  </div>
+  <div class="intel-viewport"><div class="intel-board">
+    <svg class="intel-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet">
+      <ellipse cx="500" cy="260" rx="345" ry="190" fill="none" stroke="#b5925828" stroke-dasharray="6 6"/>
+      <ellipse cx="500" cy="260" rx="185" ry="102" fill="none" stroke="#b592581c" stroke-dasharray="3 5"/>
+      <line x1="60" y1="260" x2="940" y2="260" stroke="#b5925816"/><line x1="500" y1="24" x2="500" y2="496" stroke="#b5925816"/>
+      ${edges.join('')}${badges.join('')}
+    </svg>${dots.join('')}
+  </div></div>
+  <div id="connection"></div>`)
+
   function select(i) {
     const { n } = people[i], s = g.seats[n], m = g.sd.主席团成员[n], pledges = g.sd.主角.密谋承诺
     document.querySelectorAll('[data-person]').forEach((el, j) => el.classList.toggle('talking', j === i))
     const history = g.contacts.filter(x => !i || x.name === n).slice(-6).reverse()
     const promises = Object.entries(pledges).filter(([k]) => !i || n === k)
-    $('#connection').innerHTML = `<div class="between"><h3>${esc(n)}</h3><em>${i ? '态度 ' + esc(m.对玩家态度) + '　/　' + esc(s.relation) : '我方全部承诺'}</em></div>
-    ${i ? '<p>政治目标：' + esc(s.goal) + '<br>会议条件：' + esc(s.pressure) + (s.conditionMet ? ' <strong class="good">✓ 已满足</strong>' : '') + '</p>' : ''}
-    ${g.pacts[n] ? '<p>盟约：' + esc(g.pacts[n].terms) + (g.pacts[n].expiresTurn ? '（有效期至第 ' + g.pacts[n].expiresTurn + ' 轮）' : '') + '</p>' : ''}
-    ${promises.map(([k, v]) => '<p>密约：' + esc(k) + ' · ' + esc(v) + '</p>').join('')}
+    $('#connection').innerHTML = `<div class="between"><h3>${esc(n)}</h3><em>${i ? '态度 ' + esc(m.对玩家态度) + '　｜　阴谋 ' + esc(m.阴谋进度) + '%　｜　' + esc(s.relation) : '我方全部密谋承诺与暗线汇总'}</em></div>
+    ${i ? '<p><b>政治目标：</b>' + esc(s.goal) + '<br><b>会议条件：</b>' + esc(s.pressure) + (s.conditionMet ? ' <strong class="good">✓ 已满足</strong>' : '') + '</p>' : ''}
+    ${g.pacts[n] ? '<p><b>正式盟约：</b>' + esc(g.pacts[n].terms) + (g.pacts[n].expiresTurn ? '（有效期至第 ' + g.pacts[n].expiresTurn + ' 轮）' : '') + '</p>' : ''}
+    ${promises.map(([k, v]) => '<p><b>暗线承诺：</b>' + esc(k) + ' · ' + esc(v) + '</p>').join('')}
     ${history.map(x => '<div class="result">' + esc(x.name) + '　' + esc(x.text) + '</div>').join('') || '<small>尚无交往记录</small>'}
-    ${i && !g.end && m.状态 === '在任' ? `<div class="roomactions"><button id="lobby">游说</button><button id="draftClause" ${s.conditionMet || g.sd.主角.政治资源.政治资本 < 5 ? 'disabled' : ''}>写修正案</button><button id="ally" ${m.对玩家态度 < -15 || g.pacts[n] || g.sd.主角.政治资源.政治资本 < (m.对玩家态度 < 0 ? 10 : 8) ? 'disabled' : ''}>${m.对玩家态度 < 0 ? '脆弱结盟(10政资)' : '提议结盟(8政资)'}</button><small>正常结盟需态度 ≥ 0（8 政资）；−15 ~ −1 可耗 10 政资尝试脆弱利益同盟。均可在输入框自写条款。</small></div>` : ''}`
+    ${i && !g.end && m.状态 === '在任' ? `<div class="roomactions"><button id="lobby">游说委员 · 1 AP</button><button id="draftClause" ${s.conditionMet || g.sd.主角.政治资源.政治资本 < 5 ? 'disabled' : ''}>写修正案 · 1 AP</button><button id="ally" ${m.对玩家态度 < -15 || g.pacts[n] || g.sd.主角.政治资源.政治资本 < (m.对玩家态度 < 0 ? 10 : 8) ? 'disabled' : ''}>${m.对玩家态度 < 0 ? '脆弱结盟(10政资)' : '提议结盟(8政资)'}</button><small>正常结盟需态度 ≥ 0（8 政资）；−15 ~ −1 可耗 10 政资尝试脆弱利益同盟。</small></div>` : ''}`
     if ($('#ally')) {
       $('#ally').onclick = () => delegate('缔结同盟', { who: n })
       $('#lobby').onclick = () => delegate('游说委员', { who: n })
@@ -315,119 +378,290 @@ function myNetwork() {
     }
   }
   document.querySelectorAll('[data-person]').forEach((el, i) => el.onclick = () => select(i))
+  document.querySelectorAll('[data-person-edge]').forEach(el => el.onclick = () => select(+el.dataset.personEdge))
   select(0)
 }
 
 /**
- * 2. 四层政敌关系网（支持拖拽平移 + 层级过滤 + 债务/期限/资源互需展示）
+ * 2. 冷战谍报公文式·主席团四层关系网（精确矢量坐标 + 贝塞尔曲线防重叠 + 连线中点印章 + 档案纸明细）
  */
 function network() {
-  const members = memberList().slice(1), points = members.map((x, i) => [50 + 36 * Math.sin(i * Math.PI / 3), 50 - 36 * Math.cos(i * Math.PI / 3)])
-  const color = { 结盟: '#6bd1a8', 交易: '#e7bd72', 密谋: '#ba99f2', 背叛: '#ff7868', 流言: '#c99b4f', 未明: '#666b6e', 离任: '#4d5052' }
+  const members = memberList().slice(1)
+  const W = 1000, H = 520
+  // 舒展的六角情报站布局（防名牌重叠，预留中点连线标签空间）
+  const coords = [
+    [500, 86],   // 顶
+    [835, 178],  // 右上
+    [835, 358],  // 右下
+    [500, 446],  // 底
+    [165, 358],  // 左下
+    [165, 178]   // 左上
+  ]
+  const color = { 结盟: '#4fc89a', 交易: '#e8b960', 密谋: '#b88ef5', 背叛: '#eb6454', 流言: '#c99b4f', 未明: '#6a7982', 离任: '#4c5459' }
   const layers = ['全部', '公开关系', '流言关系', '已知秘密', '绝密未明']
-  let currentLayer = '全部', currentMember = -1
+  let currentLayer = '全部', currentMember = -1, selectedPairKey = ''
 
-  agency('主席团四层关系网', `<div class="between"><small>六席 · 十五组关系（支持拖动平移与点选）</small><button onclick="myNetwork()">我方关系与承诺 →</button></div>
-  <div class="areas" id="layerFilter">${layers.map((l, idx) => `<button data-layer="${esc(l)}" class="${idx === 0 ? 'active' : ''}">${esc(l)}</button>`).join('')}</div>
-  <div class="links-viewport" id="netViewport"><div class="links" id="netCanvas" style="margin-top:8px"><svg viewBox="0 0 100 100" preserveAspectRatio="none"></svg>${members.map(({ id, n }, i) => `<button class="chairseat" data-rival="${i}" style="left:${points[i][0]}%;top:${points[i][1]}%">${img(id)}<b>${esc(n.split('·').at(-1))}</b><small>${esc(g.sd.主席团成员[n].状态)}</small></button>`).join('')}</div></div>
-  <div class="between legend-row">${Object.entries(color).map(([k, c]) => `<span style="color:${c}">━ ${k}</span>`).join('')}</div>
+  const activeCount = members.filter(x => g.sd.主席团成员?.[x.n]?.状态 === '在任').length
+  const layerCounts = Object.fromEntries(layers.map(l => [l, l === '全部' ? g.links.length : g.links.filter(e => e.layer === l).length]))
+  const knownSecCnt = g.links.filter(e => e.layer === '已知秘密').length
+  const hiddenCnt = g.links.filter(e => e.hiddenHint || e.layer === '绝密未明').length
+
+  agency('主席团四层关系网', `<div class="intel-header">
+    <div class="intel-stamp-row">
+      <span class="intel-stamp">绝密 · 灰楼情报关系图谱</span>
+      <span class="intel-code">DOSSIER // KGB-PRES-74 · 第 ${g.sd.世界状态.天数} 天 · 第 ${g.turn} 轮</span>
+    </div>
+    <div class="intel-kpis">
+      <span class="intel-kpi">在任<b>${activeCount}/6</b></span>
+      <span class="intel-kpi">已破秘密<b>${knownSecCnt}</b></span>
+      <span class="intel-kpi">未明暗线<b>${hiddenCnt}</b></span>
+      <button onclick="myNetwork()">我方关系与密约 →</button>
+    </div>
+  </div>
+  <div class="areas" id="layerFilter">${layers.map((l, idx) => `<button data-layer="${esc(l)}" class="${idx === 0 ? 'active' : ''}">${esc(l)} (${layerCounts[l]})</button>`).join('')}</div>
+  <div class="intel-viewport" id="netViewport"><div class="intel-board" id="netCanvas">
+    <svg class="intel-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet"></svg>
+    ${members.map(({ id, n }, i) => {
+      const m = g.sd.主席团成员[n]
+      const isOut = m.状态 !== '在任'
+      const isAlly = !!g.pacts?.[n]
+      const isRestrained = !!g.restraints?.[n]
+      const att = Number(m.对玩家态度 || 0)
+      const attPct = Math.round((Math.max(-100, Math.min(100, att)) + 100) / 2)
+      const scheme = Number(m.阴谋进度 || 0)
+      const pillCls = isOut ? 'out' : isAlly ? 'ally' : isRestrained ? 'restrained' : ''
+      const pillTxt = isOut ? m.状态 : isAlly ? '★ 同盟' : isRestrained ? '受约束' : '在任'
+      const [cx, cy] = coords[i]
+      return `<button class="intel-node ${isAlly ? 'is-ally' : ''} ${isOut ? 'is-out' : ''}" data-rival="${i}" style="left:${(cx / W * 100).toFixed(2)}%;top:${(cy / H * 100).toFixed(2)}%">
+        <span class="intel-pin"></span>
+        <div class="intel-node-top">${img(id)}<div class="intel-node-id"><b>${esc(n.split('·').at(-1))}</b><span class="dept-tag">${esc(shortDeptTag(m.职务))}</span><span class="intel-status-pill ${pillCls}">${esc(pillTxt)}</span></div></div>
+        ${!isOut ? `<div class="intel-bars">
+          <div class="intel-bar-row"><span>态度</span><div class="intel-bar-track"><i class="intel-bar-fill" style="width:${attPct}%;background:${att >= 20 ? '#2f966a' : att <= -20 ? '#c44233' : '#b88a3a'}"></i></div><b class="intel-bar-val">${att >= 0 ? '+' : ''}${att}</b></div>
+          <div class="intel-bar-row"><span>阴谋</span><div class="intel-bar-track"><i class="intel-bar-fill" style="width:${scheme}%;background:${scheme >= 70 ? '#c43b2b' : '#7b55a8'}"></i></div><b class="intel-bar-val">${scheme}%</b></div>
+        </div>` : ''}
+      </button>`
+    }).join('')}
+  </div></div>
+  <div class="intel-legend">
+    <div class="intel-legend-items">
+      <span class="intel-legend-item" style="color:${color.结盟}"><i class="intel-swatch double"></i>结盟</span>
+      <span class="intel-legend-item" style="color:${color.交易}"><i class="intel-swatch"></i>交易</span>
+      <span class="intel-legend-item" style="color:${color.密谋}"><i class="intel-swatch dashed"></i>密谋</span>
+      <span class="intel-legend-item" style="color:${color.背叛}"><i class="intel-swatch dashed"></i>背叛/翻脸</span>
+      <span class="intel-legend-item" style="color:${color.流言}"><i class="intel-swatch dotted"></i>流言试探</span>
+      <span class="intel-legend-item" style="color:${color.未明}"><i class="intel-swatch dotted"></i>绝密未明</span>
+      <span class="intel-legend-item" style="color:${color.离任}"><i class="intel-swatch"></i>离任淡化</span>
+    </div>
+    <small style="color:#a89b84">点委员卡片或连线印章可聚焦脉络 · 拖拽画布可平移</small>
+  </div>
   <div id="pairbook"></div>`)
 
-  // 触摸/鼠标拖拽平移支持（优化移动端操作）
   const vp = $('#netViewport'), cv = $('#netCanvas')
   let drag = null, pan = { x: 0, y: 0 }
-  vp.onpointerdown = e => { if (e.target.closest('button')) return; drag = { sx: e.clientX - pan.x, sy: e.clientY - pan.y } }
+  vp.onpointerdown = e => { if (e.target.closest('button') || e.target.closest('.intel-edge-badge')) return; drag = { sx: e.clientX - pan.x, sy: e.clientY - pan.y } }
   vp.onpointermove = e => { if (!drag) return; pan = { x: Math.max(-90, Math.min(90, e.clientX - drag.sx)), y: Math.max(-70, Math.min(70, e.clientY - drag.sy)) }; cv.style.transform = `translate(${pan.x}px,${pan.y}px)` }
   vp.onpointerup = vp.onpointercancel = () => { drag = null }
 
   const idx = n => members.findIndex(x => x.n === n)
-  function draw(selected) {
+  const pairKeyOf = e => e.a + '||' + e.b
+
+  function draw(selected, focusPair = '') {
     currentMember = selected
+    selectedPairKey = focusPair
     const n = members[selected]?.n
-    $('#netCanvas svg').innerHTML = g.links.map(e => {
-      const [x, y] = points[idx(e.a)], [u, v] = points[idx(e.b)]
+
+    const bgGrid = `<g pointer-events="none">
+      <ellipse cx="500" cy="266" rx="345" ry="188" fill="none" stroke="#b5925824" stroke-dasharray="6 6"/>
+      <ellipse cx="500" cy="266" rx="190" ry="102" fill="none" stroke="#b5925818" stroke-dasharray="3 5"/>
+      <line x1="60" y1="266" x2="940" y2="266" stroke="#b5925814"/>
+      <line x1="500" y1="22" x2="500" y2="500" stroke="#b5925814"/>
+      <text x="500" y="270" text-anchor="middle" fill="#b5925826" font-size="13" font-weight="700" letter-spacing="4" font-family="Consolas,monospace">TOP SECRET // PRESIDIUM MATRIX</text>
+    </g>`
+
+    const edgePaths = []
+    const badgeEls = []
+    g.links.forEach((e, ei) => {
+      const ia = idx(e.a), ib = idx(e.b)
+      if (ia < 0 || ib < 0) return
+      const [x1, y1] = coords[ia], [x2, y2] = coords[ib]
+      const pk = pairKeyOf(e)
       const focusMember = !n || [e.a, e.b].includes(n)
       const focusLayer = currentLayer === '全部' || e.layer === currentLayer
-      const focus = focusMember && focusLayer
-      const dashed = e.state === '未明' || e.state === '流言'
-      return `<line x1="${x}" y1="${y}" x2="${u}" y2="${v}" stroke="${color[e.state] || '#797d80'}" opacity="${focus ? 1 : .12}" stroke-width="${dashed ? .45 : 1.05}" stroke-dasharray="${e.state === '未明' ? '1 1.3' : e.state === '流言' ? '2.2 1.2' : 'none'}"/>`
-    }).join('')
+      const focusExact = !selectedPairKey || selectedPairKey === pk
+      const focus = focusMember && focusLayer && focusExact
+      const isOutEdge = e.state === '离任'
+      const isDim = !focus || isOutEdge
+      const stColor = color[e.state] || '#797d80'
+
+      // 弦心微弧曲线：对角线略微偏折防止 15 条线在圆心堆叠成糊团
+      const mx = (x1 + x2) / 2, my = (y1 + y2) / 2
+      const dx = x2 - x1, dy = y2 - y1
+      const len = Math.hypot(dx, dy) || 1
+      const isDiag = Math.abs(ia - ib) === 3
+      const bend = isDiag ? ((ei % 2 === 0 ? 1 : -1) * 44) : ((mx - 500) * 0.08 + (my - 266) * 0.08)
+      const nx = -dy / len, ny = dx / len
+      const qx = mx + nx * (isDiag ? bend : 16), qy = my + ny * (isDiag ? bend : 16)
+      // 二次贝塞尔 t=0.5 中点坐标
+      const bx = Math.round(0.25 * x1 + 0.5 * qx + 0.25 * x2)
+      const by = Math.round(0.25 * y1 + 0.5 * qy + 0.25 * y2)
+
+      const dash = e.state === '未明' ? '4 5' : e.state === '流言' ? '7 4 2 4' : (e.state === '密谋' || e.state === '背叛') ? '9 5' : 'none'
+      const width = selectedPairKey === pk ? 3.8 : isOutEdge ? 1.1 : (e.state === '结盟' || e.state === '背叛' || e.state === '密谋') ? 2.6 : e.state === '未明' ? 1.35 : 2.1
+      const op = selectedPairKey === pk ? 1 : isOutEdge ? (focus ? .24 : .08) : (focus ? (e.state === '未明' ? .55 : .92) : .11)
+
+      edgePaths.push(`<g class="intel-edge-hit" data-edge-key="${esc(pk)}">
+        <path d="M ${x1} ${y1} Q ${qx.toFixed(1)} ${qy.toFixed(1)} ${x2} ${y2}" fill="none" stroke="transparent" stroke-width="14"/>
+        ${e.state === '结盟' && focus && !isOutEdge ? `<path d="M ${x1} ${y1} Q ${qx.toFixed(1)} ${qy.toFixed(1)} ${x2} ${y2}" fill="none" stroke="${stColor}" stroke-width="6.5" opacity=".18"/>` : ''}
+        <path d="M ${x1} ${y1} Q ${qx.toFixed(1)} ${qy.toFixed(1)} ${x2} ${y2}" fill="none" stroke="${stColor}" stroke-width="${width}" stroke-dasharray="${dash}" opacity="${op}"/>
+      </g>`)
+
+      // 焦点内非离任关系（或在单一成员/单一连线聚焦时）显示中点谍报印章标签
+      const showBadge = focus && !isOutEdge && (e.state !== '未明' || !!n || selectedPairKey === pk)
+      if (showBadge) {
+        const badgeText = e.state + (e.debt ? '·债' : e.hiddenHint ? '?' : '')
+        const bw = Math.max(40, badgeText.length * 11 + 12)
+        badgeEls.push(`<g class="intel-edge-badge" data-edge-key="${esc(pk)}" transform="translate(${bx},${by})" opacity="${isDim ? .35 : 1}">
+          <rect x="${-bw / 2}" y="-10" width="${bw}" height="20" rx="2" fill="#0f1519ee" stroke="${stColor}" stroke-width="${selectedPairKey === pk ? 1.8 : 1.1}"/>
+          <text y="3.5" text-anchor="middle" fill="${stColor}" font-size="10.5" font-weight="700">${esc(badgeText)}</text>
+        </g>`)
+      }
+    })
+
+    $('#netCanvas svg').innerHTML = bgGrid + edgePaths.join('') + badgeEls.join('')
     document.querySelectorAll('[data-rival]').forEach((el, i) => el.classList.toggle('talking', selected === i))
+    document.querySelectorAll('[data-edge-key]').forEach(el => {
+      el.onclick = ev => {
+        ev.stopPropagation()
+        const k = el.dataset.edgeKey
+        draw(currentMember, selectedPairKey === k ? '' : k)
+      }
+    })
 
     const list = g.links
-      .filter(e => (!n || [e.a, e.b].includes(n)) && (currentLayer === '全部' || e.layer === currentLayer))
-      .sort((a, b) => (b.history.at(-1)?.turn || 0) - (a.history.at(-1)?.turn || 0))
+      .filter(e => (!n || [e.a, e.b].includes(n)) && (currentLayer === '全部' || e.layer === currentLayer) && (!selectedPairKey || pairKeyOf(e) === selectedPairKey))
+      .sort((a, b) => {
+        const aOut = a.state === '离任' ? 1 : 0, bOut = b.state === '离任' ? 1 : 0
+        if (aOut !== bOut) return aOut - bOut
+        return (b.history.at(-1)?.turn || 0) - (a.history.at(-1)?.turn || 0)
+      })
 
-    $('#pairbook').innerHTML = `<div class="between"><h3>${esc(n || '全部四层关系')}</h3><div>${n ? '<button id="allpairs">全部关系</button> ' : ''}${n && !g.end && g.sd.主席团成员[n].状态 === '在任' ? '<button id="trace" class="red">调查此人 · 1 AP</button>' : ''}</div></div>
-    <small>四层情报：公开关系（盟约/翻脸）→ 流言关系（风声试探）→ 已知秘密（调查揭露的交易与人情债）→ 绝密未明（仅后台知晓）。</small>` +
-    list.map(e => {
-      const title = `${e.a.split('·').at(-1)} × ${e.b.split('·').at(-1)} · [${e.layer}] · ${e.state}${e.debt ? ' · 欠人情' : ''}`
-      const meta = `<div class="pair-meta">
-        <div><b>公开态势：</b>${esc(e.publicNote)}</div>
-        <div><b>流言传闻：</b>${esc(e.rumor)}</div>
-        <div><b>资源互需：</b>${esc(e.resourceExchange)}</div>
-        ${e.alliedUntil ? `<div><b>盟约期限：</b>第 ${e.alliedUntil} 轮到期</div>` : ''}
-        ${e.debt ? `<div class="warn"><b>政治债务：</b>${esc(e.debt)} 欠下人情（${esc(e.debtReason)}）</div>` : ''}
-        ${e.hiddenHint ? '<small>提示：后台仍存在未公开绝密往来，可通过「调查政敌」撬开。</small>' : ''}
-      </div>`
-      const logs = e.history.slice().reverse().map(x => `<div class="result">第 ${x.turn} 轮 [${esc(x.layer === 'public' ? '公开' : x.layer === 'rumor' ? '流言' : '秘密')}] ${esc(x.n)} → ${esc(x.b)} · ${esc(x.action)}<br>${esc(x.detail)}</div>`).join('') || '<small>尚无已核实秘密记录</small>'
-      return info(title, meta + logs)
-    }).join('')
+    const selM = n ? g.sd.主席团成员[n] : null
+    const headerStrip = `<div class="intel-profile-strip">
+      <div>
+        <h3>${esc(selectedPairKey ? selectedPairKey.split('||').map(x => x.split('·').at(-1)).join(' × ') + ' · 双人关系专卷' : (n ? n + ' · 情报专档' : '主席团全部四层情报关系卷宗（' + list.length + ' 组）'))}</h3>
+        <div class="intel-profile-meta">${selM
+          ? `${esc(selM.职务)} ｜ 状态：${esc(selM.状态)} ｜ 对我态度 ${selM.对玩家态度 >= 0 ? '+' : ''}${selM.对玩家态度} ｜ 阴谋 ${selM.阴谋进度}% ｜ 威信 ${selM.威信} ｜ 所在：${esc(g.seats?.[n]?.location || g.locations?.[n] || '联邦大厦')}`
+          : '情报四层递进：Ⅰ 公开关系（盟约/翻脸） → Ⅱ 流言关系（风声试探） → Ⅲ 已知秘密（调查揭露的交易与人情债） → Ⅳ 绝密未明（需用「调查政敌」撬开）。'}</div>
+      </div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap">
+        ${n || selectedPairKey ? '<button id="allpairs">显示全部 15 组</button>' : ''}
+        ${n && !g.end && selM?.状态 === '在任' ? '<button id="trace" class="red">调查此人 · 1 AP</button>' : ''}
+      </div>
+    </div>`
 
-    if ($('#allpairs')) $('#allpairs').onclick = () => draw(-1)
+    const cardsHtml = list.length ? `<div class="intel-dossier-grid" ${list.length === 1 ? 'style="grid-template-columns:1fr"' : ''}>${list.map(e => {
+      const aShort = e.a.split('·').at(-1), bShort = e.b.split('·').at(-1)
+      const stColor = color[e.state] || '#797d80'
+      const logs = e.history.slice(-4).reverse().map(x => `<div class="intel-log-item"><b>第 ${x.turn} 轮 [${esc(x.layer === 'public' ? '公开' : x.layer === 'rumor' ? '流言' : '秘密')}]</b> ${esc(x.n)} → ${esc(x.b)} · ${esc(x.action)}：${esc(x.detail)}</div>`).join('')
+      return `<article class="intel-dossier-card st-${esc(e.state)} ${selectedPairKey === pairKeyOf(e) ? 'focused-pair' : ''}">
+        <div class="intel-dossier-head">
+          <div>
+            <div class="intel-dossier-names">${esc(aShort)} × ${esc(bShort)}</div>
+            <small style="color:#695843">${esc(e.layer)}${e.alliedUntil ? ' · 盟约至第 ' + e.alliedUntil + ' 轮' : ''}</small>
+          </div>
+          <span class="intel-dossier-stamp" style="color:${stColor === '#6a7982' || stColor === '#4c5459' ? '#5c5246' : stColor}">${esc(e.state)}</span>
+        </div>
+        <div class="intel-dossier-rows">
+          <div><b>公开态势：</b>${esc(e.publicNote)}</div>
+          <div><b>流言风声：</b>${esc(e.rumor)}</div>
+          <div><b>资源互需：</b>${esc(e.resourceExchange)}</div>
+        </div>
+        ${e.debt ? `<div class="intel-dossier-warn">政治人情债：${esc(e.debt)} 欠下人情（${esc(e.debtReason)}）</div>` : ''}
+        ${e.hiddenHint ? '<div class="intel-dossier-secret">绝密暗线提示：灰楼监听显示两人仍有未破译秘密往来，可用「调查政敌」或拉拢电话总局局长「芬奇」撬开。</div>' : ''}
+        ${logs ? `<div class="intel-dossier-logs">${logs}</div>` : '<div class="intel-dossier-logs"><small style="color:#7c6c56">尚无已核实秘密往来记录</small></div>'}
+      </article>`
+    }).join('')}</div>` : '<div class="result">当前筛选层级下暂无匹配关系记录。</div>'
+
+    $('#pairbook').innerHTML = headerStrip + cardsHtml
+    if ($('#allpairs')) $('#allpairs').onclick = () => draw(-1, '')
     if ($('#trace')) $('#trace').onclick = () => delegate('调查政敌', { who: n })
   }
 
-  document.querySelectorAll('[data-rival]').forEach((el, i) => el.onclick = () => draw(i))
+  document.querySelectorAll('[data-rival]').forEach((el, i) => el.onclick = () => draw(currentMember === i && !selectedPairKey ? -1 : i, ''))
   document.querySelectorAll('#layerFilter button').forEach(btn => btn.onclick = () => {
     currentLayer = btn.dataset.layer
     document.querySelectorAll('#layerFilter button').forEach(x => x.classList.toggle('active', x === btn))
-    draw(currentMember)
+    draw(currentMember, '')
   })
-  draw(-1)
+  draw(-1, '')
 }
 
 /**
- * 3. 机密卷宗与证据链档案室
+ * 3. 机密卷宗与证据链档案室（含完整「联证爆破」规则透出与精确节点/有效卷宗计数）
  */
 function vault() {
   const files = Object.entries(g.sd.主角.机密档案库)
   const chains = g.chains || []
+  const chainMap = Object.fromEntries(chains.map(c => [c.name, c]))
+  const hasBrooks = !!g.recruitedPawns?.['塞缪尔·布鲁克斯']
+
   const chainBox = `<section class="chain-board">
-    <div class="meta">政治证据链拼图（同链 2 份以上在库可触发「联证爆破」，合法性 +8）</div>
-    <div class="chain-grid">${chains.map(c => `<div class="chain-card ${c.corroborated ? 'ready' : ''}">
-      <div class="between"><b>${esc(c.name)}</b><span>${c.collected.length} / ${c.total} 节点${c.corroborated ? ' · 可联证' : ''}</span></div>
-      <div class="chain-steps">${(c.blueprint.length ? c.blueprint : c.collected.map(x => x.key)).map((stepName, idx) => {
-        const hit = c.collected.find(x => x.key === stepName || x.order === idx + 1)
-        return `<span class="chain-node ${hit ? 'hit' : ''}">${idx > 0 ? '→ ' : ''}${esc(stepName)}${hit ? ' ✓' : ''}</span>`
-      }).join('')}</div>
-    </div>`).join('')}</div>
+    <div class="meta">政治证据链拼图 · 联证爆破机制</div>
+    <div class="corrob-guide">
+      <b>什么是「联证」？如何触发？</b><br>
+      当<b>同一条证据链</b>下同时存有 <b>≥ 2 份未使用且无伪造风险的有效卷宗</b>在库时，该链自动激活「⚡ 联证就绪」。无需额外按钮——直接点击该链下任意一张有效卷宗的 <b>「⚡ 联证公开」</b>（1 AP）即可自动引爆互相印证！
+      <div class="corrob-pills">
+        <span class="corrob-pill">打击力度：2d6+4 → 3d6+6 重创</span>
+        <span class="corrob-pill">额外奖励：我方合法性 +8</span>
+        <span class="corrob-pill">震慑翻倍：目标态度 −23 / 忌惮 +16</span>
+        <span class="corrob-pill">${hasBrooks ? '✓ 已联动布鲁克斯：头版再砸威信−6/阴谋−6' : '提示：拉拢总编布鲁克斯可再叠头版 −6 威信'}</span>
+      </div>
+    </div>
+    <div class="chain-grid">${chains.map(c => {
+      const steps = c.blueprint.length ? c.blueprint : c.collected.map(x => x.key)
+      const hitNodes = steps.filter((stepName, idx) => c.collected.some(x => x.key === stepName || x.order === idx + 1)).length
+      const validCnt = Number(c.validUnusedCount || 0)
+      const badgeCls = c.corroborated ? 'ready' : validCnt === 1 ? 'near' : 'idle'
+      const badgeTxt = c.corroborated ? '⚡ 联证就绪（公开即触发）' : validCnt === 1 ? '差 1 份有效证即可联证' : '待搜集有效卷宗'
+      return `<div class="chain-card ${c.corroborated ? 'ready' : ''}">
+        <div class="between"><b>${esc(c.name)}</b><span class="chain-badge ${badgeCls}">${esc(badgeTxt)}</span></div>
+        <div class="chain-submeta">主线拼图 ${hitNodes}/${c.total} 节点 ｜ 累计入库 ${c.collected.length} 份 ｜ 当前可触发联证的有效未用卷宗 <b>${validCnt}</b> 份</div>
+        <div class="chain-steps">${steps.map((stepName, idx) => {
+          const hit = c.collected.find(x => x.key === stepName || x.order === idx + 1)
+          return `<span class="chain-node ${hit ? 'hit' : ''}">${idx > 0 ? '→ ' : ''}${esc(stepName)}${hit ? ' ✓' : ''}</span>`
+        }).join('')}</div>
+      </div>`
+    }).join('')}</div>
   </section>`
 
-  agency('机密卷宗与证据链档案室', `<div class="between"><small>每份卷宗含来源、时间、可信度与阵营解读。移动端可左右滑动卡片。</small>${g.end ? '' : '<button id="investigate" class="red">调查政敌搜集新证 →</button>'}</div>
+  agency('机密卷宗与证据链档案室', `<div class="between"><small>每份卷宗含来源、时间、可信度与阵营解读。点击有效卷宗的「公开证据」即可在主席团引爆黑料。</small>${g.end ? '' : '<button id="investigate" class="red">调查政敌搜集新证 →</button>'}</div>
   ${chainBox}
   <div class="folders">${files.map(([key, f], i) => {
     const statusText = f.已销毁 ? '已销毁' : f.转交 ? '已转交' : f.已使用 ? '已公开' : f.伪造确认 ? '伪造破绽' : f.已核验 ? '已核验' : '机密待核'
     const stampClass = f.伪造确认 ? 'bad' : f.已核验 ? 'good' : ''
+    const cInfo = chainMap[f.证据链 || '权力越界与密谋链']
+    const isUsable = !f.已使用 && !f.已销毁 && !f.转交
+    const isRisky = !!(f.伪造确认 || (f.可能伪造 && !f.已核验))
+    const canCorrob = !!(isUsable && !isRisky && cInfo?.corroborated)
     const camps = f.阵营解读 ? Object.entries(f.阵营解读).map(([k, v]) => `<div><em>${esc(k)}：</em>${esc(v)}</div>`).join('') : ''
     return `<section class="folder typewriter-card">
-      <div class="between"><small>档案 № ${i + 1} · ${esc(f.证据链 || '独立密件')}</small><b class="${stampClass}">${esc(statusText)}</b></div>
+      <div class="between"><small>档案 № ${i + 1} · ${esc(f.证据链 || '权力越界与密谋链')}${canCorrob ? '<span class="corrob-tag">⚡ 可触发联证</span>' : ''}</small><b class="${stampClass}">${esc(statusText)}</b></div>
       <h3>${esc(key)}</h3>
       <div class="dossier-meta">指向：${esc(f.目标)} ｜ 可信度 <strong>${esc(f.可信度)}%</strong> ｜ 来源：${esc(f.来源 || '书记处')}</div>
       <small>时间：${esc(f.时间 || '国丧期间')} ｜ 关联：${esc((f.关联人物 || [f.目标]).join('、'))}</small>
       <p>${esc(f.摘要)}</p>
       ${camps ? `<div class="camp-notes">${camps}</div>` : ''}
-      ${f.可能伪造 && !f.已核验 ? '<div class="warn">警戒：来源可信度偏低，建议先「核验」防反噬</div>' : ''}
+      ${f.可能伪造 && !f.已核验 ? '<div class="warn">警戒：来源可信度偏低，未核验前不计入联证且公开可能反噬合法性 −12，请先「核验真伪」。</div>' : ''}
       ${f.转交 ? '<div class="result">接收人：' + esc(f.转交) + '</div>' : !f.已使用 && !f.已销毁 && !g.end ? `<div class="roomactions">
         <button data-verify="${i}" ${f.已核验 ? 'disabled' : ''}>核验真伪</button>
-        <button data-leak="${i}" class="red">公开证据</button>
+        <button data-leak="${i}" class="${canCorrob ? 'corrob-btn' : 'red'}">${canCorrob ? '⚡ 联证公开 (3d6+6 · 合法性+8)' : '公开证据'}</button>
         <select data-swap-who="${i}" aria-label="选择交易对象">${Object.keys(g.seats).filter(n => g.sd.主席团成员[n].状态 === '在任' && !g.sd.主角.密谋承诺[n]).map(n => `<option value="${esc(n)}">${esc(n.split('·').at(-1))}${n === f.目标 ? '（当事人·私下摊牌）' : ''}</option>`).join('')}</select>
         <button data-swap="${i}">交易/摊牌</button>
         <button data-burn="${i}">销毁</button>
       </div>` : ''}
     </section>`
   }).join('') || '<p>尚无卷宗。</p>'}</div>
-  <small>提示：公开「互相印证」的证据链威力更强并提升合法性；若误用伪造卷宗将反噬合法性 −12。</small>`)
+  <small>提示：同链 ≥ 2 份有效未用卷宗即可激活「联证」；若误公开伪造或未核验存疑卷宗将反噬合法性 −12。</small>`)
 
   if ($('#investigate')) $('#investigate').onclick = () => delegate('调查政敌')
   document.querySelectorAll('[data-verify]').forEach(el => el.onclick = () => delegate('核验卷宗', { file: files[+el.dataset.verify][0] }))

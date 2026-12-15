@@ -43,13 +43,92 @@ dialog:has(.war-room){width:min(1100px,97%)}
 .minutes{margin-top:15px}.links svg{width:100%;height:100%}
 .legend-row{margin:8px 0;font-size:12px}
 .pair-meta{padding:8px 10px;background:#12181c;border:1px solid #ffffff14;margin-bottom:8px;font-size:13px;display:grid;gap:4px}
-#connection{padding:12px 16px;background:#12191e}
+#connection{padding:14px 16px;background:linear-gradient(180deg,#ebe0c7f2,#dfd0aef6),url(img/ui/paper_dossier.jpg) center/cover;color:#2f2922;border:1px solid #9d8a67;border-top:4px solid #8f3529;margin-top:12px;box-shadow:0 8px 22px #0006}
+#connection h3{color:#231d17;margin:0}#connection p,#connection small{color:#493d30}#connection .result{background:#0000000c;border-left:3px solid #8c6a43;color:#2e261d;padding:6px 10px;margin:6px 0}
+#connection .roomactions button{color:#f2e5cb}
+/* 冷战谍报公文式关系图谱 */
+.intel-header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 14px;background:linear-gradient(180deg,#181f22,#111619);border:1px solid #b5925855;border-left:4px solid #b44234;margin-bottom:10px}
+.intel-stamp-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.intel-stamp{font-family:Consolas,monospace;font-size:11px;font-weight:700;letter-spacing:1.4px;color:#e86b5a;border:2px double #b94436;padding:2px 7px;transform:rotate(-2deg);background:#2a141288}
+.intel-code{font-family:Consolas,monospace;font-size:11.5px;color:#bda986;letter-spacing:.6px}
+.intel-kpis{display:flex;gap:8px;flex-wrap:wrap;font-size:11.5px}
+.intel-kpi{padding:2px 8px;background:#0d1316;border:1px solid #ffffff1a;color:#d6cbb7}
+.intel-kpi b{color:#f0cf92;margin-left:3px}
+.intel-viewport{position:relative;overflow:hidden;border:1px solid #b8986066;background:radial-gradient(circle at 50% 45%,#1d2729 0%,#101619 68%,#0a0e11 100%);touch-action:none;cursor:grab;box-shadow:inset 0 0 42px #000a}
+.intel-viewport::before{content:'';position:absolute;inset:0;pointer-events:none;background-image:linear-gradient(#b592580e 1px,transparent 1px),linear-gradient(90deg,#b592580e 1px,transparent 1px);background-size:28px 28px}
+.intel-board{position:relative;width:100%;height:clamp(430px,54vh,520px);transition:transform .08s linear}
+.intel-svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.intel-edge-hit{cursor:pointer;transition:opacity .2s}
+.intel-edge-badge{cursor:pointer;transition:transform .15s,opacity .2s}
+.intel-node{position:absolute;transform:translate(-50%,-50%);width:132px;padding:7px 8px 6px;background:linear-gradient(180deg,#ebe0c7f2,#dccca8f6);color:#2b251e;border:1px solid #8f7b58;border-top:3px solid #7d623b;box-shadow:0 8px 18px #0009,inset 0 0 0 1px #ffffff40;text-align:center;cursor:pointer;transition:transform .18s,box-shadow .2s,border-color .2s;z-index:2}
+.intel-node:hover{transform:translate(-50%,-52%);border-color:#e5bd73;box-shadow:0 12px 24px #000c,0 0 0 2px #e5bd7366;z-index:4}
+.intel-node.talking{transform:translate(-50%,-52%);border-color:#c94938;border-top-color:#c94938;box-shadow:0 0 0 2px #e5bd73,0 0 26px #e5bd7366;z-index:5}
+.intel-node.is-ally{border-top-color:#2c8a62}
+.intel-node.is-self{border-top-color:#b54435;background:linear-gradient(180deg,#f2e5c9,#e1cfa6)}
+.intel-node.is-out{filter:grayscale(.72) brightness(.8);opacity:.82;border-style:dashed}
+.intel-pin{position:absolute;top:-5px;left:50%;transform:translateX(-50%);width:10px;height:10px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#f28a79,#9e2c21);border:1px solid #3d120e;box-shadow:0 2px 4px #0009}
+.intel-node.is-ally .intel-pin{background:radial-gradient(circle at 35% 35%,#7ce8bc,#216b4c);border-color:#0e3324}
+.intel-node.is-out .intel-pin{background:radial-gradient(circle at 35% 35%,#a5adb2,#4b5256);border-color:#222}
+.intel-node-top{display:flex;align-items:center;gap:6px;text-align:left}
+.intel-node .portrait{width:40px;height:40px;border-radius:3px;border:1px solid #7a6544;object-fit:cover;flex:none;margin:0;box-shadow:0 2px 5px #0004}
+.intel-node-id{min-width:0;flex:1}
+.intel-node-id b{display:block;font-size:12.5px;color:#1e1913;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.2}
+.intel-node-id .dept-tag{display:block;font-size:10px;color:#64533e;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
+.intel-status-pill{display:inline-block;margin-top:3px;font-size:9.5px;font-weight:700;padding:1px 5px;border:1px solid #7c6747;background:#d7c6a1;color:#3d3224;line-height:1.25}
+.intel-status-pill.ally{background:#245d44;color:#dcfbe9;border-color:#184531}
+.intel-status-pill.out{background:#8c2e24;color:#fde3de;border-color:#681e16}
+.intel-status-pill.restrained{background:#6d4785;color:#f3e5ff;border-color:#4e2f63}
+.intel-bars{margin-top:5px;padding-top:4px;border-top:1px dashed #8c775555;display:grid;gap:2px;font-size:9.5px;color:#4f4130;text-align:left}
+.intel-bar-row{display:flex;align-items:center;gap:4px}
+.intel-bar-row span{width:24px;flex:none}
+.intel-bar-track{flex:1;height:4px;background:#0000001e;border-radius:2px;overflow:hidden}
+.intel-bar-fill{height:100%;display:block;border-radius:2px}
+.intel-bar-val{width:24px;text-align:right;font-family:Consolas,monospace;font-weight:700;flex:none}
+.intel-legend{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:7px 12px;margin:8px 0 12px;background:#101619;border:1px solid #b5925838;font-size:11.5px}
+.intel-legend-items{display:flex;gap:12px;flex-wrap:wrap}
+.intel-legend-item{display:inline-flex;align-items:center;gap:5px;color:#d8ccb8}
+.intel-swatch{width:18px;height:0;border-top:2px solid currentColor;display:inline-block}
+.intel-swatch.dashed{border-top-style:dashed}
+.intel-swatch.dotted{border-top-style:dotted}
+.intel-swatch.double{border-top:3px double currentColor}
+.intel-profile-strip{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 14px;background:linear-gradient(180deg,#1a2226,#12181c);border:1px solid #c9a36255;border-left:4px solid #dfb670;margin-bottom:10px}
+.intel-profile-strip h3{margin:0;font-size:16px;color:#f4e3c1}
+.intel-profile-meta{font-size:12px;color:#bdb19e;margin-top:3px}
+.intel-dossier-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:10px}
+.intel-dossier-card{background:repeating-linear-gradient(0deg,#5b452807 0 1px,transparent 1px 22px),linear-gradient(180deg,#eee3cbef,#e0d1aff5),url(img/ui/paper_dossier.jpg) center/cover;color:#2f2820;border:1px solid #9f8c69;border-left:5px solid #7f6745;padding:12px 14px;box-shadow:0 6px 16px #0005}
+.intel-dossier-card.st-结盟{border-left-color:#2b8c63}
+.intel-dossier-card.st-交易{border-left-color:#c48b2b}
+.intel-dossier-card.st-密谋{border-left-color:#7c4eb8}
+.intel-dossier-card.st-背叛{border-left-color:#b8382b}
+.intel-dossier-card.st-流言{border-left-color:#a8782d}
+.intel-dossier-card.st-离任{opacity:.78;border-left-color:#6e7478}
+.intel-dossier-card.focused-pair{box-shadow:0 0 0 2px #e5bd73,0 8px 22px #0008}
+.intel-dossier-head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;padding-bottom:6px;border-bottom:1px dashed #8a755466;margin-bottom:8px}
+.intel-dossier-names{font-size:14.5px;font-weight:700;color:#211a14}
+.intel-dossier-stamp{font-size:10.5px;font-weight:700;padding:1px 6px;border:2px double currentColor;transform:rotate(-2deg);white-space:nowrap}
+.intel-dossier-rows{display:grid;gap:4px;font-size:12.5px;line-height:1.5;color:#3b3126}
+.intel-dossier-rows b{color:#211a14}
+.intel-dossier-warn{margin-top:6px;padding:4px 8px;background:#a832241a;border-left:3px solid #a83224;color:#7a1f16;font-size:12px;font-weight:700}
+.intel-dossier-secret{margin-top:6px;padding:4px 8px;background:#4e2f7318;border-left:3px solid #6b469c;color:#4a2b70;font-size:11.5px}
+.intel-dossier-logs{margin-top:8px;padding-top:6px;border-top:1px solid #8a75543d;display:grid;gap:4px}
+.intel-log-item{font-size:11.5px;line-height:1.45;color:#4a3d2f;background:#0000000a;padding:4px 7px;border-left:2px solid #8a6c48}
 /* 证据链与打字机档案卡 */
-.chain-board{background:#12191d;border:1px solid #b592584a;padding:12px;margin:12px 0}
+.chain-board{background:#12191d;border:1px solid #b5925855;padding:13px 14px;margin:12px 0}
+.corrob-guide{margin:8px 0 10px;padding:9px 12px;background:linear-gradient(90deg,#1a2c24,#131b1f);border:1px solid #599c7b55;border-left:3px solid #74c79c;font-size:12.5px;line-height:1.6;color:#d6e4dc}
+.corrob-guide b{color:#9ff0c8}
+.corrob-pills{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.corrob-pill{font-size:11px;padding:2px 7px;background:#0d1713;border:1px solid #74c79c55;color:#b8f5d6;font-family:Consolas,monospace}
 .chain-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px}
-.chain-card{background:#182126;border:1px solid #ffffff18;padding:10px}.chain-card.ready{border-color:#74c79c;box-shadow:inset 0 0 18px #39836026}
+.chain-card{background:#182126;border:1px solid #ffffff18;padding:10px 12px}.chain-card.ready{border-color:#74c79c;box-shadow:inset 0 0 18px #39836026}
+.chain-badge{font-size:11px;font-weight:700;padding:1px 7px;border-radius:2px}
+.chain-badge.ready{background:#1d4d37;color:#9df2c6;border:1px solid #64be91}
+.chain-badge.near{background:#3d2f18;color:#f3cb84;border:1px solid #b88b43}
+.chain-badge.idle{background:#1b2226;color:#9ca4a8;border:1px solid #ffffff1c}
+.chain-submeta{font-size:11.5px;color:#b4aa97;margin-top:4px}
 .chain-steps{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px;font-size:12px}
 .chain-node{color:#8f887b;padding:2px 6px;background:#101518}.chain-node.hit{color:#a8eccb;background:#1e3a2d}
+.folder .corrob-tag{display:inline-block;margin-left:6px;font-size:11px;font-weight:700;padding:1px 6px;background:#20573d;color:#d8fceb;border:1px solid #16402c}
+.folder button.corrob-btn{background:linear-gradient(180deg,#9c2e22,#6e1e16);border-color:#e8b36b;color:#fff4dc;box-shadow:0 0 12px #c94e3f55}
 .folders,.columns{display:grid;grid-template-columns:1fr 1fr;gap:18px}
 .folders{margin:16px 0}
 .folder,#press{background:linear-gradient(180deg,#ebe0c7ea,#e1d2b1ef),url(img/ui/paper_dossier.jpg) center/cover;color:#342f27;padding:18px 22px;box-shadow:0 8px 20px #00000055;border:1px solid #a69572}
@@ -317,7 +396,8 @@ dialog:has(.war-room){width:min(1100px,97%)}
 dialog:has(.office){padding:12px}.toolrow{grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}.toolrow button{font-size:12px;padding:8px 6px}
 .tts-grid,.tts-sliders,.bgm-vol-row{grid-template-columns:1fr}.tts-sample-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.bgm-track-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
 .schedule-row{grid-template-columns:1fr;gap:3px}
-.ap-grid,.chain-grid,.intel-grid,.prov-metrics,.columns,.ev-grid,.combat-arena,.war-hud,.war-forces,.skill-deck{grid-template-columns:1fr}
+.ap-grid,.chain-grid,.intel-grid,.intel-dossier-grid,.prov-metrics,.columns,.ev-grid,.combat-arena,.war-hud,.war-forces,.skill-deck{grid-template-columns:1fr}
+.intel-node{width:96px;padding:5px}.intel-node .portrait{width:30px;height:30px}.intel-bars{display:none}.intel-board{height:380px}
 .folders{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:12px;padding-bottom:8px}
 .folders .folder{flex:0 0 88%;scroll-snap-align:start}
 .chairseat{width:76px;padding:4px;font-size:12px}.chairseat .portrait{width:40px;height:40px}.chairseat small{font-size:11px}
