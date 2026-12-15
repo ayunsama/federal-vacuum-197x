@@ -1200,7 +1200,7 @@ function renderReceiptFeed(receipts,events){
  return {apBadge,feedHtml,ledgerHtml}
 }
 
-function report(v){
+function report(v,fxNodes){
  const blocks=v.blocks||[{type:'text',text:v.body}]
  const bios=blocks.filter(x=>x.type==='bio')
  function block(b){
@@ -1225,7 +1225,7 @@ function report(v){
  const hasReceiptBox=!!(v.receipts?.length||cardsHtml)
  const speechCount=blocks.filter(x=>x.type==='speech').length
  const voiceBar=speechCount?`<div class="paper-voice-bar"><span>本轮角色对白 · ${speechCount} 句（点击单句旁「朗读」或一键连播）</span><div><button type="button" id="playAllDialogue" data-idle="连播本轮对白">连播本轮对白</button><button type="button" onclick="window.FedTTS&&FedTTS.openSettings()">语音配置</button></div></div>`:''
- return `<article><div class="still">${v.cg?img(v.cg,''):''}<div class="subtitle"><div class="meta">${esc(v.location||'中央书记处')}　 /　${esc(v.time)}　${esc(v.mood)}${v.editedByDirector?'　·　🎬 导演已修订':''}</div><h2>${esc(v.title)}</h2></div></div><div class="paper">${v.action?'<small>上轮指令　/　'+esc(v.action)+'</small>':''}${voiceBar}${blocks.map(block).join('')}</div></article>
+ return `<article><div class="still">${v.cg?img(v.cg,''):''}<div class="subtitle"><div class="meta">${esc(v.location||'中央书记处')}　 /　${esc(v.time)}　${esc(v.mood)}${v.editedByDirector?'　·　🎬 导演已修订':''}</div><h2>${esc(v.title)}</h2></div></div><div class="paper">${v.action?'<small>上轮指令　/　'+esc(v.action)+'</small>':''}${voiceBar}${blocks.map(block).join('')}${window.FedCombatFx?.render(v.events,g?.sd?.主角?.姓名,fxNodes)||''}</div></article>
  ${v.dispatch?.length?info('平行密电　/　仅玩家可见 · '+v.dispatch.length,v.dispatch.map(a=>'<div class="wire">'+esc(a).replace('|','<br>')+'</div>').join('')):''}
  ${hasReceiptBox?`<section class="box receipt"><div class="between receipt-top"><h3>${esc(deptLabel(g?.sd?.主角))}回执</h3><span class="receipt-chips">${apBadge}${(v.changes||[]).map(([k,n])=>'<span class="chip '+(k==='紧张度'?(n<0?'good':'bad'):(n>0?'good':'bad'))+'">'+esc(k)+(n>0?' +':' ')+esc(n)+'</span>').join('')}</span></div>${deltaHtml}${cardsHtml}${feedHtml}${ledgerHtml}</section>`:''}`
 }
@@ -1291,7 +1291,8 @@ $('#lab').onclick=()=>{
  })
  document.querySelectorAll('.lab-presets button').forEach(btn=>btn.onclick=()=>{
   document.querySelectorAll('.lab-presets button').forEach(b=>b.classList.toggle('active',b===btn))
-  $('#raw').value=LAB_PRESETS[btn.dataset.preset].text
+  const firstSkill=Object.keys(g?.sd?.主角?.技能||{})[0]||'厉声喝止'
+  $('#raw').value=LAB_PRESETS[btn.dataset.preset].text.replaceAll('厉声喝止',firstSkill)
   runPreview()
  })
  $('#preview').onclick=runPreview
@@ -1833,7 +1834,7 @@ function play(i=g.log.length-1){
    ${epiHtml?`<div style="border-top:1px solid rgba(255,255,255,.1);padding-top:12px"><div class="meta" style="margin-bottom:8px">联邦历史档案 · 主席团六席最终去向</div><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px">${epiHtml}</div></div>`:''}
   </section>`
  }
- $('main').innerHTML=`<div class="between rail"><div class="meta">档案 0${slot}　/　${esc(w.当前阶段)}　/　${past?'回看第 '+i+' 轮 · 侧栏为当前局势':'第 '+esc(g.turn)+' 轮'}</div><div><button onclick="play()">最新进度 · 第 ${esc(g.turn)} 轮</button> ${undoBtn} ${privBtn} ${dirBtn} ${past||g.end?'':'<button class="red" onclick="document.getElementById(\'choice\').scrollIntoView({behavior:\'smooth\'})">拟定指令 ↓</button>'}</div></div>${past?'':guideBanner()}${politicalTools()}<div class="two"><div>${report(v)}
+ $('main').innerHTML=`<div class="between rail"><div class="meta">档案 0${slot}　/　${esc(w.当前阶段)}　/　${past?'回看第 '+i+' 轮 · 侧栏为当前局势':'第 '+esc(g.turn)+' 轮'}</div><div><button onclick="play()">最新进度 · 第 ${esc(g.turn)} 轮</button> ${undoBtn} ${privBtn} ${dirBtn} ${past||g.end?'':'<button class="red" onclick="document.getElementById(\'choice\').scrollIntoView({behavior:\'smooth\'})">拟定指令 ↓</button>'}</div></div>${past?'':guideBanner()}${politicalTools()}<div class="two"><div>${report(v,past?null:g.wargameNodes)}
  ${past?'<button onclick="play()">返回最新进度</button>':g.end?renderEndingCard():`<section id="choice" class="box"><div class="between"><h2 class="inline-title">拟定${esc(deptLabel(h))}指令 ${helpBtn('turn_flow')}</h2><span class="ap-pill-badge">剩余 ${h.政治资源.AP.当前}/3 AP</span></div>${pdStrip}${storyArtStrip}${coupBox}${pmBox}${crisisBox}${whisperStrip}${mapAlertStrip}${bridgeStrip}<div class="choice-hint">${esc(nextStepHint())}</div>${v.options.map((o,k)=>`<button class="opt" data-k="${k}">0${k+1}　${esc(o)}</button>`).join('')}<div class="core-grid">${specialBtns}${CORE_QUICK_ACTIONS.map(([k,label,sub,tip,icon])=>`<button type="button" class="qa-pill" data-kind="${esc(k)}" title="${esc(tip)}">${HELP_TOPICS['action_'+k]?helpBtn('action_'+k,'qa-q'):''}<b>${ico(icon)}${esc(label)}</b><small>${esc(sub)}</small></button>`).join('')}</div>${dossierBar}<div class="text-wrap"><textarea id="text" rows="3" maxlength="1500" placeholder="输入行动，或点选上方建议后修改。"></textarea><div class="text-counter" id="textCounter">0 / 1500 字</div></div><div class="row" id="args"></div><details id="advActions" class="adv-drawer"><summary>展开专业 / 掀桌指令（卷宗 · 地方 · 外交 · 军推 · 1v1 技能）</summary><div class="adv-inner">${field('全部 28 项指令（已分组）',renderKindSelect(defaultKind))}</div></details><div id="actionPreview"></div><div class="between"><small>${data.config.mode==='demo'?'离线演示模式':'实时推演'} · 自动存档</small><button class="red" id="send">发起讨论（0 AP）→</button></div></section>`}</div>${status()}</div>
  ${past||g.end?'':`<div class="mobile-dock"><button onclick="meeting()">会议厅</button><button onclick="$('#map').click()">地图</button><button onclick="vault()">档案室</button><button onclick="bulletin()">简报</button><button class="red" onclick="document.getElementById('choice').scrollIntoView({behavior:'smooth'})">下达指令</button></div>`}`
  if($('#hideGuide'))$('#hideGuide').onclick=()=>{try{localStorage.setItem('fed197x_guide_hide','1')}catch{}$('#guideBanner')?.remove()}
