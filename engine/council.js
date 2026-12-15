@@ -3415,7 +3415,9 @@
   const DEPT_SPECS = {
     secretariat: {
       id: 'secretariat', name: '中央书记处', owner: '亚历山德拉·格雷戈里', icon: 'council', art: 'art197x/depts/secretariat.webp',
-      stat: '手腕', attrBonus: { 手腕: 1 }, sixBonus: { 智力: 2 }, checkBonus: 2,
+      stat: '手腕', attrBonus: { 手腕: 1, 威望: 1 }, sixBonus: { 智力: 2 },
+      resBonus: { 政治资本: 18, 合法性: 8 }, allyResBonus: { 政治资本: 7, 合法性: 4 },
+      checkBonus: 2,
       perkLabel: '议案、复核与票仓检定 +2',
       actions: ['主席团表决', '起草修正案', '核验卷宗', '拉拢票仓'],
       kw: /程序|复核|名单|全会|书记处|档案|修正案|法统/,
@@ -3423,7 +3425,9 @@
     },
     security: {
       id: 'security', name: '国家保卫部', owner: '露西娅·凯恩', icon: 'lock', art: 'art197x/depts/security.webp',
-      stat: '机密', attrBonus: { 机密: 2 }, sixBonus: { 感知: 2 }, checkBonus: 2,
+      stat: '机密', attrBonus: { 机密: 2 }, sixBonus: { 感知: 2 },
+      resBonus: { 军警控制: 18, 秘密资金: 10 }, allyResBonus: { 军警控制: 6, 秘密资金: 4 },
+      checkBonus: 2,
       perkLabel: '调查、核验与审查检定 +2',
       actions: ['调查政敌', '核验卷宗', '销毁卷宗', '隔离审查'],
       kw: /情报|窃听|监听|保卫|黑料|查证|内务|暗线/,
@@ -3431,7 +3435,9 @@
     },
     guards: {
       id: 'guards', name: '近卫军防务部', owner: '玛格丽特·霍恩', icon: 'compass', art: 'art197x/depts/guards.webp',
-      stat: '威望', attrBonus: { 威望: 1 }, sixBonus: { 力量: 2 }, checkBonus: 2,
+      stat: '威望', attrBonus: { 威望: 1, 意志: 1 }, sixBonus: { 力量: 2 },
+      resBonus: { 军警控制: 25 }, allyResBonus: { 军警控制: 9 },
+      checkBonus: 2,
       perkLabel: '首都军推攻力与威慑检定 +2',
       actions: ['军推', '白令海威慑', '地方稳控'],
       kw: /近卫|装甲|戒严|战备|清场|军事|强硬|白令海/,
@@ -3439,7 +3445,9 @@
     },
     cabinet: {
       id: 'cabinet', name: '联邦政务院', owner: '维多利亚·兰伯特', icon: 'dossier', art: 'art197x/depts/cabinet.webp',
-      stat: '手腕', attrBonus: { 手腕: 1 }, sixBonus: { 智力: 2 }, checkBonus: 2,
+      stat: '手腕', attrBonus: { 手腕: 1, 机密: 1 }, sixBonus: { 智力: 2 },
+      resBonus: { 秘密资金: 18, 政治资本: 10 }, allyResBonus: { 秘密资金: 6, 政治资本: 4 },
+      checkBonus: 2,
       perkLabel: '财政、外贸与行政稳控检定 +2',
       actions: ['西欧贷款', '缓和局势', '地方稳控', '交易卷宗'],
       kw: /财政|外汇|贷款|配给|车皮|政务院|经济|外贸|拨款|粮食/,
@@ -3447,7 +3455,9 @@
     },
     propaganda: {
       id: 'propaganda', name: '中央宣传部', owner: '埃琳娜·莫罗', icon: 'press', art: 'art197x/depts/propaganda.webp',
-      stat: '威望', attrBonus: { 威望: 1 }, sixBonus: { 魅力: 2 }, checkBonus: 2,
+      stat: '威望', attrBonus: { 威望: 2 }, sixBonus: { 魅力: 2 },
+      resBonus: { 合法性: 12, 政治资本: 10 }, allyResBonus: { 合法性: 5, 政治资本: 4 },
+      checkBonus: 2,
       perkLabel: '舆论、发言与工潮安抚检定 +2',
       actions: ['公开卷宗', '议场发言', '安抚工潮', '拉拢票仓'],
       kw: /舆论|报纸|真理灯塔|社论|宣传|演讲|民意|造势|安抚/,
@@ -3455,7 +3465,9 @@
     },
     military: {
       id: 'military', name: '中央军事委员会', owner: '海因里希·克劳斯', icon: 'flag', art: 'art197x/depts/military.webp',
-      stat: '意志', attrBonus: { 意志: 2 }, sixBonus: { 体质: 1 }, checkBonus: 2,
+      stat: '意志', attrBonus: { 意志: 2 }, sixBonus: { 体质: 1 },
+      resBonus: { 军警控制: 20, 合法性: 8 }, allyResBonus: { 军警控制: 7, 合法性: 4 },
+      checkBonus: 2,
       perkLabel: '军事动员、威慑与危机应对 +2',
       actions: ['军推', '白令海威慑', '应对危机'],
       kw: /军委|老将|总参|边防|稳定|防务|军心|白令海/,
@@ -3463,7 +3475,9 @@
     },
     industry: {
       id: 'industry', name: '地方工业铁路委', owner: '帕维尔·斯通', icon: 'map', art: 'art197x/depts/industry.webp',
-      stat: '威望', attrBonus: { 威望: 1, 意志: 1 }, sixBonus: { 体质: 1 }, checkBonus: 2,
+      stat: '威望', attrBonus: { 威望: 1, 意志: 1 }, sixBonus: { 体质: 1 },
+      resBonus: { 政治资本: 14, 秘密资金: 10 }, allyResBonus: { 政治资本: 5, 秘密资金: 4 },
+      checkBonus: 2,
       perkLabel: '地方稳控、争取地方与工潮 +2',
       actions: ['地方稳控', '争取地方', '安抚工潮'],
       kw: /地方|钢厂|工厂|工人|铁路|匹兹堡|工业|代表团|煤粮|工潮/,
@@ -3539,6 +3553,27 @@
     g._appliedDeptAttr = nextAttr
     g._appliedDeptSix = nextSix
     g.deptBonuses = { attr: nextAttr, six: nextSix, sources }
+
+    // 同步发放并补齐非本职部门（兼任/盟友代管）带来的中枢政治资源（军警控制/合法性/政治资本/秘密资金），含旧档一次性自动补发
+    const pr = hero?.政治资源
+    if (pr) {
+      for (const d of Object.values(depts)) {
+        const sp = DEPT_SPECS[d.id]
+        if (!sp) continue
+        if (d.mode === 'concurrent' && d.holder === heroName && d.resGranted !== 'concurrent') {
+          const table = d.resGranted === 'ally' ? {} : (sp.resBonus || {})
+          for (const [rk, rv] of Object.entries(table)) {
+            if (typeof pr[rk] === 'number' || pr[rk] == null) pr[rk] = Math.min(100, (Number(pr[rk]) || 0) + rv)
+          }
+          d.resGranted = 'concurrent'
+        } else if (d.mode === 'ally' && d.holder && d.resGranted !== 'ally' && d.resGranted !== 'concurrent') {
+          for (const [rk, rv] of Object.entries(sp.allyResBonus || {})) {
+            if (typeof pr[rk] === 'number' || pr[rk] == null) pr[rk] = Math.min(100, (Number(pr[rk]) || 0) + rv)
+          }
+          d.resGranted = 'ally'
+        }
+      }
+    }
   }
 
   function getDeptCheckBonus(g, kind, text = '') {
@@ -3636,13 +3671,16 @@
           }
         }
         syncDepartments(g)
-        receipts.push('【人事任命通过 · 兼任' + sp.name + '】主席团以 ' + yes + ' 票赞成（门槛 ' + threshold + ' 票）批准由你兼任' + sp.name + '！获得权力卡「' + sp.name + '」（' + sp.perkLabel + '）；集权震动引发局势紧张度 +5，非盟友委员态度 −5。')
+        const statStr = [...Object.entries(sp.attrBonus || {}), ...Object.entries(sp.sixBonus || {})].map(([k, v]) => k + ' +' + v).join(' · ')
+        const resStr = Object.entries(sp.resBonus || {}).map(([k, v]) => k + ' +' + v).join(' · ')
+        receipts.push('【人事任命通过 · 兼任' + sp.name + '】主席团以 ' + yes + ' 票赞成（门槛 ' + threshold + ' 票）批准由你兼任' + sp.name + '！获得实力加成「' + [resStr, statStr].filter(Boolean).join(' ｜ ') + '」及权力特权（' + sp.perkLabel + '）；集权震动引发局势紧张度 +5，非盟友委员态度 −5。')
       } else {
         if (m[targetHolder]) {
           m[targetHolder].对玩家态度 = Math.max(-100, Math.min(100, (m[targetHolder].对玩家态度 || 0) + 20))
         }
         syncDepartments(g)
-        receipts.push('【人事任命通过 · 托付' + sp.name + '】主席团以 ' + yes + ' 票赞成（门槛 ' + threshold + ' 票）批准由 ' + targetHolder + ' 接管' + sp.name + '！' + targetHolder.split('·').at(-1) + '态度 +20，并在后续相关事务中为你提供协同协助与 +1 检定加值。')
+        const allyResStr = Object.entries(sp.allyResBonus || {}).map(([k, v]) => k + ' +' + v).join(' · ')
+        receipts.push('【人事任命通过 · 托付' + sp.name + '】主席团以 ' + yes + ' 票赞成（门槛 ' + threshold + ' 票）批准由 ' + targetHolder + ' 接管' + sp.name + '！' + targetHolder.split('·').at(-1) + '态度 +20' + (allyResStr ? '、中枢协助收益（' + allyResStr + '）' : '') + '，并在后续相关事务中为你提供 +1 检定加值。')
       }
     } else {
       receipts.push('【人事任命案未通过】《' + title + '》仅获 ' + yes + ' 票赞成（需 ' + threshold + ' 票，反对 ' + no + ' / 弃权 ' + abstain + '），' + sp.name + '继续保持职位空缺。')
