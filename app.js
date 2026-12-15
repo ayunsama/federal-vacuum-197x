@@ -1946,7 +1946,7 @@ function play(i=g.log.length-1){
   const nominee=$('#dacNominee')?.value||''
   $('#notice').textContent='正在向主席团提交人事任命案并唱票表决…'
   const prevDay=g.sd?.世界状态?.天数
-  g=await api('turn',{id:g.id,kind:'人事任命',deptId:activeVac.id,assignMode:mode,nominee,text:''})
+  g=await api('turn',{id:g.id,turn:g.turn,kind:'人事任命',deptId:activeVac.id,assignMode:mode,nominee,who:Object.keys(s.主席团成员)[0],bloc:data.blocs[0],text:''})
   play()
   const latest=g.log.at(-1)
   if(latest?.deltas)showDeltaToasts(latest.deltas)
