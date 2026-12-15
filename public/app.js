@@ -835,12 +835,12 @@ function renderBlocsPanel(blocs){
 }
 
 function renderDossiersPanel(lib,pacts,lastAudience){
- const memHtml=lastAudience?`<div class="sb-private-memo"><div class="sb-pm-head"><b>个人秘闻 · 与先主席的最后一面</b><span>${esc(lastAudience.time)}</span></div><blockquote>${esc(lastAudience.quote)}</blockquote><p>${esc(lastAudience.memo)}</p></div>`:''
+ const memHtml=lastAudience?`<div class="sb-private-memo"><div class="sb-pm-head"><b>个人秘闻 · 与先主席的最后一面</b><span>${esc(lastAudience.time)}</span></div><blockquote>${esc(lastAudience.quote)}</blockquote><p>${esc(lastAudience.memo)}</p><button type="button" class="sb-doc-3d-btn" onclick="inspectLastAudience3D()">🔍 3D 检视先主席遗物</button></div>`:''
  const docs=Object.entries(lib||{})
  const docHtml=docs.length?docs.map(([k,v])=>{
   const st=v.状态||(v.已销毁?'已销毁':v.已使用?'已处置':'在库')
   const cls=st==='在库'?'ok':st==='已销毁'?'muted':'warn'
-  return `<div class="sb-doc ${cls}"><div class="sb-doc-head"><b>${esc(k)}</b><div><span class="sb-pill ${cls}">${esc(st)}</span><span class="sb-pill cred">${esc(v.可信度??60)}%</span></div></div><p>${esc(v.摘要||'')}</p></div>`
+  return `<div class="sb-doc ${cls}"><div class="sb-doc-head"><b>${esc(k)}</b><div><span class="sb-pill ${cls}">${esc(st)}</span><span class="sb-pill cred">${esc(v.可信度??60)}%</span></div></div><p>${esc(v.摘要||'')}</p><button type="button" class="sb-doc-3d-btn" onclick="inspectDossier3D('${esc(k)}')">🔍 3D 拆封检视</button></div>`
  }).join(''):'<div class="sb-empty">暂无在库机密卷宗</div>'
  const pactList=Object.entries(pacts||{})
  const recruitedMap=g?.recruitedPawns||{},pawnSpecs=g?.pawnSpecs||{}
@@ -1729,6 +1729,8 @@ function play(i=g.log.length-1){
  const pm=g.pendingMotion||null
  const pd=g.pendingDispatch||null
  const pdStrip=pd?`<div class="dispatch-strip"><div><span class="ds-stamp">${esc(pd.stamp||'特急')}</span><b>案头待批公文（0 AP）：《${esc(pd.title)}》</b><small>${esc(pd.sender)} · 需以「${esc(h.职务)}」身份签署批示</small></div><button type="button" class="red" id="openDispatchBtn">展开宗卷签批 →</button></div>`:''
+ const storyArt=!past?detectStoryArtifact(v,g):null
+ const storyArtStrip=storyArt?`<div class="story-artifact-strip"><div><span class="sa-tag">3D 现场实物</span><b>${esc(storyArt.label)}</b><small>${esc(storyArt.hint)}</small></div><button type="button" id="openStoryArtBtn">3D 拆封与互动 →</button></div>`:''
  const topCall=!past&&!g.end&&unreadCalls.length?unreadCalls[0]:null
  const topCallObj=topCall?(data.people.find(p=>p.姓名===topCall.who)||{id:'gregory'}):null
  const topWhisper=!past&&!g.end&&!topCall&&whispers.length?whispers[0]:null
@@ -1782,10 +1784,12 @@ function play(i=g.log.length-1){
   </section>`
  }
  $('main').innerHTML=`<div class="between rail"><div class="meta">档案 0${slot}　/　${esc(w.当前阶段)}　/　${past?'回看第 '+i+' 轮 · 侧栏为当前局势':'第 '+esc(g.turn)+' 轮'}</div><div><button onclick="play()">最新进度 · 第 ${esc(g.turn)} 轮</button> ${undoBtn} ${privBtn} ${dirBtn} ${past||g.end?'':'<button class="red" onclick="document.getElementById(\'choice\').scrollIntoView({behavior:\'smooth\'})">拟定指令 ↓</button>'}</div></div>${past?'':guideBanner()}${politicalTools()}<div class="two"><div>${report(v)}
- ${past?'<button onclick="play()">返回最新进度</button>':g.end?renderEndingCard():`<section id="choice" class="box"><div class="between"><h2 class="inline-title">拟定${esc(deptLabel(h))}指令 ${helpBtn('turn_flow')}</h2><span class="ap-pill-badge">剩余 ${h.政治资源.AP.当前}/3 AP</span></div>${pdStrip}${coupBox}${pmBox}${crisisBox}${whisperStrip}${mapAlertStrip}${bridgeStrip}<div class="choice-hint">${esc(nextStepHint())}</div>${v.options.map((o,k)=>`<button class="opt" data-k="${k}">0${k+1}　${esc(o)}</button>`).join('')}<div class="core-grid">${specialBtns}${CORE_QUICK_ACTIONS.map(([k,label,sub,tip])=>`<button type="button" class="qa-pill" data-kind="${esc(k)}" title="${esc(tip)}">${HELP_TOPICS['action_'+k]?helpBtn('action_'+k,'qa-q'):''}<b>${esc(label)}</b><small>${esc(sub)}</small></button>`).join('')}</div>${dossierBar}<div class="text-wrap"><textarea id="text" rows="3" maxlength="1500" placeholder="输入行动，或点选上方建议后修改。"></textarea><div class="text-counter" id="textCounter">0 / 1500 字</div></div><div class="row" id="args"></div><details id="advActions" class="adv-drawer"><summary>展开专业 / 掀桌指令（卷宗 · 地方 · 外交 · 军推 · 1v1 技能）</summary><div class="adv-inner">${field('全部 28 项指令（已分组）',renderKindSelect(defaultKind))}</div></details><div id="actionPreview"></div><div class="between"><small>${data.config.mode==='demo'?'离线演示模式':'实时推演'} · 自动存档</small><button class="red" id="send">发起讨论（0 AP）→</button></div></section>`}</div>${status()}</div>
+ ${past?'<button onclick="play()">返回最新进度</button>':g.end?renderEndingCard():`<section id="choice" class="box"><div class="between"><h2 class="inline-title">拟定${esc(deptLabel(h))}指令 ${helpBtn('turn_flow')}</h2><span class="ap-pill-badge">剩余 ${h.政治资源.AP.当前}/3 AP</span></div>${pdStrip}${storyArtStrip}${coupBox}${pmBox}${crisisBox}${whisperStrip}${mapAlertStrip}${bridgeStrip}<div class="choice-hint">${esc(nextStepHint())}</div>${v.options.map((o,k)=>`<button class="opt" data-k="${k}">0${k+1}　${esc(o)}</button>`).join('')}<div class="core-grid">${specialBtns}${CORE_QUICK_ACTIONS.map(([k,label,sub,tip])=>`<button type="button" class="qa-pill" data-kind="${esc(k)}" title="${esc(tip)}">${HELP_TOPICS['action_'+k]?helpBtn('action_'+k,'qa-q'):''}<b>${esc(label)}</b><small>${esc(sub)}</small></button>`).join('')}</div>${dossierBar}<div class="text-wrap"><textarea id="text" rows="3" maxlength="1500" placeholder="输入行动，或点选上方建议后修改。"></textarea><div class="text-counter" id="textCounter">0 / 1500 字</div></div><div class="row" id="args"></div><details id="advActions" class="adv-drawer"><summary>展开专业 / 掀桌指令（卷宗 · 地方 · 外交 · 军推 · 1v1 技能）</summary><div class="adv-inner">${field('全部 28 项指令（已分组）',renderKindSelect(defaultKind))}</div></details><div id="actionPreview"></div><div class="between"><small>${data.config.mode==='demo'?'离线演示模式':'实时推演'} · 自动存档</small><button class="red" id="send">发起讨论（0 AP）→</button></div></section>`}</div>${status()}</div>
  ${past||g.end?'':`<div class="mobile-dock"><button onclick="meeting()">会议厅</button><button onclick="$('#map').click()">地图</button><button onclick="vault()">档案室</button><button onclick="bulletin()">简报</button><button class="red" onclick="document.getElementById('choice').scrollIntoView({behavior:'smooth'})">下达指令</button></div>`}`
  if($('#hideGuide'))$('#hideGuide').onclick=()=>{try{localStorage.setItem('fed197x_guide_hide','1')}catch{}$('#guideBanner')?.remove()}
  if($('#openDispatchBtn'))$('#openDispatchBtn').onclick=()=>openDispatchModal()
+ if($('#openStoryArtBtn')&&storyArt)$('#openStoryArtBtn').onclick=()=>openDeskProp(storyArt.id,storyArt.context)
+ syncDeskWingsUI()
  if($('#openWhisperBtn'))$('#openWhisperBtn').onclick=()=>openPrivateChat($('#openWhisperBtn').dataset.who)
  if($('#openMapAlertBtn'))$('#openMapAlertBtn').onclick=()=>$('#map')?.click()
  if($('#bridgeVoteBtn'))$('#bridgeVoteBtn').onclick=()=>{
@@ -2124,3 +2128,193 @@ $('#map').onclick=()=>{
  document.querySelectorAll('[data-area]').forEach(el=>el.onclick=()=>show(+el.dataset.area))
  show(current?0:4)
 }
+
+function detectStoryArtifact(v,state){
+ if(!v||!state)return null
+ const txt=String(v.story||'')+String(v.title||'')+String(v.action||'')
+ if(state.turn===0||/红匣子|绝密红盒|先主席遗嘱|三方锁/.test(txt)){
+  return {id:'red_box',label:'现场发现实物：最高主席团红匣子',hint:'老书记猝逝后留下的绝密钢匣，可 3D 检视锁芯并决定处置方式',context:{badge:'STORY ARTIFACT // 老书记之死现场',title:'检视：最高主席团红匣子'}}
+ }
+ if(/火漆|密信|绝密卷宗|医疗记录|病历|尸检/.test(txt)){
+  return {id:'wax_dossier',label:'现场触及机密文件：火漆封印卷宗',hint:'可当场 3D 拆封审视火漆印记，并跳转核验真伪或查阅档案室',context:{badge:'STORY ARTIFACT // 机密卷宗',title:'拆封：中央绝密火漆卷宗'}}
+ }
+ if(/窃听|监听|总机|录音带/.test(txt)){
+  return {id:'wiretap_reel',label:'截获通讯异动：盘式磁带监听机',hint:'可 3D 检视监听磁带并调阅政敌暗流与暗线情报',context:{badge:'STORY ARTIFACT // 通讯监听',title:'调阅：盘式磁带窃听录音机'}}
+ }
+ return null
+}
+
+function inspectDossier3D(name){
+ if(!window.FedGlbViewer||!g?.sd)return
+ const lib=g.sd.主角?.机密档案库||{}
+ const d=lib[name]
+ if(!d)return
+ const isRed=/红匣|遗嘱|密盒/.test(name+(d.摘要||''))
+ const st=d.状态||(d.已销毁?'已销毁':d.已使用?'已处置':'在库')
+ const canAct=!d.已使用&&!d.已销毁&&!g.end
+ const actions=[]
+ if(canAct&&!d.已核验){
+  actions.push({label:'🔍 立即核验卷宗真伪（1 AP）',cls:'red',onClick:()=>{delegate('核验卷宗');const sel=document.querySelector('#args select[data-k="file"]');if(sel)sel.value=name;$('#choice')?.scrollIntoView({behavior:'smooth'})}})
+ }
+ if(canAct){
+  actions.push({label:'📣 议场公开指控此卷宗（1 AP）',cls:d.已核验?'red':'',onClick:()=>{delegate('公开卷宗');const sel=document.querySelector('#args select[data-k="file"]');if(sel)sel.value=name;$('#choice')?.scrollIntoView({behavior:'smooth'})}})
+ }
+ actions.push({label:'📂 打开机密档案室全览',onClick:()=>{if(typeof vault==='function')vault()}})
+ window.FedGlbViewer.openInteractive(isRed?'red_box':'wax_dossier',{
+  badge:`ARCHIVE DOSSIER // 状态：${st} · 可信度 ${d.可信度??60}%`,
+  title:`《${name}》`,
+  subtitle:`指向目标：${d.目标||'中枢机密'}`,
+  storyHtml:`<p>${esc(d.摘要||'该卷宗尚未拆封核验，可旋转 3D 实物检查火漆与封签状态。')}</p>`,
+  lightMode:d.已核验?'warm':'cold',
+  actions
+ })
+}
+
+function inspectLastAudience3D(){
+ if(!window.FedGlbViewer||!g?.lastAudience)return
+ const la=g.lastAudience
+ window.FedGlbViewer.openInteractive('chairman_watch',{
+  badge:`LAST AUDIENCE // ${la.time||'先主席生前最后一面'}`,
+  title:'先主席遗物 · 银质翻盖怀表',
+  subtitle:'一号官邸病榻前的最后叮嘱',
+  storyHtml:`<blockquote style="margin:0 0 8px;padding-left:10px;border-left:2px solid #d4a24c;color:#f4dfae">“${esc(la.quote)}”</blockquote><p>${esc(la.memo)}</p>`,
+  lightMode:'warm',
+  actions:[
+   {label:'📦 转看最高主席团红匣子',onClick:()=>openDeskProp('red_box')},
+   {label:'📂 查阅机密档案室',onClick:()=>{if(typeof vault==='function')vault()}}
+  ]
+ })
+}
+
+function openDeskProp(id,extraCtx={}){
+ if(!window.FedGlbViewer)return
+ const inGame=document.body.classList.contains('reading')&&g&&g.sd
+ if(!inGame){window.FedGlbViewer.openModal(id);return}
+ const s=g.sd,h=s.主角,w=s.世界状态
+ const docs=Object.entries(h.机密档案库||{}).filter(([,v])=>v&&!v.已使用&&!v.已销毁)
+ const unreadCalls=Object.values(g.unreadPrivate||{}).filter(Boolean)
+ const recruited=Object.keys(g.recruitedPawns||{})
+
+ if(id==='red_box'){
+  const la=g.lastAudience
+  window.FedGlbViewer.openInteractive('red_box',{
+   badge:extraCtx.badge||'ARTIFACT-01 // 绝密红匣子',
+   title:extraCtx.title||'最高主席团红匣子',
+   subtitle:`当前在库机密卷宗 ${docs.length} 份 · 一号官邸三方核验锁`,
+   storyHtml:`<p>先主席猝逝后，装有政治遗嘱与中枢核心密档的暗红钢匣牵动七席神经。${la?`<br><br><b>你记得先主席最后一面的话：</b>“${esc(la.quote)}”`:''}</p>`,
+   lightMode:w.局势紧张度>=65?'alert':'warm',
+   actions:[
+    {label:'🔍 查证红匣子 / 调查挖料（1 AP）',cls:'red',onClick:()=>{delegate('调查');$('#choice')?.scrollIntoView({behavior:'smooth'})}},
+    {label:'📂 打开机密档案室',onClick:()=>{if(typeof vault==='function')vault()}},
+    ...(docs.length?[{label:`🗂 拆封《${docs[0][0].slice(0,12)}》`,onClick:()=>inspectDossier3D(docs[0][0])}]:[])
+   ]
+  })
+ }else if(id==='wax_dossier'){
+  const first=docs[0]
+  window.FedGlbViewer.openInteractive('wax_dossier',{
+   badge:extraCtx.badge||'ARTIFACT-02 // 机密档案室',
+   title:extraCtx.title||'中央绝密火漆卷宗',
+   subtitle:`在库可用卷宗：${docs.length} 份`,
+   storyHtml:first?`<p>当前最紧急在库卷宗：<b>《${esc(first[0])}》</b>（目标：${esc(first[1].目标||'未知')}，可信度 ${first[1].可信度??60}%）。<br>${esc(first[1].摘要||'')}</p>`:'<p>目前档案库中暂无未处置卷宗，可通过「调查挖料」或收编暗线获取新黑料。</p>',
+   lightMode:'cold',
+   actions:[
+    ...(first?[{label:`🔍 拆封处置《${first[0][0].slice(0,12)}》`,cls:'red',onClick:()=>inspectDossier3D(first[0])}]:[]),
+    {label:'📂 进入档案室全览',onClick:()=>{if(typeof vault==='function')vault()}},
+    {label:'🔎 发起调查挖料（1 AP）',onClick:()=>{delegate('调查');$('#choice')?.scrollIntoView({behavior:'smooth'})}}
+   ]
+  })
+ }else if(id==='presidium_seal'){
+  const hasDoc=!!g.pendingDispatch,hasMotion=!!g.pendingMotion
+  window.FedGlbViewer.openInteractive('presidium_seal',{
+   badge:'ARTIFACT-03 // 主席团印章与公文签批',
+   title:'主席团黄铜国徽印章',
+   subtitle:hasDoc?`待批 0-AP 公文：《${g.pendingDispatch.title}》`:hasMotion?`待表决议案：《${g.pendingMotion.title}》`:'主席团印玺暂存案头',
+   storyHtml:`<p>凡经主席团过半表决或以「${esc(h.职务)}」名义签署的红头机要公文，均须落此黄铜国徽印。</p>`,
+   lightMode:(hasDoc||hasMotion)?'alert':'warm',
+   actions:[
+    ...(hasDoc?[{label:'📜 立即展开公文宗卷签批（0 AP）',cls:'red',onClick:()=>openDispatchModal()}]:[]),
+    ...(hasMotion?[{label:'🏛 立即进入主席团即时唱票（0 AP）',cls:'red',onClick:()=>{delegate('表决政敌议案');$('#choice')?.scrollIntoView({behavior:'smooth'})}}]:[]),
+    {label:'🏛 打开主席团会议厅',onClick:()=>{if(typeof meeting==='function')meeting(false)}},
+    {label:'✍ 自拟主席团决议 / 表决（1 AP）',onClick:()=>{delegate('主席团表决');$('#choice')?.scrollIntoView({behavior:'smooth'})}}
+   ]
+  })
+ }else if(id==='chairman_watch'){
+  window.FedGlbViewer.openInteractive('chairman_watch',{
+   badge:`ARTIFACT-04 // DAY 0${w.天数} · ${w.时刻}`,
+   title:'老书记遗留银质怀表',
+   subtitle:`距离第七天中央全会还有 ${w.治丧倒计时小时} 小时`,
+   storyHtml:`<p>当前阶段：<b>${esc(w.当前阶段)}</b>｜剩余行动点：<b>${h.政治资源.AP.当前}/3 AP</b>。<br>如方才决策有失，可通过怀表回溯至上一轮重新落子。</p>`,
+   lightMode:'warm',
+   actions:[
+    ...(g.canUndo?[{label:`↶ 回退上一轮（可退 ${g.undoCount} 轮）`,cls:'red',onClick:()=>undoTurn()}]:[]),
+    ...(g.lastAudience?[{label:'🕯 回忆与先主席最后一面',onClick:()=>inspectLastAudience3D()}]:[]),
+    {label:'📰 翻阅今日《真理灯塔报》简报',onClick:()=>{if(typeof bulletin==='function')bulletin()}}
+   ]
+  })
+ }else if(id==='red_phone'){
+  const topCall=unreadCalls[0]
+  window.FedGlbViewer.openInteractive('red_phone',{
+   badge:topCall?'INCOMING CALL // 红机来电振铃中':'ARTIFACT-05 // VCh 加密直线',
+   title:'VCh 红色加密直线电话机',
+   subtitle:topCall?`${topCall.who} 正通过加密专线等待接听`:'可随时拨打 0-AP 加密红机私聊六席委员',
+   storyHtml:topCall?`<p><b>${esc(topCall.who)}：</b>“${esc(topCall.preview||'有紧要机密需私下商议，请立刻接听。')}”</p>`:'<p>拿起加密话筒即可在不消耗行动点的情况下，与任意在任主席团委员私下试探底牌、交易条件或发起联名提案。</p>',
+   lightMode:topCall?'alert':'warm',
+   actions:[
+    {label:topCall?`📞 立刻接听 ${topCall.who.split('·').at(-1)} 来电（0 AP）`:'📞 开启红机私聊专线（0 AP）',cls:'red',onClick:()=>topCall?openPrivateChat(topCall.who):togglePrivateChat()},
+    {label:'🕸 查看人物关系网',onClick:()=>{if(typeof relations==='function')relations()}}
+   ]
+  })
+ }else if(id==='wiretap_reel'){
+  const pawnList=recruited.length?recruited.map(n=>`<li><b>${esc(n)}</b> · ${esc(g.pawnSpecs?.[n]?.passive||'暗线潜伏中')}</li>`).join(''):'<li>尚未收编中枢暗线（可通过行动拉拢电话总局、保卫部或地方实权人物）</li>'
+  window.FedGlbViewer.openInteractive('wiretap_reel',{
+   badge:extraCtx.badge||`ARTIFACT-06 // 活跃暗线 ${recruited.length}/18`,
+   title:extraCtx.title||'盘式磁带窃听录音机',
+   subtitle:'中枢暗流监听与实权暗线网络',
+   storyHtml:`<p>双盘磁带正持续记录华盛顿政局暗流：</p><ul style="margin:6px 0 0;padding-left:18px;font-size:12.5px;line-height:1.6">${pawnList}</ul>`,
+   lightMode:recruited.length?'warm':'cold',
+   actions:[
+    {label:'🔎 监听与调查政敌动向（1 AP）',cls:'red',onClick:()=>{delegate('调查');$('#choice')?.scrollIntoView({behavior:'smooth'})}},
+    {label:'📂 调阅完整机密档案与暗线',onClick:()=>{if(typeof vault==='function')vault()}}
+   ]
+  })
+ }else if(id==='tactical_compass'){
+  const alerts=g.mapAlerts||[]
+  window.FedGlbViewer.openInteractive('tactical_compass',{
+   badge:`ARTIFACT-07 // 局势紧张度 ${w.局势紧张度}/100`,
+   title:'黄铜军用沙盘指挥罗盘',
+   subtitle:alerts.length?`地方急电告警：${alerts[0].name} · ${alerts[0].crisis}`:'联邦四大共和国与首都五大节点态势',
+   storyHtml:`<p>当前局势紧张度 <b>${w.局势紧张度}</b>${s.待处理事件?`<br><span style="color:#ff9488">突发危机：${esc(s.待处理事件)}</span>`:''}。可随时切入联邦态势图或首都军事推演沙盘。</p>`,
+   lightMode:(w.局势紧张度>=65||!!s.待处理事件)?'alert':'cold',
+   actions:[
+    {label:'🗺 打开联邦地理与动态态势图',cls:'red',onClick:()=>$('#map')?.click()},
+    {label:'⚔ 打开首都战术军推沙盘',onClick:()=>{if(typeof wargamePanel==='function')wargamePanel(false);else{delegate('军推');$('#choice')?.scrollIntoView({behavior:'smooth'})}}}
+   ]
+  })
+ }else{
+  window.FedGlbViewer.openModal(id)
+ }
+}
+
+function syncDeskWingsUI(){
+ if(!window.FedGlbViewer?.ensureDeskWings)return
+ window.FedGlbViewer.ensureDeskWings((artId)=>openDeskProp(artId))
+ if(!g||!g.sd)return
+ const s=g.sd,h=s.主角,w=s.世界状态
+ const docs=Object.entries(h.机密档案库||{}).filter(([,v])=>v&&!v.已使用&&!v.已销毁)
+ const unreadCalls=Object.values(g.unreadPrivate||{}).filter(Boolean)
+ const recruited=Object.keys(g.recruitedPawns||{})
+ const hasCrisis=w.局势紧张度>=65||!!s.待处理事件||(g.mapAlerts||[]).length>0
+ window.FedGlbViewer.syncDeskWings({
+  red_box:{sub:g.turn===0?'待查验':'遗嘱密匣',badge:g.turn===0?'新':(docs.length?String(docs.length):''),alert:g.turn===0},
+  wax_dossier:{sub:docs.length?`在库 ${docs.length} 份`:'机密档案',badge:docs.length?String(docs.length):'',active:docs.length>0},
+  presidium_seal:{sub:g.pendingDispatch?'待批公文':g.pendingMotion?'即时唱票':'公文签批',badge:g.pendingDispatch?'批':g.pendingMotion?'票':'',alert:!!(g.pendingDispatch||g.pendingMotion)},
+  chairman_watch:{sub:`D0${w.天数} · ${w.治丧倒计时小时}H`,badge:g.canUndo?'↶':'',active:true},
+  red_phone:{sub:unreadCalls.length?'加密来电':'红机私聊',badge:unreadCalls.length?String(unreadCalls.length):'',alert:unreadCalls.length>0},
+  wiretap_reel:{sub:recruited.length?`暗线 ${recruited.length}/18`:'窃听监听',badge:recruited.length?String(recruited.length):'',active:recruited.length>0},
+  tactical_compass:{sub:hasCrisis?'态势告警':'联邦军图',badge:hasCrisis?'!':'',alert:hasCrisis}
+ })
+}
+window.openDeskProp=openDeskProp
+window.inspectDossier3D=inspectDossier3D
+window.inspectLastAudience3D=inspectLastAudience3D
+setTimeout(()=>window.FedGlbViewer?.ensureDeskWings?.((id)=>openDeskProp(id)),200)
