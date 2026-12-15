@@ -2059,6 +2059,186 @@
 
   const isArmedSeat = n => /凯恩|霍恩|克劳斯/.test(String(n || ''))
 
+  /** 各武装席位中局狗急跳墙调兵抢点与专属反击技能配置 */
+  const ARMED_GRAB_SPECS = {
+    '露西娅·凯恩': { deptId: 'security', unit: '凯恩内卫警备旅', morale: 78, nodes: ['灰楼', '电话总局', '联邦大厦'], loc: '灰楼', skills: ['枪套暗袭', '特工擒拿'] },
+    '玛格丽特·霍恩': { deptId: 'guards', unit: '霍恩近卫装甲团', morale: 82, nodes: ['三号桥', '广播塔', '联邦大厦'], loc: '近卫军基地', skills: ['拔枪点射', '战术格斗'] },
+    '海因里希·克劳斯': { deptId: 'military', unit: '克劳斯戒严警备团', morale: 80, nodes: ['联邦大厦', '三号桥', '广播塔'], loc: '联邦大厦', skills: ['佩剑重劈', '老兵格挡'] }
+  }
+
+  /** 判断某个席位是否仍掌握本部门实权（未被革职夺权且部门未被他人接管） */
+  function seatHoldsArmedCommand(g, rName) {
+    const spec = ARMED_GRAB_SPECS[rName]
+    if (!spec) return false
+    const a = g.sd.主席团成员?.[rName]
+    if (!a || a.状态 !== '在任') return false
+    const depts = g.departments
+    const dept = Array.isArray(depts)
+      ? depts.find(d => d && d.id === spec.deptId)
+      : depts?.[spec.deptId]
+    if (dept && dept.holder && dept.holder !== rName) return false
+    return true
+  }
+
+  /**
+   * 中局武装反扑抢点：当凯恩/霍恩/克劳斯阴谋憋满或手握兵权陷入劣势狗急跳墙时，
+   * 实际调动直属部队强占 1 座首都节点并拉高紧张度 >= 64（使玩家随后可正当用军推平叛夺回）
+   */
+  function triggerArmedMidgameGrab(g, rName, receipts = [], reason = 'desperation') {
+    const s = g.sd, w = s.世界状态, m = s.主席团成员 || {}
+    const spec = ARMED_GRAB_SPECS[rName]
+    if (!spec || g.end) return null
+    if (!seatHoldsArmedCommand(g, rName) || g.pacts?.[rName]) return null
+    g.midgameGrabs ??= {}
+    if (g.midgameGrabs[rName]) return null
+
+    s.战区 ??= {}
+    // 优先抢尚未被我方攻占且未落入叛军的节点；若全在我方手里，则反扑夺走最前列的要冲
+    const nodeName = spec.nodes.find(n => s.战区[n]?.归属 !== '进攻部队' && !String(s.战区[n]?.归属 || '').includes('叛') && !String(s.战区[n]?.归属 || '').includes('团') && !String(s.战区[n]?.归属 || '').includes('旅'))
+      || spec.nodes.find(n => !String(s.战区[n]?.归属 || '').includes('团') && !String(s.战区[n]?.归属 || '').includes('旅'))
+      || spec.nodes[0]
+
+    const prevRec = s.战区[nodeName] || { 单位: {} }
+    prevRec.归属 = spec.unit
+    prevRec.单位 ??= {}
+    prevRec.单位[spec.unit] = { 兵力: 100, 士气: spec.morale, 断补: false, 主导: rName }
+    prevRec.单位['守备部队'] = { 兵力: 100, 士气: spec.morale, 断补: false, 主导: rName }
+    s.战区[nodeName] = prevRec
+
+    w.局势紧张度 = clamp0100(Math.max(w.局势紧张度 || 0, 64))
+    g.locations ??= {}
+    g.locations[rName] = spec.loc
+    g.midgameGrabs[rName] = { turn: g.turn || 0, node: nodeName, unit: spec.unit, reason, cleared: false }
+
+    const whyTxt = reason === 'plot_100'
+      ? '阴谋进度已憋满 100%，不惜孤注一掷调兵抢占首都战略要冲'
+      : '眼见中枢大势偏向我方且自身受逼，趁手中尚握实兵狗急跳墙抢占要冲施压'
+    if (!s.待处理事件 || /的政治突袭/.test(s.待处理事件)) {
+      s.待处理事件 = '【武装反扑·抢占「' + nodeName + '」】' + rName + whyTxt + '，已派「' + spec.unit + '」封锁该节点（紧张度跃升至 ' + w.局势紧张度 + '，现可直接用【军推】正当平叛夺回）！'
+    }
+    receipts.push('【中局武装抢点·军推警报】' + rName + whyTxt + '！「' + spec.unit + '」现已实控【' + nodeName + '】（兵力 100 / 士气 ' + spec.morale + '），局势紧张度跃升至 ' + w.局势紧张度 + '——现在可使用【首都军推】强攻/断补/策反夺回该节点（无越权扣分）！')
+    g.chronicle ??= []
+    g.chronicle.push('第' + (w.天数 || 1) + '天 · ' + rName + '调动' + spec.unit + '武装抢占「' + nodeName + '」')
+    return { rName, node: nodeName, unit: spec.unit }
+  }
+
+  /** 检测手握实兵且陷入明显劣势/高敌意状态的武装席位，避免早期乱爆 */
+  function findDesperateArmedRival(g) {
+    const s = g.sd, w = s.世界状态, h = s.主角, m = s.主席团成员 || {}
+    if (g.end || ((w.天数 || 1) < 2 && (g.turn || 0) < 8)) return null
+    const purgedCount = Object.values(m).filter(a => a && a.状态 !== '在任').length
+    const hasAdvantageSignals = (
+      (g.auth ? 1 : 0) +
+      (purgedCount >= 1 ? 1 : 0) +
+      (Object.keys(g.pacts || {}).length >= 1 ? 1 : 0) +
+      ((h.政治资源?.合法性 ?? 0) >= 65 ? 1 : 0)
+    )
+    if (hasAdvantageSignals < 2) return null
+
+    const cands = Object.entries(m).filter(([n, a]) => {
+      if (!seatHoldsArmedCommand(g, n) || g.pacts?.[n]) return false
+      if (g.midgameGrabs?.[n]) return false
+      const hostile = (a.对玩家态度 ?? 0) <= -25 || !!g.restraints?.[n]
+      return hostile && (a.阴谋进度 ?? 0) >= 68
+    }).sort((x, y) => {
+      const sx = (g.restraints?.[x[0]] ? 20 : 0) + (x[1].阴谋进度 || 0) - (x[1].对玩家态度 || 0)
+      const sy = (g.restraints?.[y[0]] ? 20 : 0) + (y[1].阴谋进度 || 0) - (y[1].对玩家态度 || 0)
+      return sy - sx
+    })
+    return cands[0]?.[0] || null
+  }
+
+  /** 同步中局武装抢点控制状态：被军推打回我方或中立即标记清剿完成，否则跨时段持续施压 */
+  function syncMidgameGrabs(g, receipts = [], tick = false) {
+    const grabs = g.midgameGrabs
+    if (!grabs) return
+    const wz = g.sd.战区 || {}, pr = g.sd.主角.政治资源
+    for (const [rName, rec] of Object.entries(grabs)) {
+      if (!rec || rec.cleared) continue
+      const curOwner = wz[rec.node]?.归属
+      const rival = g.sd.主席团成员?.[rName]
+      const rAlive = rival?.状态 === '在任'
+      if (curOwner === '进攻部队' || curOwner === '中立' || (!rAlive && curOwner !== rec.unit)) {
+        rec.cleared = true
+        if (rival && rAlive) {
+          rival.阴谋进度 = Math.min(rival.阴谋进度 ?? 0, 35)
+          adjustFear(g, rName, 18, 8)
+        }
+        pr.合法性 = Math.min(100, (pr.合法性 || 0) + 5)
+        if (g.sd.待处理事件 && (g.sd.待处理事件.includes(rName) || g.sd.待处理事件.includes(rec.node))) {
+          g.sd.待处理事件 = ''
+        }
+        receipts.push('【平叛收复「' + rec.node + '」】' + rName + ' 的「' + rec.unit + '」武装占领已被彻底瓦解（其阴谋压降至 ≤35%，我方合法性 +5）！')
+      } else if (tick) {
+        pr.合法性 = Math.max(0, (pr.合法性 || 0) - 2)
+        receipts.push('【要冲沦陷施压】「' + rec.node + '」仍在 ' + rec.unit + ' 控制之下，中枢威信持续失血（合法性 −2），建议尽快以【军推】或【隔离审查】清剿！')
+      }
+    }
+  }
+
+  /**
+   * 触发敌对委员狗急跳墙 1v1 PVP 反扑：执行先攻对抗 + 敌方专属技能突袭主角，并强制保留至少 1 HP 防瞬间秒杀判负
+   */
+  function runRivalCounterPvp(g, rivalName, run, receipts = [], events = [], label = '拒捕武装反扑') {
+    const s = g.sd, h = s.主角, m = s.主席团成员 || {}
+    const r = m[rivalName]
+    const rHp = r?.基础状态?.HP?.当前 ?? 1
+    if (!r || r.状态 !== '在任' || rHp <= 0 || rivalName === h.姓名) return { triggered: false }
+
+    const beforeInit = events.length
+    run('@init(主角) @init(' + rivalName + ')')
+    const pair = events.slice(beforeInit).filter(ev => ev.type === 'init')
+    g.combat ??= { target: rivalName, playerInit: null, rivalInit: null, winner: '', log: [] }
+    g.combat.target = rivalName
+    let initLine = ''
+    if (pair.length >= 2) {
+      const pInit = pair[0].total, rInit = pair[1].total
+      const winner = pInit >= rInit ? h.姓名 : rivalName
+      g.combat.playerInit = pInit
+      g.combat.rivalInit = rInit
+      g.combat.winner = winner
+      initLine = '【' + label + '·先攻】' + h.姓名 + '(' + pInit + ') vs ' + rivalName + '(' + rInit + ') → ' + (pInit >= rInit ? '我方仓促抢占应对姿态' : rivalName.split('·').at(-1) + '抢先暴起出手')
+      if (receipts.length && /^\d+(?:\s+\d+)+$/.test(String(receipts[receipts.length - 1]).trim())) {
+        receipts[receipts.length - 1] = initLine
+      } else {
+        receipts.push(initLine)
+      }
+      g.combat.log = [...(g.combat.log || []), '第' + ((g.turn || 0) + 1) + '轮 · ' + initLine].slice(-12)
+    }
+
+    const prefSkills = ARMED_GRAB_SPECS[rivalName]?.skills || []
+    const skillEntries = Object.entries(r.技能 || {})
+    const chosenEntry = prefSkills.map(k => skillEntries.find(([name]) => name === k)).find(Boolean)
+      || skillEntries.find(([, sk]) => sk?.类型 === '攻击')
+      || skillEntries.find(([, sk]) => sk?.类型 === '控制')
+      || skillEntries[0]
+    if (!chosenEntry) return { triggered: true, initOnly: true }
+
+    const [skillName, skSpec] = chosenEntry
+    const needSp = parseInt(skSpec?.体力消耗 || 0, 10) || 0
+    if (needSp > 0 && r.基础状态?.体力 && r.基础状态.体力.当前 < needSp) {
+      r.基础状态.体力.当前 = Math.min(r.基础状态.体力.最大 || needSp, needSp)
+    }
+    const prevHp = h.基础状态?.HP?.当前 ?? 20
+    const beforeSkillEv = events.length
+    run('@skill(' + rivalName + ',' + skillName + ',主角)')
+    const skEv = events.slice(beforeSkillEv).find(ev => ev.type === 'skill')
+    const afterHp = h.基础状态?.HP?.当前 ?? prevHp
+    if (prevHp > 1 && afterHp <= 0 && h.基础状态?.HP) {
+      h.基础状态.HP.当前 = 1
+      h.失能状态 = ''
+      h.临时状态 = '重伤警戒'
+      receipts.push('【险象环生·护卫舍身挡枪】' + rivalName + ' 狗急跳墙猛攻险些致命！你在贴身警卫掩护下勉强稳住（HP 降至 1 濒危，未直接阵亡），请立刻用【恢复】或【技能】反击！')
+    } else if (skEv?.hit) {
+      receipts.push('【贴身流血交锋】' + rivalName + ' 悍然以「' + skillName + '」暴力抗命，你当前 HP ' + (h.基础状态?.HP?.当前 ?? '?') + '/' + (h.基础状态?.HP?.最大 ?? '?') + '（可继续使用【技能】/【恢复】还击）！')
+    } else {
+      receipts.push('【拒捕拔枪未遂】' + rivalName + ' 狗急跳墙使出「' + skillName + '」偷袭被你闪身避开，现场已彻底撕破脸！')
+    }
+    const lastSkText = receipts.at(-1) || (rivalName + '「' + skillName + '」反扑')
+    g.combat.log = [...(g.combat.log || []), '第' + ((g.turn || 0) + 1) + '轮 · ' + lastSkText].slice(-12)
+    return { triggered: true, rival: rivalName, skill: skillName, event: skEv || null, hpAfter: h.基础状态?.HP?.当前 ?? prevHp }
+  }
+
   function countPlayerWarNodes(g) {
     const wz = g.sd.战区 || {}
     return ['灰楼', '联邦大厦', '广播塔', '电话总局', '三号桥'].filter(n => wz[n]?.归属 === '进攻部队').length
@@ -2850,18 +3030,29 @@
       receipts.push('【中枢震动·通敌弹劾】涉外留痕突破 60% 红线！合法性 −18，未结盟委员态度 −10，已触发强制应对危机！')
     }
 
-    // 1. 内忧：任意在任委员阴谋进度满 100% 全途径必爆突袭（防止公文/扩权推满 100% 却静默无事）
+    // 1. 内忧：先同步中局抢点状态，再判定阴谋 100% 引爆与武装派劣势狗急跳墙抢点
+    syncMidgameGrabs(g, receipts, tick)
     const readyRival = Object.entries(m)
       .filter(([, a]) => a.状态 === '在任' && (a.阴谋进度 || 0) >= 100)
       .sort((x, y) => (y[1].威信 || 0) - (x[1].威信 || 0))[0]
-    if (readyRival && !s.待处理事件) {
+    if (readyRival && (!s.待处理事件 || /的政治突袭/.test(s.待处理事件))) {
       const [rName] = readyRival
       const armed = isArmedSeat(rName)
+      const grabbed = armed ? triggerArmedMidgameGrab(g, rName, receipts, 'plot_100') : null
       w.局势紧张度 = clamp0100((w.局势紧张度 || 0) + (armed ? 8 : 6))
-      s.待处理事件 = armed
-        ? '【阴谋引爆·警卫逼宫】' + rName + '阴谋已达 100%，正借外环警卫与机要封锁发动武装逼宫突袭，必须立刻处置！'
-        : '【阴谋引爆·联合弹劾】' + rName + '阴谋已达 100%，已串联暗线向主席团抛出致命倒阁弹劾案，必须立刻处置！'
-      receipts.push('【阴谋引爆·100%】' + rName + ' 蓄谋已久的' + (armed ? '武装逼宫突袭' : '中枢联合弹劾') + '正式爆发（紧张度 +' + (armed ? 8 : 6) + '），请立即进行 0 AP 应对危机！')
+      if (!s.待处理事件 || /的政治突袭/.test(s.待处理事件)) {
+        s.待处理事件 = armed
+          ? '【阴谋引爆·警卫逼宫】' + rName + '阴谋已达 100%，正借外环警卫与机要封锁发动武装逼宫突袭，必须立刻处置！'
+          : '【阴谋引爆·联合弹劾】' + rName + '阴谋已达 100%，已串联暗线向主席团抛出致命倒阁弹劾案，必须立刻处置！'
+      }
+      if (!grabbed) {
+        receipts.push('【阴谋引爆·100%】' + rName + ' 蓄谋已久的' + (armed ? '武装逼宫突袭' : '中枢联合弹劾') + '正式爆发（紧张度 +' + (armed ? 8 : 6) + '），请立即进行 0 AP 应对危机！')
+      }
+    } else if (!readyRival) {
+      const desperateRival = findDesperateArmedRival(g)
+      if (desperateRival) {
+        triggerArmedMidgameGrab(g, desperateRival, receipts, 'desperation')
+      }
     }
 
     // 2. 外患 1：罗斯拉维亚白令海战备（85% 一级核戒备 / 100% 实弹冲突 → 连续两时段失控触发战时军管败局）
@@ -4334,6 +4525,7 @@
     DEPT_SPECS, ensureDepartments, syncDepartments, getDeptCheckBonus, resolveDeptAppointment,
     ensureRedBox, syncRedBox, resolveRedBoxAction,
     BROADCAST_ROUTES, ensureBroadcast, computeBroadcastPower, resolveBroadcast,
-    previewPlenum, MEDAL_SPECS, computeEarnedMedals, execFundOperation
+    previewPlenum, MEDAL_SPECS, computeEarnedMedals, execFundOperation,
+    isArmedSeat, triggerArmedMidgameGrab, findDesperateArmedRival, syncMidgameGrabs, runRivalCounterPvp
   }
 })

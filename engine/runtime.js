@@ -24,11 +24,12 @@
     const wz = g.sd.战区 || {}
     return CAPITAL_WAR_NODES.map(n => {
       const st = wz[n.name]
-      const defUnit = st?.单位?.['守备部队']
+      const owner = st?.归属 || '守备部队'
+      const defUnit = st?.单位?.[owner] || st?.单位?.['守备部队']
       const atkUnit = st?.单位?.['进攻部队']
       return {
         ...n,
-        owner: st?.归属 || '守备部队',
+        owner,
         engaged: !!st,
         defStrength: defUnit?.兵力 ?? 100,
         defMorale: defUnit?.士气 ?? 65,
@@ -797,6 +798,10 @@
           receipts.push('【反应检定失败】危机处置受挫，合法性 ' + (apPenalty ? '−12，周旋耗费 1 AP' : '−16（未强制推进时段）') + '。')
         }
         const crisisCgHint = council.resolveEscalatedCrisis(g, crisisText, ok, receipts)
+        let pvpRetaliation = { triggered: false }
+        if (!ok && rival && (/武装|逼宫|抢占/.test(crisisText) || council.isArmedSeat(rival))) {
+          pvpRetaliation = council.runRivalCounterPvp(g, rival, runCrisis, receipts, events, '逼宫突袭交锋')
+        }
         s.待处理事件 = ''
         guard(s); g.turn++; council.sync(g); council.syncWorldNarrativeState(g, names); council.brief(g, kind)
         const crisisCoupState = council.checkEndgameCoup(g, names, '应对危机', receipts, ok)
@@ -805,9 +810,14 @@
         }
         const action = '应对危机（' + stat + '） ' + (t || '当场沉着应对突发局势')
         let next = {
-          title: '危机应对 · ' + (ok ? '化险为夷' : '仓促受挫'),
-          body: '【突发危机反应检定】面对「' + crisisText + '」，你选择以' + stat + '迎难而上。' + (ok ? '检定过关，你稳住了局面并保住了本时段剩余行动点。' : '检定失利，对方的突袭令你在中枢威信受损。'),
-          options: [
+          title: '危机应对 · ' + (ok ? '化险为夷' : (pvpRetaliation.triggered ? '近身流血交锋' : '仓促受挫')),
+          body: '【突发危机反应检定】面对「' + crisisText + '」，你选择以' + stat + '迎难而上。' + (ok ? '检定过关，你稳住了局面并保住了本时段剩余行动点。' : (pvpRetaliation.triggered ? '检定失利，' + rival + '趁隙暴起发难，现场直接爆发现场武力交锋！' : '检定失利，对方的突袭令你在中枢威信受损。')),
+          options: pvpRetaliation.triggered ? [
+            '动用专属技能当场迎击 ' + rival + '（PVP 技能 · 1 AP）',
+            '趁隙包扎伤势与重整状态（恢复 · 1 AP）',
+            '下令以首都军推强攻叛军控制节点（军推 · 1 AP）',
+            '立刻动用主席团手令强行隔离审查 ' + rival + '（行动 · 1 AP）'
+          ] : [
             '趁势追问在场委员的真实立场（讨论 · 0 AP）',
             '立刻调查幕后主使的秘密往来（行动 · 1 AP）',
             '前往主席团会议厅公开发言稳住局势（行动 · 1 AP）',
@@ -1247,6 +1257,10 @@
             receipts.push(prRes.ok
               ? '【合法双规成功】依据主席团授权与联署执行力，已将 ' + who + ' 正式隔离审查！'
               : '【合法双规立案】依据主席团授权或已核验实证对 ' + who + ' 启动正式审查程序。')
+            // 有武装/高危硬茬当面拒捕且仍未倒台时，直接触发 1v1 拒捕流血反扑
+            if (!prRes.ok && m[who]?.状态 === '在任' && (council.isArmedSeat(who) || (m[who]?.基础状态?.HP?.当前 ?? 0) >= 35 || (m[who]?.对玩家态度 ?? 0) <= -20 || (m[who]?.阴谋进度 ?? 0) >= 60)) {
+              council.runRivalCounterPvp(g, who, run, receipts, events, '武装拒捕反扑')
+            }
           } else {
             run('@purge(' + who + ',方式=越权抓捕)')
             council.adjustFear(g, who, 8, 5)
@@ -1256,6 +1270,10 @@
               if (otherName !== who && !g.pacts?.[otherName]) attitude(m[otherName], -12)
             }
             receipts.push('【无令越权抓捕反噬】未获主席团授权或核验实证强行抓人，引发中枢哗然：合法性 −14，紧张度 +14，未结盟委员态度 −12！')
+            // 无令越权硬抓未遂且目标仍在任并具备武力/高敌意时，直接引发当场火并反杀
+            if (m[who]?.状态 === '在任' && (council.isArmedSeat(who) || (m[who]?.基础状态?.HP?.当前 ?? 0) >= 35 || (m[who]?.对玩家态度 ?? 0) <= -15)) {
+              council.runRivalCounterPvp(g, who, run, receipts, events, '当场火并反杀')
+            }
           }
           break
         }
@@ -1321,7 +1339,10 @@
         case '军推': {
           const nodeInfo = CAPITAL_WAR_NODES.find(n => n.name === b.node)
           check(['强攻', '断补', '策反'].includes(b.method) && nodeInfo, '请选择节点和方式')
-          const preemptive = w.局势紧张度 < 60
+          const curOwner = s.战区?.[nodeInfo.name]?.归属 || '守备部队'
+          const targetDefName = (curOwner && curOwner !== '进攻部队' && curOwner !== '中立') ? curOwner : '守备部队'
+          const isRebelHeld = targetDefName !== '守备部队'
+          const preemptive = w.局势紧张度 < 60 && !isRebelHeld
           if (preemptive) {
             w.局势紧张度 = Math.min(100, w.局势紧张度 + 18)
             pr.合法性 = Math.max(0, pr.合法性 - 15)
@@ -1329,12 +1350,14 @@
               if (!g.pacts?.[otherName]) attitude(m[otherName], -10)
             }
             receipts.push('【先发制人越权军推】在局势未达 60 警戒线时强行调兵夺点，构成公然政变冲击：紧张度 +18，合法性 −15，未结盟委员态度 −10！')
+          } else if (isRebelHeld) {
+            receipts.push('【正当平叛清剿】针对已公开武装抢占【' + nodeInfo.name + '】的「' + targetDefName + '」发起平叛作战（无越权扣分）！')
           }
           const pawnWar = council.computeWargamePawnBonus(g, nodeInfo.name)
           if (pawnWar.bonus > 0) {
             receipts.push('【中枢棋子内应支援】' + pawnWar.notes.join('，') + '（本轮军推攻力额外 +' + pawnWar.bonus + '）！')
           }
-          run('@wargame(节点=' + nodeInfo.name + ',方式=' + b.method + ',攻力=' + Math.round(9 + pr.军警控制 / 12 + pawnWar.bonus + totalAssistBonus) + ',守力=' + nodeInfo.def + ',地形=' + nodeInfo.terrain + ')')
+          run('@wargame(节点=' + nodeInfo.name + ',守方=' + targetDefName + ',方式=' + b.method + ',攻力=' + Math.round(9 + pr.军警控制 / 12 + pawnWar.bonus + totalAssistBonus) + ',守力=' + nodeInfo.def + ',地形=' + nodeInfo.terrain + ')')
           break
         }
         case '自由行动': {
@@ -1854,6 +1877,7 @@
       const mainActionOk = lastMainEv ? (lastMainEv.passed !== false && lastMainEv.ok !== false && lastMainEv.success !== false) : true
       // 内忧（阴谋 100% 必爆突袭）与外患（白令海/瓦尔登/西欧 85% 警戒与 100% 失控掀桌、通敌留痕 60%/100%）统一裁判
       const escCollapse = council.checkCrisisEscalation(g, names, receipts, tick)
+      council.syncMidgameGrabs(g, receipts, false)
       const coupState = council.checkEndgameCoup(g, names, kind, receipts, mainActionOk)
       if (escCollapse) {
         council.evaluateEnding(g, names)
@@ -1878,7 +1902,7 @@
         const v = await llm(c, '你是联邦真空叙事导演，仅负责小说叙事。以已结算回执为准，不修改变量，不打印数值、幕后推演或宏，不泄漏未被发现的密谋。不要代玩家决定。' + LOCATION_IRON_RULE + RESOLUTION_IRON_RULE + NPC_SPEECH_RULE + NO_CHOICE_ENDING + MEMORY_RULE + '输出 {title,body,options,proactiveCall,cg,location,seatLocations,memory,mood,dispatch}。mood为场景氛围。dispatch是可选数组，最多两条“地点|同步发生的公开事件”，不可泄露秘密。proactiveCall为纯可选项（绝大多数常规轮次请填 null，绝不硬塞；仅当你从本轮局势与各委员利益判断，确实有某位在任委员此刻按捺不住、极有必要暗中主动拨通主角红机求结盟、串联倒敌或密室交易时，才填 {who:"在任委员全名",intent:"pact"|"coalition"|"deal",message:"90至220字第一人称纯对白来电（禁旁白括号引号）",terms:"20至55字具体盟约或交易条款",mood:"2至4字神态"}）。body 600至1200字，分段，角色对白格式为{角色全名}：<头像代号|神态>台词</头像代号>，未执行的意图不能写成事实。只在证据充分后揭露死亡真相；options 为4条可点击的具体行动字符串；cg 只能从场景键选或留空，location为本轮落点。' + styles.join('\n'), {
           当前地点: w.地点, 当前在场委员: presence.here, 不在场委员与真实所在地点: presence.away,
           已生效的主席团决议: g.resolutions || [], 受程序约束的委员与禁令: g.restraints || {},
-          终局午夜政变状态: g.endgameCoup || null, 结构化结局档案: g.ending || null, 近期已签批的部门公文: (g.dispatchArchive || []).slice(-3),
+          终局午夜政变状态: g.endgameCoup || null, 中局武装抢点状态: g.midgameGrabs || null, 近期近身PVP交锋: g.combat || null, 结构化结局档案: g.ending || null, 近期已签批的部门公文: (g.dispatchArchive || []).slice(-3),
           政敌间往来仅导演可见_只有known为真才可公开: contacts, 各委员与主角的独立私聊记忆_仅对应当事委员知情_其余人不可得知: g.privateMemories || {}, 每日日程: council.getSchedule(g), 当前议案: g.motion, 证据链进度: council.dossierChains(g), 地方局势: g.provinces, 议场发言: g.speeches, 同盟: g.pacts, 本日简报: g.bulletins.at(-1), 主角与先主席最后一面: codex?.LAST_AUDIENCES?.[g.i] || null, 人物与副手代号: actorDirectory, 背景: lore, 身份: h, 实际局势: forecast(g, action), 境外: s.境外态势, 战区: s.战区, 配角: kind === '接触配角' ? (npc.find(v => v.name === other)?.raw || null) : null, 已替位: s.替位原名, 幕后情报仅供导演: decisions.map(v => ({ 角色: v.n, 所在地点: g.locations?.[v.n] || '联邦大厦', 受约束: !!g.restraints?.[v.n], 意图: g.minds[v.n], 行动: v.action, 票仓: v.bloc, 执行: !!v.executed, 成功: v.success, 暴露: v.leaked })), 客观事件编年_不可篡改: g.chronicle || [], 近期: compactRecent(g.log.slice(-3)), 摘要: g.memory, 行动: action, 回执: receipts, 时段事件候选: tick ? crisis : null, 待处理: s.待处理事件, 结局: g.end, 场景键: scenes
         })
         check(typeof v.body === 'string' && v.body.length, '叙事为空')
