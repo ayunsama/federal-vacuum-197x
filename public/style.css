@@ -19,15 +19,15 @@ button:hover:not(:disabled){background:#373331;border-color:var(--gold);color:#f
 button:disabled{cursor:default;opacity:.45}button.red{background:linear-gradient(105deg,#a33125,#c64b39);border-color:#e77e584f;color:#fff3dd;font-weight:600;letter-spacing:2px}
 button.red:hover:not(:disabled){background:#cc4839}button:focus-visible,input:focus,textarea:focus,select:focus{outline:2px solid var(--gold)}
 header,.brand,nav,.between,.row,.chair,.talk{display:flex;align-items:center;gap:14px}
-header,.between{justify-content:space-between}header{background:#0d1215eb;border-bottom:1px solid #d4b78238;padding:15px max(4vw,calc((100% - 1320px)/2));transition:border-color .4s,box-shadow .4s}
-.brand{color:var(--gold);font:700 22px/1.2 var(--serif);letter-spacing:3px}.brand small{display:block;color:#b1a58f;letter-spacing:4px;font:10px/1.5 system-ui;margin-top:4px}
+header,.between{justify-content:space-between}header{background:linear-gradient(180deg,#121619e8,#0b0f12f5),url(img/ui/metal_plaque.jpg) center/cover;border-bottom:1px solid #c9a4665c;box-shadow:0 6px 24px #00000070,inset 0 1px 0 #ffe4b426;padding:13px max(4vw,calc((100% - 1320px)/2));transition:border-color .4s,box-shadow .4s}
+.brand{color:var(--gold);font:700 22px/1.2 var(--serif);letter-spacing:3px}.brand small{display:block;color:#b1a58f;letter-spacing:4px;font:10px/1.5 system-ui;margin-top:4px}.brand-crest{width:46px;height:46px;border-radius:50%;object-fit:cover;border:1.5px solid #c9a36299;box-shadow:0 0 14px #dfb87236,inset 0 0 6px #00000080;flex:none}
 nav button{font-size:14px;background:none;border-color:transparent;color:#d8d2c8;padding:6px 11px}#models{border-color:#d1ad7940;color:var(--gold)}
 main{width:min(92%,1320px);margin:24px auto 72px}.between,.row{flex-wrap:wrap}.row>*{flex:auto;min-width:0}.tight>*{flex:0 1 auto}
 h1,h2,h3,b{font-family:var(--serif);margin:0}h1{font-size:clamp(32px,3vw,48px);letter-spacing:.09em;line-height:1.25;margin-top:6px}h1 i{font-size:16px;font-style:normal;font-weight:400;color:#c9bda9;letter-spacing:3px}
 h2{font-size:26px}h3{font-size:19px;letter-spacing:1px}small,label,.muted{color:var(--muted);font-size:13px}em,.meta{font-style:normal;color:var(--gold)}.meta{font-size:12px;letter-spacing:2.5px}
 .top{margin-bottom:22px}.tight{gap:8px}.tight select{min-width:200px}
 .desk,#person,.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,27%);gap:20px}
-#person,.sign,.box,.rivals,details,dialog{background:#1c2327;border:1px solid var(--line);padding:20px}
+#person,.sign,.box,.rivals,details,dialog{background:linear-gradient(165deg,#1d2327ec,#141a1ef2),url(img/ui/metal_plaque.jpg) center/cover;border:1px solid #b5945d42;box-shadow:0 10px 26px #0000004d,inset 0 1px 0 #ffe2b016;padding:20px}
 #person{grid-template-columns:51% 1fr;gap:0;padding:0;overflow:hidden;border-color:#b49d7652}
 .identity{position:relative;min-height:385px;isolation:isolate}
 .full,.seats img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 26%}
@@ -53,7 +53,7 @@ input[type=checkbox]{display:inline;width:auto;accent-color:#a43d32}#launch{marg
 .seats b{bottom:7px;font-size:17px;letter-spacing:1px;text-shadow:0 1px 5px #000}.selected b{color:#ffdfa8}.selected b:after{content:'　◆';font-size:11px}
 body.reading:before{opacity:.38}.rail{margin-bottom:12px}.rail button{font-size:13px;padding:7px 14px}
 /* 中央书记处工作台顶部日程条 */
-.workbench-bar{background:linear-gradient(125deg,#182125,#12181c);border:1px solid #c7a26648;padding:14px 16px;margin-bottom:12px}
+.workbench-bar{background:linear-gradient(125deg,#182024ea,#11171bf4),url(img/ui/metal_plaque.jpg) center/cover;border:1px solid #c7a26666;box-shadow:0 8px 22px #00000055,inset 0 1px 0 #ffe0a820;padding:14px 16px;margin-bottom:12px}
 .wb-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px}
 .wb-stage{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-top:4px}
 .wb-stage b{font-size:18px;color:#f8e6c2}.wb-quick{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.wb-quick button{padding:6px 12px;font-size:13px}
@@ -84,7 +84,7 @@ body.reading:before{opacity:.38}.rail{margin-bottom:12px}.rail button{font-size:
 #transitionBanner .tb-inner b{display:block;font-size:18px;letter-spacing:3px;color:#ffe6b8}
 #transitionBanner.red .tb-inner b{color:#ff9486}
 .two{align-items:start}.two>div{min-width:0}
-article{background:#eee5d4;color:#2a2422;box-shadow:0 12px 30px #0002}
+article{background:linear-gradient(180deg,#efe6d4ee,#e5d8bfef),url(img/ui/paper_dossier.jpg) center/cover;color:#2a2422;border:1px solid #a8926d66;box-shadow:0 14px 34px #00000055}
 .still{position:relative;background:#262529;isolation:isolate;overflow:hidden}
 .still img,figure img{display:block;width:100%}.still img{max-height:46vh;object-fit:cover;object-position:center 50%}
 .subtitle{padding:24px 5%;color:#fff1d6}.still img+.subtitle{position:absolute;inset:auto 0 0;background:linear-gradient(transparent,#0a1013f7);padding-top:12%}
@@ -114,7 +114,7 @@ header{flex-wrap:wrap;gap:10px;padding:12px 4%}nav{gap:4px;flex-wrap:wrap}nav bu
 .mobile-dock button{padding:8px 4px;font-size:12px;letter-spacing:0}
 }
 @media(max-width:600px){
-main{margin-top:14px;margin-bottom:84px}.brand{font-size:18px}.brand svg{width:32px;height:32px}.brand small{font-size:9px}h1{font-size:28px}h1 i{font-size:12px;letter-spacing:1px}
+main{margin-top:14px;margin-bottom:84px}.brand{font-size:18px}.brand svg,.brand-crest{width:34px;height:34px}.brand small{font-size:9px}h1{font-size:28px}h1 i{font-size:12px;letter-spacing:1px}
 .top{margin-bottom:13px;gap:10px}.tight{width:100%}.tight select{flex:1;min-width:0}.tight>*{font-size:13px;padding:7px}
 #person{grid-template-columns:1fr}.identity{min-height:240px}.caption h2{font-size:24px}.resume{display:grid;grid-template-columns:1fr 1fr;padding:13px}.resume .meta{display:none}.resume .between{grid-column:2;grid-row:1;justify-content:end}.resume h2{grid-column:1;grid-row:1;font-size:18px;margin:0}.muted,.attributes,#points{grid-column:1/-1}.seal{font-size:12px}.muted{font-size:12px;margin:8px 0}.attributes{margin:0;padding-top:6px;gap:10px}.attributes input{font-size:20px}.attributes .bar{margin:2px 0}.seats button{aspect-ratio:.85}.seats b{left:4px;bottom:4px;font-size:12px}.selected b:after,.seats span{display:none}
 .paper{font-size:16px;padding:18px}.talk{padding:9px;gap:9px}.talk .portrait,.anon{width:48px;height:52px}.subtitle{padding:12px 14px}.subtitle .meta{font-size:10px;letter-spacing:1px}.subtitle h2{font-size:20px}dialog,.receipt,#choice{padding:15px}.row{gap:6px}.row label{min-width:120px}.status{max-width:100%}.opt{padding:10px;font-size:14px}.rail{gap:7px}.rail .meta{font-size:11px}.wb-timeline{grid-template-columns:repeat(2,1fr)}
@@ -549,7 +549,7 @@ dialog:has(.tut-shell) section{height:100%;display:flex;flex-direction:column}
 .df-stamp{flex-shrink:0;padding:4px 10px;font:700 12px/1.2 var(--serif);letter-spacing:.12em;color:#ff867a;border:2px solid #d94e41;border-radius:3px;transform:rotate(-4deg);background:#2d1110;box-shadow:0 2px 8px #00000044}
 .df-meta-grid{display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:7px 11px;background:#11161a;border:1px solid #ffffff12;border-radius:3px;font-size:12.5px;color:#cfc6b6}
 .df-meta-grid b{color:#ebd29f}
-.df-paper{padding:14px 16px;background:linear-gradient(180deg,#1c1b18,#151615);border:1px solid #d4a24c44;border-left:3px solid #d4a24c;border-radius:3px}
+.df-paper{padding:14px 16px;background:linear-gradient(180deg,#1e1c18ee,#151513f5),url(img/ui/paper_dossier.jpg) center/cover;border:1px solid #d4a24c55;border-left:3px solid #d4a24c;border-radius:3px}
 .df-title{margin:0 0 8px;font:700 16px/1.4 var(--serif);color:#faf0db}
 .df-body{margin:0;font-size:13.8px;line-height:1.8;color:#e5dccb;text-indent:2em}
 .df-sec-title{font:700 12px/1.3 var(--serif);color:#e2c488;letter-spacing:.05em}
