@@ -346,3 +346,77 @@ dialog:has(.glb-studio){width:min(980px,96%)}
 .glb-lights{padding:9px 11px;background:#111518;border:1px solid #ffffff16}
 .glb-lights button{padding:5px 8px;font-size:11.5px}
 @media(max-width:780px){.glb-layout{grid-template-columns:1fr}.glb-stage,.glb-canvas-host,.glb-render-img{min-height:320px;height:320px}}
+
+/* 系统 #2 / #3 / #5 / #6：红匣子三钥、全国讲话、全会三阶段决战与联邦历史档案馆 */
+.sb-meta-hub{border-color:#c9a36255!important}
+.meta-hub-body{display:flex;flex-direction:column;gap:9px;margin-top:8px}
+.rb-mini-card,.bc-mini-card{padding:9px 10px;background:#101518cc;border:1px solid #b5945d3d;border-radius:3px}
+.rb-mini-card b,.bc-mini-card b{font-size:12.5px;color:#f0dcb8}
+.rb-key-row{display:flex;gap:5px;flex-wrap:wrap;margin:7px 0}
+.rb-key-dot{font-size:11px;padding:2px 6px;border-radius:2px;background:#191f24;border:1px solid #ffffff1a;color:#999284}
+.rb-key-dot.on{background:#342614;border-color:#dfb87299;color:#ffe4ab}
+.meta-btn-row{display:flex;gap:6px;margin-top:7px}
+.meta-btn-row button{flex:1;padding:5px 8px;font-size:11.8px}
+.meta-banner{padding:11px 14px;margin:10px 0;background:#12191d;border:1px solid #b5945d55;border-left:3px solid #dfb872;font-size:13px}
+.meta-banner.good{border-left-color:#68c494;background:#12211a}
+.meta-banner.warn{border-left-color:#e5a94c;background:#241c11}
+.meta-banner.bad{border-left-color:#e05245;background:#261312}
+.meta-banner p{margin:4px 0 0;color:#d6cab5}
+.rb-keys-grid,.meta-act-grid,.bc-route-grid,.plenum-trump-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px;margin:12px 0}
+.rb-key-card{padding:11px 12px;background:#12171b;border:1px solid #ffffff18;border-radius:3px}
+.rb-key-card.owned{border-color:#dfb87299;background:linear-gradient(135deg,#251d13,#13171b)}
+.rb-key-card small{display:block;margin-top:4px;color:#9f9788;font-size:11.5px}
+.rb-src{margin-top:6px;font-size:12px;color:#e4d3b0}
+.meta-act-box{padding:12px;background:#141a1e;border:1px solid #b5945d44;display:flex;flex-direction:column;justify-content:space-between;gap:8px}
+.meta-act-box.danger{border-color:#c9463b66;background:#1f1313}
+.meta-act-box p{margin:0;font-size:12.5px;color:#cfc4b0;line-height:1.6}
+.bc-route-card,.plenum-trump{display:flex;gap:9px;align-items:flex-start;padding:10px 12px;background:#13191d;border:1px solid #ffffff1a;border-radius:3px;cursor:pointer;transition:border-color .2s,background .2s}
+.bc-route-card.selected,.plenum-trump.selected{border-color:#dfb872;background:linear-gradient(135deg,#2a1f16,#151a1e)}
+.plenum-trump.disabled{opacity:.48;cursor:not-allowed}
+.bc-route-card p,.plenum-trump small{margin:3px 0 0;font-size:12px;color:#c7bba5;display:block;line-height:1.5}
+.pt-eff{margin-top:4px;font-size:11.8px;color:#f0cf88}
+.bc-hist{margin-top:14px;padding-top:10px;border-top:1px dashed #ffffff1c}
+.bc-hist-item{padding:9px 11px;background:#11161a;border-left:3px solid #c94e3f;margin-bottom:8px;font-size:12.5px}
+.bc-hist-item p{margin:4px 0 0;color:#d6cab5}
+.plenum-sec{padding:12px 14px;margin:10px 0;background:#11171b;border:1px solid #b5945d44}
+.plenum-step-tag{font-size:12px;font-weight:700;letter-spacing:1px;color:#ebd098;margin-bottom:8px}
+.plenum-meter{margin:6px 0 10px}
+.plenum-bar{position:relative;height:14px;background:#0a0e11;border:1px solid #b5945d55;overflow:hidden;margin-bottom:6px}
+.plenum-bar i{display:block;height:100%;background:linear-gradient(90deg,#a83428,#dfb872);transition:width .35s ease}
+.plenum-line61{position:absolute;top:0;bottom:0;left:50.83%;width:2px;background:#fff1c4;box-shadow:0 0 8px #ffe494}
+.plenum-rival-alert{padding:8px 11px;margin:8px 0;background:#261413;border-left:3px solid #e05245;font-size:12.5px;color:#f3d6cc}
+.plenum-del-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-top:8px}
+.plenum-del{padding:8px 9px;background:#161d22;border:1px solid #ffffff16;font-size:12px}
+.plenum-del b{display:block;color:#efe0c2;font-size:12.5px}
+.plenum-del span{display:block;color:#dfb872;font-weight:700;margin:2px 0}
+.plenum-del.live-hit.yes{border-color:#6bc697;background:#14261e}
+.plenum-del.live-hit.no{border-color:#d45b4c;background:#271514}
+.dec-chronicle,.dec-pawns,.dec-medals{margin-top:14px;padding-top:12px;border-top:1px solid #ffffff18}
+.dec-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px}
+.dec-node{padding:10px 12px;background:#11171b;border-left:3px solid #dfb872}
+.dec-node b{display:block;color:#f2d28f;margin-bottom:4px;font-size:13px}
+.dec-node p{margin:0;font-size:12.5px;line-height:1.65;color:#dad0bd}
+.dec-pawn-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:8px}
+.dec-pawn{padding:9px 11px;background:#12181c;border:1px solid #ffffff14;font-size:12.5px}
+.dec-pawn b span{font-size:11px;color:#a89e8c;font-weight:400;margin-left:4px}
+.dec-pawn p{margin:4px 0 0;color:#cfc4b1;line-height:1.55}
+.dec-medal-row{display:flex;flex-wrap:wrap;gap:8px}
+.dec-medal-chip{padding:5px 10px;border-radius:3px;background:#261e12;border:1px solid #dfb87288;color:#fce4ae;font-size:12.5px}
+.dec-medal-chip.is-new{box-shadow:0 0 12px #e8b95955;border-color:#ffe09c}
+.chr-hero-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px}
+.chr-hero{display:flex;gap:8px;align-items:center;padding:8px;background:#12171b;border:1px solid #ffffff16}
+.chr-hero.unlocked{border-color:#dfb87288;background:#1f1a13}
+.chr-hero.locked{opacity:.55}
+.chr-hero img{width:38px;height:38px;object-fit:cover;border-radius:2px}
+.chr-hero b{display:block;font-size:13px;color:#f1dfc0}
+.chr-hero small{display:block;font-size:11px;color:#a79e8d}
+.chr-medal-grid,.chr-end-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:8px}
+.chr-medal{display:flex;gap:10px;align-items:flex-start;padding:9px 10px;background:#12171b;border:1px solid #ffffff14}
+.chr-medal.unlocked{border-color:#dfb87299;background:linear-gradient(135deg,#251d13,#14191d)}
+.chr-medal.locked{opacity:.52}
+.chr-m-ico{font-size:20px;line-height:1.2}
+.chr-m-meta{margin-top:3px;font-size:11px;color:#93d0af}
+.chr-card{padding:9px 11px;background:#12171b;border:1px solid #ffffff14}
+.chr-card.unlocked{border-left:3px solid #dfb872;background:#191b1c}
+.chr-card.locked{opacity:.52}
+.chr-card small{display:block;margin-top:4px;font-size:11.5px;color:#a79e8d}

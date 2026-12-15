@@ -957,6 +957,7 @@ function status(){
  return `<aside class="status"><div class="box clock"><div class="days">${Array.from({length:7},(_,j)=>'<span class="'+(j+1===w.天数?'now':j<w.天数?'done':'')+'">0'+(j+1)+'</span>').join('')}</div><div class="between"><div class="meta">DAY 0${esc(w.天数)} · ${esc(w.时刻)} · ${esc(w.治丧倒计时小时)}H</div>${alertTag}</div><div class="chair">${img(data.people[g.i]?.id||'gregory')}<div><h3>${esc(h.姓名)}</h3><em>行动点　${'◆ '.repeat(apCur)}${'◇ '.repeat(Math.max(0,3-apCur))}</em></div></div><div class="funds">${Object.entries(p).filter(([k])=>k!=='AP').map(([k,v])=>'<span>'+esc(k)+'<b>'+esc(v)+'</b></span>').join('')}</div>${bar('局势紧张度',w.局势紧张度)}<small>主席团${g.auth?'已授权':'需4票'} · 全会${g.ratified?'已追认':'第7天需61票'}</small><details><summary>如何接班</summary>按每日日程推进：清晨读简报、上午批文核验、午后议场谈判并起草修正案、傍晚稳控地方票仓、深夜处理密谋与证据链。每次行动用 1 AP，用尽或休整推进 6 小时并回满。</details><div class="warn">${esc(s.待处理事件)}</div><button class="mobile" onclick="this.closest('aside').classList.toggle('show')">展开 / 收起政务侧栏</button></div>
  ${info('我方资源 · 个人能力',Object.entries(p).slice(1).map(([k,v])=>bar(k,v)).join('')+Object.entries(h.基础状态).map(([k,v])=>bar(k,v.当前,v.最大)).join('')+statChips+'<p>技能 · '+esc(Object.keys(h.技能).join('、'))+'</p>')}
  ${renderDeptDrawer()}
+ ${window.FedMeta?FedMeta.renderSidebarHub(g):''}
  <div class="rivals"><div class="meta between"><span>主席团席位　/　地点 · AP · 态度 · 阴谋 · 私聊</span>${helpBtn('rivals_panel')}</div>${Object.entries(s.主席团成员).map(([k,m])=>{const seat=g.seats?.[k];const loc=seat?.location||'联邦大厦';const same=m.状态==='在任'&&loc===(w.地点||'一号官邸');const res=g.restraints?.[k];const rap=seat?.ap??2,rapMax=seat?.apMax??2;const pid=data.people.find(a=>a.姓名===k)?.id||'gregory';const pCnt=(g.privateChats?.[k]||[]).length;const canChat=m.状态==='在任'&&!g.end;return `<div class="line" title="所在地点：${esc(loc)}｜政敌剩余行动点：${esc(rap)}/${esc(rapMax)}${res?'｜受决议约束：'+esc(res.title):''}｜政治压力：${esc(seat?.pressure||'')}">${img(pid)}<div>${esc(k.split('·').at(-1))} <span class="loc-tag ${same?'here':/匹兹堡|途中|未抵京|未抵华盛顿|未抵首都/.test(loc)?'far':''}">${same?'同场·':''}${esc(loc)}</span><span class="loc-tag ${rap>0?'rap':'rap-zero'}" title="本 6 小时时段政敌剩余行动点">AP ${esc(rap)}/${esc(rapMax)}</span>${res?'<span class="loc-tag bound">受约束</span>':''}${canChat?`<button type="button" class="pc-mini-btn ${pCnt?'has-msg':''}" onclick="openPrivateChat('${esc(k)}')" title="打开与 ${esc(k)} 的一对一独立私聊小窗（0 AP，独立记忆）">${same?'密谈':'红机'}${pCnt?'·'+Math.ceil(pCnt/2):''}</button>`:''}<small>${esc(seat?.publicStance||m.状态)}${seat?.conditionMet?' · 已允条件':''}</small></div><em>${esc(m.对玩家态度)}</em><span class="bar" title="阴谋 ${esc(m.阴谋进度)}%"><i style="width:${pct(m.阴谋进度)}%"></i></span></div>`}).join('')}</div>
  ${renderBlocsPanel(s.地方与部门票仓)}
  ${renderDossiersPanel(h.机密档案库,h.密谋承诺,g.lastAudience)}
@@ -1359,6 +1360,8 @@ const LAB_PRESETS={
 }
 
 if($('#artifacts3d'))$('#artifacts3d').onclick=()=>window.FedGlbViewer?.openModal('red_box')
+if($('#chronicleBtn'))$('#chronicleBtn').onclick=()=>window.FedMeta?.openChronicleModal()
+window.FedAppBridge={getG:()=>g,setG:v=>(g=v),getData:()=>data,api,play,modal,task,showDeltaToasts,flashTransition}
 
 $('#lab').onclick=()=>{
  modal(`<div class="office"><h2>酒馆原文试算 · 规则与战报审查页</h2><small>使用档案 0${slot} 的副本独立掷骰，不调用模型、不改存档。点击下方预设可一键预览战斗轮、首都军推与唱票可视化卡片。</small><div class="lab-presets">${Object.entries(LAB_PRESETS).map(([k,p])=>`<button type="button" data-preset="${k}">${p.label}</button>`).join('')}</div><textarea id="raw" rows="8" maxlength="8000"></textarea><div class="between"><small>支持 @roll / @init / @skill / @dmg / @heal / @purge / @wargame / @vote 等全部规则宏</small><button class="red" id="preview">预览与试算 →</button></div><div id="out"></div></div>`)
@@ -1911,8 +1914,10 @@ function play(i=g.log.length-1){
   const tagsHtml=(ed.legacyTags||[]).map(t=>`<span style="display:inline-block;padding:3px 9px;border:1px solid rgba(255,255,255,.16);border-radius:999px;font-size:12px;margin:0 6px 6px 0;background:rgba(255,255,255,.04)">${esc(t)}</span>`).join('')
   const epiHtml=(ed.epilogues||[]).map(ep=>{
    const pObj=data.people.find(a=>a.姓名===ep.name)||{id:'gregory'}
-   return `<div style="display:flex;gap:10px;align-items:flex-start;padding:10px;border:1px solid rgba(255,255,255,.08);border-radius:6px;background:rgba(0,0,0,.22)">${img(pObj.id)}<div style="flex:1;min-width:0"><div class="between"><b>${esc(ep.name)}</b><span style="font-size:12px;padding:1px 7px;border-radius:4px;background:rgba(255,255,255,.08);color:${tierColor}">${esc(ep.fate)}</span></div><p style="margin:5px 0 0;font-size:13px;line-height:1.55;opacity:.88">${esc(ep.detail)}</p></div></div>`
+   const portraitHtml=window.FedMeta?FedMeta.renderExprPortrait(pObj.id,ep.exprMood,ep.name):img(pObj.id)
+   return `<div style="display:flex;gap:10px;align-items:flex-start;padding:10px;border:1px solid rgba(255,255,255,.08);border-radius:6px;background:rgba(0,0,0,.22)">${portraitHtml}<div style="flex:1;min-width:0"><div class="between"><b>${esc(ep.name)}</b><span style="font-size:12px;padding:1px 7px;border-radius:4px;background:rgba(255,255,255,.08);color:${tierColor}">${esc(ep.fate)}</span></div><p style="margin:5px 0 0;font-size:13px;line-height:1.55;opacity:.88">${esc(ep.detail)}</p></div></div>`
   }).join('')
+  const decadeBlock=window.FedMeta?FedMeta.renderDecadeEpilogueBlock(g,ed,tierColor):''
   return `<section class="box" style="border-color:${tierColor}">
    <div class="between" style="align-items:flex-start;gap:12px">
     <div>
@@ -1924,7 +1929,8 @@ function play(i=g.log.length-1){
    </div>
    <p style="margin:0 0 12px;line-height:1.75">${esc(ed.summary)}</p>
    ${tagsHtml?`<div style="margin-bottom:14px">${tagsHtml}</div>`:''}
-   ${epiHtml?`<div style="border-top:1px solid rgba(255,255,255,.1);padding-top:12px"><div class="meta" style="margin-bottom:8px">联邦历史档案 · 主席团六席最终去向</div><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px">${epiHtml}</div></div>`:''}
+   ${epiHtml?`<div style="border-top:1px solid rgba(255,255,255,.1);padding-top:12px"><div class="meta" style="margin-bottom:8px">联邦历史档案 · 主席团六席 1975–1985 最终去向</div><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px">${epiHtml}</div></div>`:''}
+   ${decadeBlock}
   </section>`
  }
  $('main').innerHTML=`<div class="between rail"><div class="meta">档案 0${slot}　/　${esc(w.当前阶段)}　/　${past?'回看第 '+i+' 轮 · 侧栏为当前局势':'第 '+esc(g.turn)+' 轮'}</div><div><button onclick="play()">最新进度 · 第 ${esc(g.turn)} 轮</button> ${undoBtn} ${privBtn} ${dirBtn} ${past||g.end?'':'<button class="red" onclick="document.getElementById(\'choice\').scrollIntoView({behavior:\'smooth\'})">拟定指令 ↓</button>'}</div></div>${past?'':guideBanner()}${politicalTools()}<div class="two"><div>${report(v,past?null:g.wargameNodes)}
@@ -2227,7 +2233,10 @@ function play(i=g.log.length-1){
  }
  $('#kind').onchange=()=>{args();previewAction();renderBallotSheet()}
  $('#args').onchange=()=>{syncQuickPills();previewAction();renderBallotSheet()}
- document.querySelectorAll('.qa-pill').forEach(b=>b.onclick=()=>{$('#kind').value=b.dataset.kind;args();previewAction();renderBallotSheet()})
+ document.querySelectorAll('.qa-pill').forEach(b=>b.onclick=()=>{
+  if(b.dataset.kind==='全会表决'&&window.FedMeta){FedMeta.openPlenumModal();return}
+  $('#kind').value=b.dataset.kind;args();previewAction();renderBallotSheet()
+ })
  args();previewAction();renderBallotSheet()
  document.querySelectorAll('.opt').forEach(el=>el.onclick=()=>{
   const txt=v.options[+el.dataset.k]||''
