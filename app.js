@@ -1229,6 +1229,8 @@ const LAB_PRESETS={
  }
 }
 
+if($('#artifacts3d'))$('#artifacts3d').onclick=()=>window.FedGlbViewer?.openModal('red_box')
+
 $('#lab').onclick=()=>{
  modal(`<div class="office"><h2>酒馆原文试算 · 规则与战报审查页</h2><small>使用档案 0${slot} 的副本独立掷骰，不调用模型、不改存档。点击下方预设可一键预览战斗轮、首都军推与唱票可视化卡片。</small><div class="lab-presets">${Object.entries(LAB_PRESETS).map(([k,p])=>`<button type="button" data-preset="${k}">${p.label}</button>`).join('')}</div><textarea id="raw" rows="8" maxlength="8000"></textarea><div class="between"><small>支持 @roll / @init / @skill / @dmg / @heal / @purge / @wargame / @vote 等全部规则宏</small><button class="red" id="preview">预览与试算 →</button></div><div id="out"></div></div>`)
  const runPreview=()=>task(async()=>{

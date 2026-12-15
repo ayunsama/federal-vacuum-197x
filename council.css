@@ -1,4 +1,4 @@
-dialog:has(.office){width:min(920px,96%);background:linear-gradient(145deg,#232b2f,#10171a);border-color:#9a855d;max-height:94vh}
+dialog:has(.office){width:min(920px,96%);background:linear-gradient(145deg,#1e2529f2,#0f1518f7),url(img/ui/metal_plaque.jpg) center/cover;border-color:#b5955d99;box-shadow:0 24px 60px #000000aa,inset 0 1px 0 #ffe4b424;max-height:94vh}
 dialog:has(.war-room){width:min(1100px,97%)}
 .office h2{margin:6px 0 14px}.office h3{margin:8px 0}.office p{margin:10px 0}.office{overflow-wrap:anywhere}
 .schedule{border:1px solid #d3ad6c42;padding:12px;margin-bottom:16px;background:#121a1e}
@@ -12,14 +12,15 @@ dialog:has(.war-room){width:min(1100px,97%)}
 .ap-grid em{display:inline-block;margin-right:6px;font-weight:700;color:#d6b173}
 .toolrow{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px;margin:12px 0 18px}
 .roomactions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:12px 0 18px}
-.toolrow button{padding:9px 8px;background:linear-gradient(120deg,#253035,#1c2427);border-bottom:2px solid #736141;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px}
+.toolrow button{padding:9px 8px;background:linear-gradient(120deg,#20292de8,#161d21f2),url(img/ui/metal_plaque.jpg) center/cover;border:1px solid #9e814f52;border-bottom:2px solid #967746;box-shadow:0 4px 12px #00000044,inset 0 1px 0 #ffe4b418;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px}
+.toolrow button:hover{border-color:#dfb872;box-shadow:0 6px 16px #00000066,0 0 12px #dfb87228}
 .toolrow em{margin-left:6px;font-size:11.5px;color:#c7b084}.roomactions button{font-size:13px;padding:7px 12px}
 @media(max-width:1120px){.toolrow{grid-template-columns:repeat(4,minmax(0,1fr))}}
 /* 主席团会议桌与议案卡 */
 .motion-card{background:#12191d;border:1px solid #b592584f;border-left:4px solid #c94e3f;padding:12px 15px;margin-bottom:12px}
 .motion-card p{margin:8px 0 4px;font-size:14px;color:#e5dbc8}
 .clause-list{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.clause-tag{font-size:12px;padding:3px 8px;background:#1f3028;border:1px solid #599c7b66;color:#a5e5c7}
-.floor,.links{position:relative;height:clamp(390px,49vh,480px);background:radial-gradient(ellipse,#4d46402e,#0b1014),repeating-linear-gradient(45deg,#ffffff03 0 1px,transparent 1px 5px);border:1px solid #d9b26d42}
+.floor,.links{position:relative;height:clamp(390px,49vh,480px);background:radial-gradient(ellipse,#2a1b1466,#0b1014e8),url(img/ui/desk_mahogany.jpg) center/cover;border:1px solid #c9a36266;box-shadow:inset 0 0 40px #00000099}
 .links-viewport{overflow:hidden;border:1px solid #d9b26d42;background:#0e1418;touch-action:none;cursor:grab}
 .links-viewport .links{border:none;transition:transform .08s linear}
 .oak{position:absolute;inset:20% 11%;border-radius:50%;background:radial-gradient(ellipse,#101c1b,#203936 78%),#1b2824;box-shadow:0 0 0 6px #422c21,0 0 0 7px #9d754e,0 15px 28px #090908;border:5px double #a07c4c;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
@@ -51,8 +52,8 @@ dialog:has(.war-room){width:min(1100px,97%)}
 .chain-node{color:#8f887b;padding:2px 6px;background:#101518}.chain-node.hit{color:#a8eccb;background:#1e3a2d}
 .folders,.columns{display:grid;grid-template-columns:1fr 1fr;gap:18px}
 .folders{margin:16px 0}
-.folder,#press{background:#e6d8bb;color:#342f27;padding:18px 22px;box-shadow:0 6px 15px #0004;border:1px solid #a69572}
-.folder{border-top:6px solid #9b7048;background:repeating-linear-gradient(0deg,#5b452809 0 1px,transparent 1px 24px),#e8dcc1}
+.folder,#press{background:linear-gradient(180deg,#ebe0c7ea,#e1d2b1ef),url(img/ui/paper_dossier.jpg) center/cover;color:#342f27;padding:18px 22px;box-shadow:0 8px 20px #00000055;border:1px solid #a69572}
+.folder{border-top:6px solid #9b7048;background:repeating-linear-gradient(0deg,#5b452809 0 1px,transparent 1px 24px),linear-gradient(180deg,#ede2caeb,#e1d2b0ef),url(img/ui/paper_dossier.jpg) center/cover}
 .folder small{color:#604d3a}.folder b{color:#973529;border:3px double;padding:1px 6px;transform:rotate(-3deg)}.folder b.good{color:#256a46}.folder b.bad{color:#a62418}
 .folder button{color:#eee3c9}.folder .roomactions{margin-bottom:0}
 .dossier-meta{margin:6px 0;font-size:13px;color:#4a3929}.camp-notes{margin:8px 0;padding:8px 10px;background:#0000000d;border-left:2px solid #8a6c48;font-size:12px;color:#3d3225}
@@ -325,3 +326,23 @@ dialog:has(.office){padding:12px}.toolrow{grid-template-columns:repeat(2,minmax(
 #speaker{flex-direction:column;font-size:14px;gap:8px}.speaker-btns{flex-direction:row;flex-wrap:wrap}
 .office .meta{letter-spacing:1px}.links .chairseat{width:72px}
 }
+/* Blender 5.3 PBR 3D 实物室展台样式 */
+dialog:has(.glb-studio){width:min(980px,96%)}
+.glb-layout{display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:14px;align-items:stretch}
+.glb-stage{position:relative;min-height:440px;border:1px solid #b5945d66;background:radial-gradient(circle at 50% 42%,#282019 0%,#120f0d 72%,#080706 100%);overflow:hidden;display:flex;align-items:center;justify-content:center}
+.glb-canvas-host{width:100%;height:440px}
+.glb-render-img{width:100%;height:440px;object-fit:contain;background:#0e0c0a}
+.glb-status{position:absolute;left:12px;right:12px;bottom:10px;padding:5px 11px;font-size:11.5px;color:#e4d3b3;background:#0b0a09cc;border:1px solid #b5945d44;pointer-events:none;text-align:center}
+.glb-sidebar{display:flex;flex-direction:column;justify-content:space-between;gap:10px}
+.glb-tabs{display:flex;flex-direction:column;gap:8px}
+.glb-tab{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:7px 9px;background:#13171a;border:1px solid #ffffff1c}
+.glb-tab img{width:54px;height:40px;object-fit:cover;border-radius:2px;border:1px solid #8c704566;flex:none}
+.glb-tab b{display:block;font-size:13px;color:#f1dfc0;line-height:1.3}
+.glb-tab small{display:block;font-size:10px;color:#9f9584;font-family:Consolas,monospace}
+.glb-tab.active{background:linear-gradient(125deg,#33211a,#1b1715);border-color:#dfb872;box-shadow:0 0 14px #dfb87226}
+.glb-info{padding:10px 12px;background:#111518;border:1px solid #b5945d3a;font-size:12.5px;line-height:1.65;color:#d6cab5}
+.glb-info b{display:block;color:#ecd099;margin-bottom:4px;font-size:14px}
+.glb-info p{margin:0}
+.glb-lights{padding:9px 11px;background:#111518;border:1px solid #ffffff16}
+.glb-lights button{padding:5px 8px;font-size:11.5px}
+@media(max-width:780px){.glb-layout{grid-template-columns:1fr}.glb-stage,.glb-canvas-host,.glb-render-img{min-height:320px;height:320px}}
