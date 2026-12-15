@@ -1245,6 +1245,37 @@ function renderReceiptFeed(receipts,events){
  return {apBadge,feedHtml,ledgerHtml}
 }
 
+const STAFF_IDS=new Set(['aide','archivist','commission_aide','council_aide','courier','doctor','driver','guard','guards_aide','interior_aide','media_aide','nurse','operator','regional_aide','reporter','secretariat_aide','soldier','worker'])
+const STAFF_ROLE_MATCHERS=[
+ [/书记处.*(副手|秘书|参谋)/,'secretariat_aide'],
+ [/军委.*(副手|参谋|秘书)/,'commission_aide'],
+ [/(内务部|保卫部).*(副手|专员|干事)/,'interior_aide'],
+ [/政务院.*(副手|参事|秘书)/,'council_aide'],
+ [/(宣创处|宣传部).*(副手|干事|编辑)/,'media_aide'],
+ [/近卫军.*(副手|参谋|副官)/,'guards_aide'],
+ [/地方.*(书记)?副手/,'regional_aide'],
+ [/机要交通员|交通员/,'courier'],
+ [/档案员/,'archivist'],
+ [/通讯员|话务员|总机员/,'operator'],
+ [/记者/,'reporter'],
+ [/司机/,'driver'],
+ [/护士/,'nurse'],
+ [/士兵|战士|哨兵/,'soldier'],
+ [/警卫|卫兵|连长/,'guard'],
+ [/医生|大夫|军医/,'doctor'],
+ [/工人|矿工|炉工/,'worker'],
+ [/副手|副官|秘书|幕僚/,'aide']
+]
+function resolveStaffPortrait(id,name){
+ const rawId=String(id||'').trim()
+ const rawName=String(name||'').trim()
+ const namedHit=window.FedVoices?.NAME_TO_ID?.[rawName]
+ if(namedHit)return namedHit
+ if(rawId&&!STAFF_IDS.has(rawId))return rawId
+ if(rawId&&STAFF_IDS.has(rawId)&&!['aide','guard','doctor','worker'].includes(rawId))return rawId
+ for(const [re,sid] of STAFF_ROLE_MATCHERS){if(re.test(rawName))return sid}
+ return rawId
+}
 function report(v,fxNodes){
  const blocks=v.blocks||[{type:'text',text:v.body}]
  const bios=blocks.filter(x=>x.type==='bio')
@@ -1253,10 +1284,11 @@ function report(v,fxNodes){
  if(b.type==='bio')return b===bios[0]?info('履历与筹码　/　展开个人档案',bios.map(x=>'<p>'+esc(x.text)+'</p>').join('')):''
  if(b.type==='lead')return '<p class="lead">'+t+'</p>'
  if(b.type==='speech'){
-  const tier=b.tier||(['gregory','kane','horn','lambert','moro','klaus','stone'].includes(b.id)?'presidium':b.id&&!['aide','guard','doctor','worker'].includes(b.id)?'npc':'aide')
+  const resolvedId=resolveStaffPortrait(b.id,b.name)
+  const tier=b.tier||(['gregory','kane','horn','lambert','moro','klaus','stone'].includes(resolvedId)?'presidium':resolvedId&&!STAFF_IDS.has(resolvedId)?'npc':'aide')
   const badge=tier==='npc'?'<span class="talk-tier npc">中枢配角</span>':tier==='aide'?'<span class="talk-tier aide">副手 / 幕僚</span>':''
-  const avatarHtml=b.id?`<img class="portrait" src="img/${esc(b.id)}.png" alt="${esc(b.name)}" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'anon',textContent:this.alt?.[0]||'?'}))">`:`<span class="anon">${esc(b.name[0])}</span>`
-  return `<div class="talk ${tier}" data-tts-id="${esc(b.id||'')}" data-tts-name="${esc(b.name||'')}" data-tts-mood="${esc(b.mood||'')}" data-tts-text="${esc(b.text||'')}"><div class="talk-avatar">${avatarHtml}</div><div class="talk-body"><div class="talk-head"><b>${esc(b.name)}</b>${badge}${b.mood?` <small>${esc(b.mood)}</small>`:''}<button type="button" class="tts-btn" data-idle="朗读" title="用该角色专属声线朗读此句">朗读</button></div><div class="talk-line">${t}</div></div></div>`
+  const avatarHtml=resolvedId?`<img class="portrait" src="img/${esc(resolvedId)}.png" alt="${esc(b.name)}" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'anon',textContent:this.alt?.[0]||'?'}))">`:`<span class="anon">${esc(b.name[0])}</span>`
+  return `<div class="talk ${tier}" data-tts-id="${esc(resolvedId||'')}" data-tts-name="${esc(b.name||'')}" data-tts-mood="${esc(b.mood||'')}" data-tts-text="${esc(b.text||'')}"><div class="talk-avatar">${avatarHtml}</div><div class="talk-body"><div class="talk-head"><b>${esc(b.name)}</b>${badge}${b.mood?` <small>${esc(b.mood)}</small>`:''}<button type="button" class="tts-btn" data-idle="朗读" title="用该角色专属声线朗读此句">朗读</button></div><div class="talk-line">${t}</div></div></div>`
  }
  if(b.type==='cg')return `<figure>${img(b.id,'')}<figcaption>${t}</figcaption></figure>`
  if(b.type==='person')return `<div class="persondata"><b>${esc(b.label)}</b>${t.split('[').filter(Boolean).map(a=>'<div>'+a.replace(/\]/g,'').replace('|','　·　')+'</div>').join('')}</div>`
