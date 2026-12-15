@@ -912,6 +912,7 @@ function renderDeptDrawer(){
  const allied=list.filter(d=>d.mode==='ally'&&d.holder)
  const vacant=list.filter(d=>d.mode==='vacant')
  const fmtStats=(sp)=>[...Object.entries(sp.attrBonus||{}),...Object.entries(sp.sixBonus||{})].map(([k,v])=>`${k} +${v}`).join(' · ')
+ const fmtRes=(sp,ally=false)=>Object.entries((ally?sp.allyResBonus:sp.resBonus)||{}).map(([k,v])=>`${k} +${v}`).join(' · ')
  const makeCard=(d)=>{
   const sp=specs[d.id];if(!sp)return ''
   const isNative=d.mode==='native',isConc=d.mode==='concurrent',isAlly=d.mode==='ally',isVac=d.mode==='vacant'
@@ -927,7 +928,7 @@ function renderDeptDrawer(){
    <div class="dc-body">
     <b>${esc(sp.name)}</b>
     <small class="dc-holder">${esc(holderLine)}</small>
-    ${isNative?'<div class="dc-perk">基础本职权责（已计入初始面板）</div>':isAlly?`<div class="dc-perk good">相关检定协助 +1 · 盟友协同生效</div>`:`<div class="dc-perk ${isConc?'good':''}">${esc(fmtStats(sp))}<br>${esc(sp.perkLabel)}</div>`}
+    ${isNative?'<div class="dc-perk">基础本职权责（已计入初始面板）</div>':isAlly?`<div class="dc-perk good">${fmtRes(sp,true)?esc(fmtRes(sp,true))+'<br>':''}相关检定协助 +1 · 盟友协同生效</div>`:`<div class="dc-perk ${isConc?'good':''}">${esc(fmtStats(sp))}${fmtRes(sp)?'<br>'+esc(fmtRes(sp)):''}<br>${esc(sp.perkLabel)}</div>`}
     ${isVac&&!g.end?`<button type="button" class="dc-act-btn" onclick="openDeptAppointCard('${esc(d.id)}')">发起人事任命 →</button>`:''}
    </div>
   </div>`
@@ -1887,12 +1888,15 @@ function play(i=g.log.length-1){
  const activeVac=vacantDepts.find(d=>d.id===window._focusDeptId)||vacantDepts[0]||null
  const activeVacSpec=activeVac?(g.deptSpecs?.[activeVac.id]||window.FedCouncil?.DEPT_SPECS?.[activeVac.id]):null
  const activeAllies=Object.entries(s.主席团成员||{}).filter(([,m])=>m?.状态==='在任').map(([n])=>n)
+ const activeVacStatTxt=activeVacSpec?[...Object.entries(activeVacSpec.attrBonus||{}),...Object.entries(activeVacSpec.sixBonus||{})].map(([k,v])=>k+' +'+v).join(' · '):''
+ const activeVacResTxt=activeVacSpec?Object.entries(activeVacSpec.resBonus||{}).map(([k,v])=>k+' +'+v).join(' · '):''
+ const activeVacAllyResTxt=activeVacSpec?Object.entries(activeVacSpec.allyResBonus||{}).map(([k,v])=>k+' +'+v).join(' · '):''
  const vacBox=activeVac&&activeVacSpec?`<div id="deptAppointCard" class="dept-appoint-card">
   <div class="between"><div class="dac-head">${stampSvg('待审')}<div><b>人事任命案 · ${esc(activeVacSpec.name)}</b><small>原负责人：${esc(activeVac.originalOwner)}（已离任） · 当前状态：职位空缺</small></div></div>${vacantDepts.length>1?`<select id="dacDeptSel">${vacantDepts.map(d=>{const sp=g.deptSpecs?.[d.id]||window.FedCouncil?.DEPT_SPECS?.[d.id];return `<option value="${esc(d.id)}" ${d.id===activeVac.id?'selected':''}>${esc(sp?.name||d.id)}</option>`}).join('')}</select>`:''}</div>
-  <div class="dac-perks"><span>部门权力：<b>${esc([...Object.entries(activeVacSpec.attrBonus||{}),...Object.entries(activeVacSpec.sixBonus||{})].map(([k,v])=>k+' +'+v).join(' · '))}</b> ｜ ${esc(activeVacSpec.perkLabel)}</span></div>
+  <div class="dac-perks"><span>兼任实权：<b>${esc([activeVacResTxt,activeVacStatTxt].filter(Boolean).join(' ｜ '))}</b> ｜ ${esc(activeVacSpec.perkLabel)}</span></div>
   <div class="dac-controls">
-   <label class="dac-opt"><input type="radio" name="dacMode" value="self" checked><span><b>本人兼任</b><small>获全部加成 · 紧张度 +5 · 非盟友 −5</small></span></label>
-   <label class="dac-opt"><input type="radio" name="dacMode" value="ally" ${activeAllies.length?'':'disabled'}><span><b>任命同僚</b><select id="dacNominee" ${activeAllies.length?'':'disabled'}>${activeAllies.map(n=>`<option value="${esc(n)}">${esc(n)}${g.pacts?.[n]?'（盟友）':''}</option>`).join('')}</select><small>对方态度 +20 · 我方相关检定 +1</small></span></label>
+   <label class="dac-opt"><input type="radio" name="dacMode" value="self" checked><span><b>本人兼任</b><small>获全部四维/资源加成 · 紧张度 +5 · 非盟友 −5</small></span></label>
+   <label class="dac-opt"><input type="radio" name="dacMode" value="ally" ${activeAllies.length?'':'disabled'}><span><b>任命同僚</b><select id="dacNominee" ${activeAllies.length?'':'disabled'}>${activeAllies.map(n=>`<option value="${esc(n)}">${esc(n)}${g.pacts?.[n]?'（盟友）':''}</option>`).join('')}</select><small>对方态度 +20 · 相关检定 +1${activeVacAllyResTxt?' · '+esc(activeVacAllyResTxt):''}</small></span></label>
   </div>
   <div class="dac-foot"><button type="button" id="dacShelve">暂时搁置（0 AP）</button><button type="button" class="red" id="dacSubmit" ${(h.政治资源?.AP?.当前||0)<=0?'disabled':''}>提交主席团表决（1 AP）→</button></div>
  </div>`:''
