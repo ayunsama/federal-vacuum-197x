@@ -1269,8 +1269,10 @@ const STAFF_ROLE_MATCHERS=[
 function resolveStaffPortrait(id,name){
  const rawId=String(id||'').trim()
  const rawName=String(name||'').trim()
- const namedHit=window.FedVoices?.NAME_TO_ID?.[rawName]
- if(namedHit)return namedHit
+ if(rawName&&window.FedVoices?.resolve){
+  const v=window.FedVoices.resolve(rawId||'aide',rawName)
+  if(v?.id&&v.id!=='narrator'&&!STAFF_IDS.has(v.id))return v.id
+ }
  if(rawId&&!STAFF_IDS.has(rawId))return rawId
  if(rawId&&STAFF_IDS.has(rawId)&&!['aide','guard','doctor','worker'].includes(rawId))return rawId
  for(const [re,sid] of STAFF_ROLE_MATCHERS){if(re.test(rawName))return sid}
