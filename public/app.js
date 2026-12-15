@@ -2545,7 +2545,7 @@ function openDeskProp(id,extraCtx={}){
    onClose,
    actions:[
     {label:topCall?`接听 ${topCall.who.split('·').at(-1)} 来电`:'开启红机私聊专线',cost:'0 AP',cls:'red',reason:'不消耗行动点，不推进时钟',onClick:()=>topCall?openPrivateChat(topCall.who):togglePrivateChat()},
-    {label:'查看六席人物关系网',cost:'0 AP',reason:'核对各席公开立场、态度与私聊状态',onClick:()=>{if(typeof relations==='function')relations()}}
+    {label:'查看六席人物关系网',cost:'0 AP',reason:'核对各席公开立场、态度与私聊状态',onClick:()=>{if(typeof myNetwork==='function')myNetwork();else if(typeof network==='function')network()}}
    ]
   })
  }else if(id==='wiretap_reel'){
