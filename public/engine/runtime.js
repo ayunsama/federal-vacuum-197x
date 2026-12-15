@@ -273,7 +273,7 @@
       ['保健医生/技术员/总机员', 'doctor', '通用医疗技术立绘'],
       ['工人代表/记者/基层群众', 'worker', '通用基层立绘']
     ]
-    const NPC_SPEECH_RULE = '【全员对话气泡铁律】不仅主席团七席，凡是 12 位中枢配角（霍普金斯/芬奇/曼宁/道尔/温斯顿/克鲁格/哈特曼/斯特林/瓦尔德斯/米勒/范德堡/科瓦尔斯基）以及任何副手、秘书、警卫军官、保健医生、工人代表开口说话，均必须使用 {角色名}：<头像代号|神态>台词</头像代号> 独立气泡格式（优先使用对应配角代号，临时角色按身份使用 aide/guard/doctor/worker），禁止把重要配角台词混写在普通旁白段里。'
+    const NPC_SPEECH_RULE = '【全员对话气泡铁律】不仅主席团七席，凡是 18 位中枢配角（霍普金斯/芬奇/曼宁/道尔/温斯顿/克鲁格/哈特曼/斯特林/瓦尔德斯/米勒/范德堡/科瓦尔斯基/哈兰/帕克/索科洛夫/布鲁克斯/克罗斯/韦伯）以及任何副手、秘书、警卫军官、保健医生、工人代表开口说话，均必须使用 {角色名}：<头像代号|神态>台词</头像代号> 独立气泡格式（优先使用对应配角代号，临时角色按身份使用 aide/guard/doctor/worker），禁止把重要配角台词混写在普通旁白段里。'
     const actions = '自由讨论 应对危机 表决政敌议案 自由行动 议场发言 游说委员 起草修正案 拉拢票仓 争取地方 地方稳控 缔结同盟 交易卷宗 核验卷宗 销毁卷宗 调查政敌 接触配角 公开卷宗 主席团表决 全会表决 隔离审查 缓和局势 西欧贷款 安抚工潮 白令海威慑 技能 先攻 恢复 军推 休整'.split(' ')
     const SCENE_PLACES = {
       '一号官邸': 'werner_death',
@@ -1072,10 +1072,11 @@
         }
         case '调查政敌':
           if (roll('机密')) {
-            m[who].阴谋进度 = Math.max(0, m[who].阴谋进度 - 22)
+            const weberOn = !!g.recruitedPawns?.['奥托·韦伯']
+            m[who].阴谋进度 = Math.max(0, m[who].阴谋进度 - (weberOn ? 28 : 22))
             const got = council.createInvestigationDossier(g, who, rand)
             const hits = factions.investigate(g, who)
-            receipts.push('取得《' + got.key + '》（归入「' + got.chain + '」' + (got.possiblyFake ? ' · 来源存疑建议先核验' : '') + '），压制阴谋。查获秘密往来 ' + hits + ' 条')
+            receipts.push('取得《' + got.key + '》（归入「' + got.chain + '」' + (got.possiblyFake ? ' · 来源存疑建议先核验' : '') + '），压制阴谋' + (weberOn ? '（韦伯深挖加持 −28）' : '') + '。查获秘密往来 ' + hits + ' 条')
           }
           break
         case '拉拢票仓': {
@@ -1111,8 +1112,14 @@
             attitude(m[f.目标], extra)
             council.adjustFear(g, f.目标, corroborated ? 16 : 10, corroborated ? 5 : 3)
             if (corroborated) pr.合法性 = Math.min(100, pr.合法性 + 8)
+            let pressNote = ''
+            if (g.recruitedPawns?.['塞缪尔·布鲁克斯'] && m[f.目标]) {
+              m[f.目标].威信 = Math.max(0, (m[f.目标].威信 || 50) - 6)
+              m[f.目标].阴谋进度 = Math.max(0, (m[f.目标].阴谋进度 || 0) - 6)
+              pressNote = '【真理灯塔报头版放大】' + f.目标.split('·').at(-1) + ' 威信再降 6、阴谋 −6；'
+            }
             council.contact(g, f.目标, (corroborated ? '联证公开《' : '公开《') + b.file + '》，态度 ' + extra, corroborated ? -30 : -25)
-            receipts.push((corroborated ? '证据链「' + chain.name + '」互相印证【联证生效】合法性 +8，' : '') + '当事人态度 ' + extra + '。阵营反应：' + Object.entries(f.阵营解读 || {}).map(([k, v]) => k + '「' + v + '」').join('；'))
+            receipts.push(pressNote + (corroborated ? '证据链「' + chain.name + '」互相印证【联证生效】合法性 +8，' : '') + '当事人态度 ' + extra + '。阵营反应：' + Object.entries(f.阵营解读 || {}).map(([k, v]) => k + '「' + v + '」').join('；'))
           }
           break
         }

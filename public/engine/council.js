@@ -2865,7 +2865,7 @@
   }
 
   /**
-   * 12 枚中枢实权棋子完整机制表（即时实权 + 持续光环 + 军推内应 + 双规支援）
+   * 18 枚中枢实权棋子完整机制表（即时实权 + 持续光环 + 军推内应 + 双规支援）
    */
   const PAWN_SPECS = {
     '亚瑟·霍普金斯': {
@@ -2938,6 +2938,42 @@
       role: '瓦尔登工人代表',
       instant: '瓦尔登工潮 −22、合法性 +5',
       passive: '每 6h 跨时段持续缓和跨海瓦尔登工潮 −3',
+      purgeBonus: 0, warNode: '', warBonus: 0, globalWarBonus: 0
+    },
+    '罗伯特·哈兰': {
+      role: '大平原第一书记',
+      instant: '大平原共和国（6 席）倾向 +24、铁路运力 +15，解除货运积压危机',
+      passive: '每 6h 跨时段稳固四省铁路运力 +3、保代表团专列准点',
+      purgeBonus: 0, warNode: '', warBonus: 0, globalWarBonus: 0
+    },
+    '海伦·帕克': {
+      role: '太平洋第一书记',
+      instant: '太平洋共和国（4 席）倾向 +24、忠诚 +10，局势紧张度 −6，解除西岸危机',
+      passive: '每 6h 跨时段稳固太平洋忠诚度 +2、缓和西岸渗漏',
+      purgeBonus: 0, warNode: '', warBonus: 0, globalWarBonus: 0
+    },
+    '维克多·索科洛夫': {
+      role: '中央监察委副主席',
+      instant: '合法性 +10，交付已核验 90%《权力越界程序违纪卷宗》（指向霍恩）',
+      passive: '法理程序复核：双规支援 +12，每 6h 跨时段合法性 +1',
+      purgeBonus: 12, warNode: '', warBonus: 0, globalWarBonus: 0
+    },
+    '塞缪尔·布鲁克斯': {
+      role: '《真理灯塔报》总编',
+      instant: '合法性 +8、通敌留痕 −12、局势紧张度 −8',
+      passive: '头版舆论定调：「公开卷宗」额外压制目标威信 −6/阴谋 −6，每 6h 合法性 +2',
+      purgeBonus: 0, warNode: '', warBonus: 0, globalWarBonus: 0
+    },
+    '戴安娜·克罗斯': {
+      role: '外交部常务副部长',
+      instant: '白令海战备 −20、西欧金融渗透 −10（纯外交降温不推高紧张度）',
+      passive: '白令海热线值守：每 6h 跨时段自动缓冲罗斯拉维亚战备 −3',
+      purgeBonus: 0, warNode: '', warBonus: 0, globalWarBonus: 0
+    },
+    '奥托·韦伯': {
+      role: '一号官邸总管',
+      instant: '交付已核验 95%《维尔纳临终口述与红匣子暗格线索》并压制凯恩阴谋 −10',
+      passive: '老总管阅档辨伪：「调查政敌」额外压制阴谋 −6，强化识破伪造卷宗',
       purgeBonus: 0, warNode: '', warBonus: 0, globalWarBonus: 0
     }
   }
@@ -3048,6 +3084,47 @@
       ext.瓦尔登工潮 = clamp0100((ext.瓦尔登工潮 || 0) - 22)
       pr.合法性 = Math.min(100, (pr.合法性 || 0) + 5)
       effects.push('瓦尔登工潮 −22', '合法性 +5', '激活跨海工潮持续缓冲光环')
+    } else if (otherName === '罗伯特·哈兰') {
+      const p = (g.provinces || []).find(x => x.name.includes('大平原'))
+      if (p) {
+        p.score = limit((p.score || 0) + 24)
+        p.rail = clamp0100((p.rail || 55) + 15)
+        p.crisis = '局势暂稳'
+        p.routeStatus = '中部干线全线绿灯，大平原专列加急赴首都'
+        p.visits = (p.visits || 0) + 1
+        g.sd.地方与部门票仓[local].倾向 = weighted(g)
+      }
+      effects.push('大平原（6 席）倾向 +24', '铁路运力 +15', '解除中部铁路积压危机')
+    } else if (otherName === '海伦·帕克') {
+      w.局势紧张度 = clamp0100((w.局势紧张度 || 0) - 6)
+      const p = (g.provinces || []).find(x => x.name.includes('太平洋'))
+      if (p) {
+        p.score = limit((p.score || 0) + 24)
+        p.loyalty = clamp0100((p.loyalty || 50) + 10)
+        p.crisis = '局势暂稳'
+        p.routeStatus = '太平洋代表团专机已起飞赴华盛顿'
+        p.visits = (p.visits || 0) + 1
+        g.sd.地方与部门票仓[local].倾向 = weighted(g)
+      }
+      effects.push('太平洋（4 席）倾向 +24、忠诚 +10', '紧张度 −6', '稳控西岸海防')
+    } else if (otherName === '维克多·索科洛夫') {
+      pr.合法性 = Math.min(100, (pr.合法性 || 0) + 10)
+      const added = grantVerifiedDossier(g, '权力越界程序违纪卷宗', '霍恩', '中央监察委副主席索科洛夫移交的纪检底档：详载近卫军绕过主席团程序擅自调度战备油弹的违纪记录。', '监察委副主席索科洛夫', '权力越界与密谋链', 4, 90)
+      effects.push('合法性 +10', added ? '获已核验 90%《权力越界程序违纪卷宗》' : '深化法理监督档案', '激活双规支援 +12')
+    } else if (otherName === '塞缪尔·布鲁克斯') {
+      pr.合法性 = Math.min(100, (pr.合法性 || 0) + 8)
+      ext.通敌留痕 = clamp0100((ext.通敌留痕 || 0) - 12)
+      w.局势紧张度 = clamp0100((w.局势紧张度 || 0) - 8)
+      effects.push('合法性 +8', '通敌留痕 −12', '紧张度 −8', '激活党报舆论放大光环')
+    } else if (otherName === '戴安娜·克罗斯') {
+      ext.罗斯拉维亚战备 = clamp0100((ext.罗斯拉维亚战备 || 0) - 20)
+      ext.西欧金融渗透 = clamp0100((ext.西欧金融渗透 || 0) - 10)
+      effects.push('罗斯拉维亚战备 −20', '西欧金融渗透 −10', '激活白令海热线值守光环')
+    } else if (otherName === '奥托·韦伯') {
+      const added = grantVerifiedDossier(g, '维尔纳临终口述与红匣子暗格线索', '凯恩', '维尔纳首席机要秘书韦伯保存的绝密口述本：记载了维尔纳生前对保卫部异常动向的最后警示与红匣子核验暗格密钥。', '一号官邸总管韦伯亲交', '维尔纳死亡延误疑云', 4, 95)
+      const kane = findSeatBySurname(m, ['凯恩'])
+      if (kane && m[kane].状态 === '在任') m[kane].阴谋进度 = Math.max(0, (m[kane].阴谋进度 || 0) - 10)
+      effects.push(added ? '获已核验 95%《维尔纳临终口述与红匣子暗格线索》' : '深化维尔纳遗嘱线索', '凯恩阴谋 −10')
     }
 
     sync(g)
@@ -3086,6 +3163,29 @@
     if (g.recruitedPawns?.['卡门·瓦尔德斯']) {
       const p = (g.provinces || []).find(x => x.name.includes('墨西哥湾'))
       if (p) { p.loyalty = clamp0100((p.loyalty || 45) + 2); notes.push('瓦尔德斯稳控墨西哥湾（忠诚 +2）') }
+    }
+    if (g.recruitedPawns?.['罗伯特·哈兰']) {
+      let boosted = 0
+      for (const p of (g.provinces || [])) {
+        if ((p.rail || 0) < 100) { p.rail = clamp0100((p.rail || 50) + 3); boosted++ }
+      }
+      if (boosted) notes.push('哈兰保畅铁路专列（四省运力 +3）')
+    }
+    if (g.recruitedPawns?.['海伦·帕克']) {
+      const p = (g.provinces || []).find(x => x.name.includes('太平洋'))
+      if (p && (p.loyalty || 0) < 100) { p.loyalty = clamp0100((p.loyalty || 50) + 2); notes.push('帕克稳固太平洋海防（忠诚 +2）') }
+    }
+    if (g.recruitedPawns?.['维克多·索科洛夫']) {
+      const pr = g.sd.主角?.政治资源
+      if (pr && pr.合法性 < 100) { pr.合法性 = Math.min(100, (pr.合法性 || 0) + 1); notes.push('索科洛夫维护程序法统（合法性 +1）') }
+    }
+    if (g.recruitedPawns?.['塞缪尔·布鲁克斯']) {
+      const pr = g.sd.主角?.政治资源
+      if (pr && pr.合法性 < 100) { pr.合法性 = Math.min(100, (pr.合法性 || 0) + 2); notes.push('《真理灯塔报》正面定调（合法性 +2）') }
+    }
+    if (g.recruitedPawns?.['戴安娜·克罗斯'] && (ext.罗斯拉维亚战备 || 0) > 0) {
+      ext.罗斯拉维亚战备 = clamp0100(ext.罗斯拉维亚战备 - 3)
+      notes.push('克罗斯值守白令海热线（战备 −3）')
     }
     if (notes.length) receipts.push('【暗线棋子持续生效】' + notes.join('；') + '。')
   }
