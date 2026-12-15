@@ -715,3 +715,44 @@ body.title-menu main{width:100%;max-width:none;margin:0;padding:0}
 .ap-assist b{color:#ffe5a8}
 .ev-tag.assist{background:#2d2212;color:#f5d285;border-color:#d4a24c77}
 .ev-card.ev-assist.ok{border-left:3px solid #d4a24c}
+
+/* 掌控部门：权力卡牌抽屉 & 绿字属性加成 & 人事任命议案卡 */
+.chip.has-bonus{border:1px solid #66c28e55;background:#10221a}
+.stat-plus{color:#72e0a1;font-weight:700}
+.dept-drawer{margin-top:10px}
+.dept-drawer>summary{display:flex;align-items:center;gap:6px;font:600 13.5px var(--serif);color:#efd49f}
+.dc-vac-pill{display:inline-block;margin-left:6px;padding:1px 6px;border-radius:999px;background:#a53432;color:#fff4e8;font:700 10.5px Consolas,monospace}
+.dept-card-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(122px,1fr));gap:9px;margin-top:10px}
+.dept-card{display:flex;flex-direction:column;border-radius:4px;overflow:hidden;background:linear-gradient(180deg,#1a1612,#111417);border:1px solid #c5a36a66;box-shadow:0 6px 16px #00000055;transition:transform .16s ease,border-color .16s ease}
+.dept-card:hover{transform:translateY(-2px);border-color:#e5bc7f}
+.dept-card.conc{border-color:#d95344aa;box-shadow:0 6px 18px #8c261c33}
+.dept-card.ally{border-color:#5eb88a88}
+.dept-card.vacant{border:1px dashed #d95344aa;opacity:.92}
+.dc-art{position:relative;aspect-ratio:3/4;background:radial-gradient(circle at 50% 38%,#2b2016,#121519 78%);display:flex;align-items:center;justify-content:center;overflow:hidden;border-bottom:1px solid #c5a36a44}
+.dc-art img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:2}
+.dc-emblem{font-size:34px;color:#c5a36a66;z-index:1}
+.dc-badge{position:absolute;top:6px;left:6px;z-index:3;padding:2px 6px;border-radius:2px;font:700 10px/1.2 var(--serif);letter-spacing:.08em;background:#2a2115e6;color:#f3d89c;border:1px solid #c5a36a88}
+.dc-badge.conc{background:#8f2a22eb;color:#fff1e2;border-color:#e8877788}
+.dc-badge.ally{background:#1b4d37eb;color:#c6f7dd;border-color:#6fd19c88}
+.dc-badge.vacant{background:#3a1412eb;color:#ff9e94;border-color:#e0564888}
+.dc-body{padding:7px 8px 8px;display:flex;flex-direction:column;gap:3px;flex:1}
+.dc-body b{font:700 12.5px/1.3 var(--serif);color:#f5e5c5}
+.dc-holder{font-size:10.5px;color:#a99e8a}
+.dc-perk{font-size:10.8px;line-height:1.45;color:#cbbda3;margin-top:2px}
+.dc-perk.good{color:#8be4b3}
+.dc-act-btn{margin-top:auto;padding:4px 6px!important;font-size:11px!important;width:100%;background:#331816!important;border-color:#d9524488!important;color:#ffd5ce!important}
+.dept-appoint-card{margin:8px 0 10px;padding:12px 14px;background:linear-gradient(135deg,#261614,#15181c);border:1px solid #d9524477;border-left:4px solid #d95244;border-radius:4px;display:flex;flex-direction:column;gap:9px}
+.dac-head{display:flex;align-items:center;gap:10px}
+.dac-head b{display:block;font:700 14.5px var(--serif);color:#fde5c4}
+.dac-head small{display:block;font-size:11.5px;color:#c8b69e}
+.dac-perks{padding:6px 10px;background:#12161a;border:1px solid #c5a36a38;border-radius:3px;font-size:12.5px;color:#ded4c2}
+.dac-perks b{color:#7ee2a8}
+.dac-controls{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.dac-opt{display:flex;align-items:flex-start;gap:8px;margin:0;padding:8px 10px;background:#151a1f;border:1px solid #ffffff1c;border-radius:3px;cursor:pointer}
+.dac-opt:has(input:checked){border-color:#e5bc7f;background:#241c14}
+.dac-opt span{display:flex;flex-direction:column;gap:3px;flex:1;min-width:0}
+.dac-opt b{font:600 13px var(--serif);color:#f3e4c6}
+.dac-opt small{font-size:11px;color:#aba08e}
+.dac-opt select{margin-top:3px;padding:4px 7px;font-size:12px}
+.dac-foot{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+@media(max-width:720px){.dac-controls{grid-template-columns:1fr}}
