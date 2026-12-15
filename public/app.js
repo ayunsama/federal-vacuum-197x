@@ -978,6 +978,7 @@ function renderEventCards(events){
  const cards=[],pills=[]
  const pct=(a,b)=>Math.max(0,Math.min(100,b>0?Math.round(a/b*100):0))
  const shortName=s=>String(s||'').includes('·')?String(s).split('·').at(-1):String(s||'')
+ const fmtS=n=>{const v=Number(n)||0;return (v>=0?'+':'−')+Math.abs(v)}
  for(let i=0;i<events.length;i++){
   const ev=events[i]
   if(!ev||!ev.type)continue
@@ -986,23 +987,26 @@ function renderEventCards(events){
    if(next&&next.type==='init'){
     i++
     const p1=ev,p2=next
+    const m1=(Number(p1.total)||0)-(Number(p1.d20)||0)
+    const m2=(Number(p2.total)||0)-(Number(p2.d20)||0)
     const sum=Math.max(1,(Number(p1.total)||0)+(Number(p2.total)||0))
     const leftPct=Math.max(18,Math.min(82,Math.round((Number(p1.total)||0)/sum*100)))
     const p1Win=Number(p1.total)>=Number(p2.total)
     cards.push(`<div class="ev-card ev-init">
      <div class="ev-head"><span class="ev-tag gold">先攻对抗</span><span class="ev-stamp ${p1Win?'good':'bad'}">${esc(shortName(p1Win?p1.actor:p2.actor))}${p1Win?'夺得先手':'抢占先机'}</span></div>
      <div class="ev-vs-row">
-      <div class="ev-side ${p1Win?'win':''}"><b>${esc(shortName(p1.actor))}</b><span>d20=${esc(p1.d20)} · 总值 <strong>${esc(p1.total)}</strong></span></div>
-      <div class="ev-side right ${!p1Win?'win':''}"><b>${esc(shortName(p2.actor))}</b><span>d20=${esc(p2.d20)} · 总值 <strong>${esc(p2.total)}</strong></span></div>
+      <div class="ev-side ${p1Win?'win':''}"><b>${esc(shortName(p1.actor))}</b><span>d20(${esc(p1.d20)}) ${fmtS(m1)} = <strong>${esc(p1.total)}</strong></span></div>
+      <div class="ev-side right ${!p1Win?'win':''}"><b>${esc(shortName(p2.actor))}</b><span>d20(${esc(p2.d20)}) ${fmtS(m2)} = <strong>${esc(p2.total)}</strong></span></div>
      </div>
      <div class="ev-tug"><i class="ev-tug-l" style="width:${leftPct}%"></i><i class="ev-tug-r" style="width:${100-leftPct}%"></i><span class="ev-tug-mid">VS</span></div>
     </div>`)
    }else{
+    const m1=(Number(ev.total)||0)-(Number(ev.d20)||0)
     cards.push(`<div class="ev-card ev-roll">
      <div class="ev-d20 ${ev.d20===20?'crit':ev.d20===1?'fumble':''}"><small>d20</small><b>${esc(ev.d20)}</b></div>
      <div class="ev-body">
       <div class="ev-head"><span class="ev-tag gold">先攻检定</span><b>${esc(shortName(ev.actor))}</b><span class="ev-stamp good">先攻 ${esc(ev.total)}</span></div>
-      <div class="ev-sub">先攻投掷结果已锁定，用于本轮出手顺位判定。</div>
+      <div class="ev-sub">掷骰 <b>${esc(ev.d20)}</b> + 敏捷修正 <b>${fmtS(m1)}</b> = <strong>${esc(ev.total)}</strong>（用于本轮先手顺位）</div>
      </div>
     </div>`)
    }
@@ -1015,12 +1019,21 @@ function renderEventCards(events){
    const maxScale=Math.max(25,Number(ev.dc)||15,Number(ev.total)||0)+3
    const fillPct=pct(Number(ev.total)||0,maxScale)
    const dcPct=pct(Number(ev.dc)||13,maxScale)
+   const totalMod=(Number(ev.total)||0)-(Number(ev.d20)||0)
+   const hasDetail=ev.mod!=null
+   const extraVal=Number(ev.extra)||0
+   const modFormula=hasDetail
+    ?`${esc(ev.stat||'属性')}修正 <b>${fmtS(ev.mod)}</b>${ev.statVal!=null?`<small>（${esc(ev.statVal)}）</small>`:''}${extraVal?` + 附加 <b>${fmtS(extraVal)}</b>`:''}`
+    :`综合修正 <b>${fmtS(totalMod)}</b>`
+   const tagsHtml=Array.isArray(ev.bonusNotes)&&ev.bonusNotes.length
+    ?`<div class="ev-bonus-tags">${ev.bonusNotes.map(n=>`<span>${esc(n)}</span>`).join('')}</div>`:''
    cards.push(`<div class="ev-card ev-roll ${ok?'ok':'fail'}">
     <div class="ev-d20 ${crit?'crit':fumble?'fumble':''}"><small>d20</small><b>${esc(ev.d20)}</b></div>
     <div class="ev-body">
      <div class="ev-head"><span class="ev-tag">${esc(ev.stat||'属性')}检定</span><b>${esc(shortName(ev.actor))}</b><span class="ev-stamp ${ok?'good':'bad'}">${esc(ev.outcome||(ok?'成功':'失败'))}</span></div>
      <div class="ev-meter"><div class="ev-meter-fill ${ok?'good':'bad'}" style="width:${fillPct}%"></div><span class="ev-dc-mark" style="left:${dcPct}%" title="难度 DC ${esc(ev.dc)}">DC ${esc(ev.dc)}</span></div>
-     <div class="ev-sub">掷骰 <b>${esc(ev.d20)}</b> → 总值 <strong>${esc(ev.total)}</strong> ／ 目标难度 <b>DC ${esc(ev.dc)}</b></div>
+     <div class="ev-sub">掷骰 <b>${esc(ev.d20)}</b> + ${modFormula} = <strong>${esc(ev.total)}</strong> ／ 难度 <b>DC ${esc(ev.dc)}</b></div>
+     ${tagsHtml}
     </div>
    </div>`)
    continue
@@ -1028,12 +1041,16 @@ function renderEventCards(events){
   if(ev.type==='purge'){
    const ok=!!ev.success
    const maxScale=Math.max(25,Number(ev.dc)||15,Number(ev.total)||0)+3
+   const totalMod=(Number(ev.total)||0)-(Number(ev.d20)||0)
+   const purgeFormula=ev.mod!=null
+    ?`${esc(ev.statName||'机敏')} <b>${fmtS(ev.mod)}</b> + 军警控制 <b>${fmtS(ev.secBonus)}</b>${ev.extra?` + 协同支援 <b>${fmtS(ev.extra)}</b>`:''}`
+    :`综合修正 <b>${fmtS(totalMod)}</b>`
    cards.push(`<div class="ev-card ev-purge ${ok?'ok':'fail'}">
     <div class="ev-d20 ${ev.d20===20?'crit':ev.d20===1?'fumble':''}"><small>d20</small><b>${esc(ev.d20)}</b></div>
     <div class="ev-body">
      <div class="ev-head"><span class="ev-tag red">${esc(ev.mode||'双规审查')}</span><b>目标：${esc(shortName(ev.target))}</b><span class="ev-stamp ${ok?'good':'bad'}">${ok?'审查拿下':'审查受阻'}</span></div>
      <div class="ev-meter"><div class="ev-meter-fill ${ok?'good':'bad'}" style="width:${pct(Number(ev.total)||0,maxScale)}%"></div><span class="ev-dc-mark" style="left:${pct(Number(ev.dc)||15,maxScale)}%">DC ${esc(ev.dc)}</span></div>
-     <div class="ev-sub">审查总值 <strong>${esc(ev.total)}</strong> ／ 抗辩难度 <b>DC ${esc(ev.dc)}</b></div>
+     <div class="ev-sub">掷骰 <b>${esc(ev.d20)}</b> + ${purgeFormula} = <strong>${esc(ev.total)}</strong> ／ 抗辩难度 <b>DC ${esc(ev.dc)}</b></div>
     </div>
    </div>`)
    continue
