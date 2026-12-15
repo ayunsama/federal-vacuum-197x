@@ -414,7 +414,7 @@ function vault() {
       <small>时间：${esc(f.时间 || '国丧期间')} ｜ 关联：${esc((f.关联人物 || [f.目标]).join('、'))}</small>
       <p>${esc(f.摘要)}</p>
       ${camps ? `<div class="camp-notes">${camps}</div>` : ''}
-      ${f.可能伪造 && !f.已核验 ? '<div class="warn">⚠ 来源可信度偏低，建议先「核验」防反噬</div>' : ''}
+      ${f.可能伪造 && !f.已核验 ? '<div class="warn">警戒：来源可信度偏低，建议先「核验」防反噬</div>' : ''}
       ${f.转交 ? '<div class="result">接收人：' + esc(f.转交) + '</div>' : !f.已使用 && !f.已销毁 && !g.end ? `<div class="roomactions">
         <button data-verify="${i}" ${f.已核验 ? 'disabled' : ''}>核验真伪</button>
         <button data-leak="${i}" class="red">公开证据</button>

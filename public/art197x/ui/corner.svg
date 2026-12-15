@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<svg
+   width="128"
+   height="128"
+   viewBox="0 0 128 128"
+   version="1.1"
+   id="svg1"
+   xmlns="http://www.w3.org/2000/svg"
+   xmlns:svg="http://www.w3.org/2000/svg">
+  <defs
+     id="defs1" />
+  <path
+     d="M5 124V5H124M14 93V14H93M29 64V29H64L29 64M5 90L16 101L5 112M90 5L101 16L112 5"
+     fill="none"
+     stroke="#d8b77b"
+     stroke-width="3"
+     id="path1" />
+</svg>

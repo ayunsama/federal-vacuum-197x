@@ -1,0 +1,28 @@
+.fv-desk{--fv-z:5;color:#f5deb2}
+.fv-desk *{box-sizing:border-box}
+.fv-side{display:block;position:fixed;top:calc(var(--fv-top,0px) + (100vh - var(--fv-top,0px)) / 2);transform:translateY(-50%);width:var(--fv-w);height:var(--fv-h);z-index:var(--fv-z);box-shadow:0 0 42px 12px #100903a8;pointer-events:none;overflow:hidden}
+.fv-side:first-of-type{left:var(--fv-gap)}
+.fv-side:last-of-type{right:var(--fv-gap)}
+.fv-item{pointer-events:auto;cursor:pointer;outline:none;touch-action:manipulation}
+.fv-hit{fill:#ffca63;stroke:#ffe199;stroke-width:1.4;opacity:0;transition:opacity .16s;pointer-events:all}
+.fv-tag{fill:#160d08;fill-opacity:.44;stroke:#a88145;stroke-opacity:0}
+.fv-item:is(:hover,:focus-visible) .fv-hit{opacity:.95;fill-opacity:.12}
+.fv-item:is(:hover,:focus-visible) .fv-tag{stroke-opacity:.98;fill-opacity:.84}
+.fv-name,.fv-count text{text-anchor:middle;fill:#ffe7b9;font:bold 20px 'Noto Serif CJK SC','Songti SC',SimSun,serif;letter-spacing:1px;paint-order:stroke;stroke:#281308;stroke-width:3px}
+.fv-count text{font:bold 15px Arial;letter-spacing:0;fill:white;stroke:none}
+.fv-call{opacity:0}
+.fv-calling .fv-call{opacity:1;animation:fv-beat 1.45s ease-in-out infinite alternate}
+.fv-reel{transform-origin:0 0;animation:fv-spin 3.4s linear infinite;animation-play-state:paused}
+.fv-running:not(.fv-sleep) .fv-reel{animation-play-state:running}
+.fv-sleep .fv-call{animation-play-state:paused}
+@keyframes fv-spin{to{transform:rotate(360deg)}}
+@keyframes fv-beat{from{opacity:.16}to{opacity:1}}
+.fv-show,.fv-back{display:none}
+.fv-small .fv-show,.fv-small .fv-back{display:block;position:fixed;z-index:var(--fv-z);border:1px solid #b8925b;background:#281a11;color:#ffe5b5;border-radius:7px;padding:10px 14px;font-size:15px;min-height:44px;cursor:pointer}
+.fv-small .fv-show{bottom:var(--fv-bottom,16px);right:14px}
+.fv-small .fv-back{right:8px;top:6px;z-index:2}
+.fv-small .fv-wings{display:none}
+.fv-small.fv-expanded .fv-show{display:none}
+.fv-small.fv-expanded .fv-wings{display:flex;align-items:flex-start;justify-content:safe center;position:fixed;inset:0;background:#100b08f7;z-index:calc(var(--fv-z) + 1);overflow:auto;overscroll-behavior:contain;padding:54px 0 30px;flex-wrap:wrap}
+.fv-small .fv-side{position:static;transform:none;flex:none;width:clamp(286px,48vw,400px);height:auto;aspect-ratio:2/5;box-shadow:none}
+@media(prefers-reduced-motion:reduce){.fv-desk .fv-call,.fv-desk .fv-reel{animation:none}.fv-hit{transition:none}}
