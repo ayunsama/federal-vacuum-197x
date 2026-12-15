@@ -2221,26 +2221,70 @@
 
     function validateSave(g) {
       check(g && typeof g === 'object' && !Array.isArray(g), '存档必须是合法对象')
+      // 兼容极早期旧存档：允许字符串型索引/回合数并自动规范化
+      if (typeof g.i === 'string' && /^\d+$/.test(g.i)) g.i = Number(g.i)
+      if (typeof g.turn === 'string' && /^\d+$/.test(g.turn)) g.turn = Number(g.turn)
       check(Number.isInteger(g.i) && g.i >= 0 && g.i < names.length, '存档席位索引无效')
       check(Number.isInteger(g.turn) && g.turn >= 0, '存档回合数无效')
       check(Array.isArray(g.log) && g.log.length > 0, '存档缺少剧情记录')
+      // 若旧存档缺少 id，赋予确定性稳定 ID（绝不随机变化，防止触发「进度已变，请重新读档」）
+      if (!g.id || typeof g.id !== 'string') {
+        g.id = 'legacy-slot-' + g.i + '-' + String(g.log[0]?.title || 'init').length
+      }
       const sd = g.sd
       check(sd && typeof sd === 'object', '存档缺少世界数据 sd')
-      check(sd.主角 && typeof sd.主角.姓名 === 'string' && sd.主角.政治资源?.AP && typeof sd.主角.政治资源.合法性 === 'number', '存档主角状态残缺')
-      check(sd.世界状态 && Number.isInteger(sd.世界状态.天数) && typeof sd.世界状态.局势紧张度 === 'number', '存档世界状态残缺')
+      check(sd.主角 && typeof sd.主角.姓名 === 'string', '存档主角状态残缺')
+      sd.主角.身份状态 ??= '在任'
+      sd.主角.政治资源 ??= {}
+      sd.主角.政治资源.AP ??= { 当前: 3, 最大: 3 }
+      if (typeof sd.主角.政治资源.合法性 !== 'number') sd.主角.政治资源.合法性 = Number(sd.主角.政治资源.合法性) || 55
+      if (typeof sd.主角.政治资源.政治资本 !== 'number') sd.主角.政治资源.政治资本 = Number(sd.主角.政治资源.政治资本) || 40
+      if (typeof sd.主角.政治资源.军警控制 !== 'number') sd.主角.政治资源.军警控制 = Number(sd.主角.政治资源.军警控制) || 20
+      if (typeof sd.主角.政治资源.秘密资金 !== 'number') sd.主角.政治资源.秘密资金 = Number(sd.主角.政治资源.秘密资金) || 20
+      check(sd.世界状态 && typeof sd.世界状态 === 'object', '存档世界状态残缺')
+      if (typeof sd.世界状态.天数 !== 'number') sd.世界状态.天数 = Math.max(1, Math.min(7, Number(sd.世界状态.天数) || 1))
+      if (typeof sd.世界状态.局势紧张度 !== 'number') sd.世界状态.局势紧张度 = Number(sd.世界状态.局势紧张度) || 25
+      sd.世界状态.时刻 ??= '凌晨 03:24'
+      sd.世界状态.治丧倒计时小时 ??= Math.max(0, 168 - (sd.世界状态.天数 - 1) * 24)
+      sd.世界状态.地点 ??= '联邦大厦'
+      sd.世界状态.当前阶段 ??= '主席团拉锯'
+      sd.世界状态.待处理事件 ??= ''
       check(sd.主席团成员 && typeof sd.主席团成员 === 'object', '存档缺少主席团成员')
       const rivalKeys = Object.keys(sd.主席团成员)
       check(rivalKeys.length === 6 && rivalKeys.every(k => names.includes(k)), '存档主席团席位名单不完整或含非法姓名')
       check(sd.地方与部门票仓 && sd.地方与部门票仓['地方工业诸侯'], '存档票仓结构残缺')
       sd.主角.机密档案库 ??= {}
       sd.主角.密谋承诺 ??= {}
-      sd.主角.基础状态 ??= { 体力: { 当前: 20, 最大: 20 } }
-      sd.主角.属性 ??= {}
-      sd.主角.六维 ??= {}
+      sd.主角.基础状态 ??= { 生命: { 当前: 26, 最大: 26 }, 体力: { 当前: 20, 最大: 20 }, 防御: 0 }
+      sd.主角.属性 ??= { 手腕: 12, 威望: 12, 机密: 12, 意志: 12 }
+      sd.主角.六维 ??= { 力量: 10, 敏捷: 10, 体质: 10, 智力: 12, 感知: 12, 魅力: 12 }
       sd.主角.技能 ??= {}
       sd.境外态势 ??= {}
+      sd.境外态势.罗斯拉维亚战备 ??= 20
+      sd.境外态势.瓦尔登工潮 ??= 15
+      sd.境外态势.西欧金融渗透 ??= 15
+      sd.境外态势.通敌留痕 ??= 0
       sd.战区 ??= {}
+      // 补齐所有新版本扩展容器，确保任意旧存档无缝平滑升级
       g.minds ??= {}
+      g.memory ??= ''
+      g.pacts ??= {}
+      g.restraints ??= {}
+      g.resolutions ??= []
+      g.debates ??= []
+      g.sessions ??= []
+      g.privateChats ??= {}
+      g.privateMemories ??= {}
+      g.unreadPrivate ??= {}
+      g.recruitedPawns ??= {}
+      g.dispatchArchive ??= []
+      g.floorEvents ??= []
+      g.directorChat ??= []
+      g.combat ??= { target: '', playerInit: null, rivalInit: null, winner: '', log: [] }
+      g.auth = !!g.auth
+      g.ratified = !!g.ratified
+      council.ensure(g, names)
+      council.sync(g)
       return g
     }
 
