@@ -1742,6 +1742,7 @@
         const provAlerts = council.tickProvinces(g, rand)
         for (const alertText of provAlerts) receipts.push('地方急报 · ' + alertText)
         council.applyPawnTickAuras(g, receipts)
+        council.checkCoverupBombs(g, rand, receipts)
       }
       const pmCheckMsg = council.checkPendingMotion(g, tick)
       if (pmCheckMsg) receipts.push(pmCheckMsg)
@@ -1849,8 +1850,8 @@
           ? '【同盟联名动议 · 耗 1 AP】' + rivalMotion.sponsor + ' 主动发起联名议案《' + rivalMotion.title + '》，请立刻进入 0 AP 即时唱票！'
           : '【政敌拍桌动议 · 耗 1 AP】' + rivalMotion.sponsor + ' 正式提交议案《' + rivalMotion.title + '》，请立刻进入 0 AP 即时表决！')
       }
-      let newDoc = null
-      if (council.shouldTriggerDispatch(g, rand, tick)) {
+      let newDoc = council.maybeTriggerMilestoneCrisis(g, names, rand, tick)
+      if (!newDoc && council.shouldTriggerDispatch(g, rand, tick)) {
         if (!demo) {
           newDoc = await generateAiDispatch(g, c, tick)
         }
@@ -1859,7 +1860,7 @@
         }
       }
       if (newDoc) {
-        receipts.push('【案头急件 · 0 AP】' + newDoc.sender + '呈送《' + newDoc.title + '》，请随时批阅落印。')
+        receipts.push((newDoc.isMilestone ? '【冷战专题危机 · 0 AP】' : '【案头急件 · 0 AP】') + newDoc.sender + '呈送《' + newDoc.title + '》，请随时批阅落印。')
       }
       // 多代理模式下，若某位委员 AI 自主决定发起红机来电，则由引擎合规落盘（纯 AI 可选项，规则引擎绝不强制触发）
       let multiCallApplied = false
@@ -2827,8 +2828,9 @@
       if (dispCollapse || pr.合法性 <= 0 || h.身份状态 !== '在任') council.evaluateEnding(g, names)
       council.syncWorldNarrativeState(g, names)
       council.brief(g, '公文签批')
-      if (customSummary) {
-        g.memory = (String(g.memory || '') + '\n【红头公文签批】第' + w.天数 + '天' + w.时刻 + '签批《' + res.record.title + '》：' + customSummary).slice(-1800)
+      if (customSummary || doc.isMilestone) {
+        const memLine = customSummary || (res.record.choice.slice(0, 60) + (res.notes.length ? '（' + res.notes.slice(0, 4).join('，') + '）' : ''))
+        g.memory = (String(g.memory || '') + '\n【' + (doc.isMilestone ? '冷战专题危机决策' : '红头公文签批') + '】第' + w.天数 + '天' + w.时刻 + '签批《' + res.record.title + '》：' + memLine).slice(-1800)
       }
       const snapshot = resources(pr, w)
       const deltas = []
