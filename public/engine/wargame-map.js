@@ -355,9 +355,10 @@
             const geo = NODE_GEO[n.name]
             if (!geo) return ''
             const mine = n.owner === '进攻部队'
+            const rebel = !mine && n.owner && n.owner !== '守备部队' && n.owner !== '中立'
             const isSel = n.name === selectedName
-            const ringColor = isSel ? '#f4e6c8' : mine ? '#7db397' : n.engaged ? '#c95c4d' : '#bda06b'
-            const statusTxt = mine ? '★ 我方控制' : `守军 ${n.defStrength}%`
+            const ringColor = isSel ? '#f4e6c8' : mine ? '#7db397' : rebel ? '#e05646' : n.engaged ? '#c95c4d' : '#bda06b'
+            const statusTxt = mine ? '★ 我方控制' : (rebel ? `${n.owner} ${n.defStrength}%` : `守军 ${n.defStrength}%`)
             return `<g class="war-node ${isSel ? 'selected' : ''}" data-node="${esc(n.name)}">
               ${n.engaged || isSel ? `<circle class="war-pulse" cx="${geo.x}" cy="${geo.y}" r="34" fill="none" stroke="${ringColor}" stroke-width="1.6"/>` : ''}
               <circle class="war-ring" cx="${geo.x}" cy="${geo.y}" r="30" fill="${mine ? '#1c332b' : n.engaged ? '#381e1c' : '#192227'}" fill-opacity="0.94" stroke="${ringColor}" stroke-width="${isSel ? 2.6 : 1.8}"/>
