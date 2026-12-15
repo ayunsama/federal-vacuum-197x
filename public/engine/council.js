@@ -43,7 +43,16 @@
     { industry: 59, labor: 52, loyalty: 45, rail: 61, crisis: '中部干线货运积压', routeStatus: '堪萨斯城专列受调度延误' },
     { industry: 66, labor: 60, loyalty: 40, rail: 72, crisis: '白鹰局西岸短波渗透', routeStatus: '西部代表乘民航班机待飞' }
   ]
-  const CRISIS_POOL = ['工厂罢工', '粮食运输紧张', '铁路中断', '部队调动传闻', '地方干部倒戈倾向', '白鹰局活动升级', '地方代表赴首都受阻']
+  const CRISIS_POOL = ['工厂罢工', '粮食运输紧张', '铁路中断', '部队调动传闻', '地方干部倒戈倾向', '白鹰局活动升级', '地方代表赴首都受阻', '能源配给告急', '地方财政透支', '港口货轮滞压']
+
+  /** 标记某加盟共和国进入稳控/抢修保护期（至少免疫若干个 6h 时段不再重复重爆危机） */
+  function markProvinceStabilized(p, ticks = 2, crisisLabel = '局势暂稳', routeMsg = '代表团专列通行顺畅') {
+    if (!p) return
+    p.stableTicks = Math.max(Number(p.stableTicks || 0), ticks)
+    p.lastCrisis = p.crisis || ''
+    p.crisis = crisisLabel
+    if (routeMsg) p.routeStatus = routeMsg
+  }
 
   const EVIDENCE_CHAINS = {
     '维尔纳死亡延误疑云': [
@@ -723,14 +732,16 @@
       }
       const ok = roll('手腕', undefined, useFunds ? 2 : 0)
       if (ok) {
-        p.industry = clamp0100(p.industry + 14); p.labor = clamp0100(p.labor + 12)
-        p.rail = clamp0100(p.rail + 15); p.loyalty = clamp0100(p.loyalty + 10)
+        p.industry = clamp0100(Math.max(p.industry + 18, 36))
+        p.labor = clamp0100(Math.max(p.labor + 16, 36))
+        p.rail = clamp0100(Math.max(p.rail + 18, 52))
+        p.loyalty = clamp0100(p.loyalty + 10)
         p.score = limit(p.score + (useFunds ? 18 : 14))
         const oldCrisis = p.crisis
-        p.crisis = '局势暂稳'; p.routeStatus = '代表团专列通行顺畅'
+        markProvinceStabilized(p, 3, '局势暂稳', '代表团专列通行顺畅')
         w.局势紧张度 = clamp0100(w.局势紧张度 - 4)
         blocs[local].倾向 = weighted(g)
-        receipts.push('地方稳控【成功' + (useFunds ? ' · 秘密拨款直达' : '') + '】' + p.name + '解除「' + oldCrisis + '」，工业 ' + p.industry + ' / 铁路 ' + p.rail + '，代表团倾向 ' + p.score + '，紧张度 −4')
+        receipts.push('地方稳控【成功' + (useFunds ? ' · 秘密拨款直达' : '') + '】' + p.name + '解除「' + oldCrisis + '」（工业 ' + p.industry + ' / 工人 ' + p.labor + ' / 铁路 ' + p.rail + '，进入 18 小时稳控保护期），代表团倾向 ' + p.score + '，紧张度 −4')
       } else {
         p.labor = clamp0100(p.labor - 6); p.score = limit(p.score - 4)
         blocs[local].倾向 = weighted(g)
@@ -1143,19 +1154,48 @@
   function tickProvinces(g, rand) {
     const tension = g.sd.世界状态.局势紧张度
     const alerts = []
+    const recentCrises = new Set(g.provinces.map(x => x.crisis).filter(Boolean))
     for (const p of g.provinces) {
-      const drift = tension >= 60 ? -5 : tension >= 35 ? -2 : 1
-      p.industry = clamp0100(p.industry + drift + rand(5) - 2)
-      p.labor = clamp0100(p.labor + drift + rand(5) - 2)
-      p.rail = clamp0100(p.rail + (tension >= 65 ? -4 : 0) + rand(5) - 2)
-      p.loyalty = clamp0100(p.loyalty + (p.score >= 20 ? 2 : p.score <= -10 ? -3 : 0))
-      if (p.labor < 40 || p.industry < 45 || p.rail < 50) {
-        if (p.crisis === '局势暂稳' || rand(100) < 35) {
-          p.crisis = CRISIS_POOL[rand(CRISIS_POOL.length)]
-          p.routeStatus = p.rail < 50 ? '铁路干线受阻，地方代表赴首都推迟' : '专列正加急核验通行证'
-          p.score = limit(p.score - 4)
-          alerts.push(p.name + '爆发「' + p.crisis + '」（工业 ' + p.industry + ' / 工人 ' + p.labor + ' / 铁路 ' + p.rail + '）')
+      if ((p.stableTicks || 0) > 0) {
+        // 刚稳控或抢修后的保护期：温和恢复并清掉陈旧堵塞提示，绝不原地重爆
+        p.stableTicks = Math.max(0, Number(p.stableTicks) - 1)
+        p.industry = clamp0100((p.industry ?? 50) + 2)
+        p.labor = clamp0100((p.labor ?? 50) + 2)
+        p.rail = clamp0100((p.rail ?? 55) + 2)
+        p.loyalty = clamp0100(p.loyalty + (p.score >= 15 ? 2 : 0))
+        if (p.rail >= 48 && /受阻|推迟|积压|停运/.test(p.routeStatus || '')) {
+          p.routeStatus = '代表团专列通行顺畅'
         }
+        continue
+      }
+      const baseDrift = tension >= 75 ? -3 : tension >= 50 ? -2 : tension >= 35 ? -1 : 1
+      const stepDelta = (cur, extra = 0) => {
+        const raw = baseDrift + extra + rand(5) - 2
+        // 低于 25 时社会自我维持韧性减半恶化，避免全联邦指标被永久榨干到个位数死循环
+        return (cur < 25 && raw < 0) ? Math.ceil(raw / 2) : raw
+      }
+      p.industry = clamp0100(p.industry + stepDelta(p.industry))
+      p.labor = clamp0100(p.labor + stepDelta(p.labor))
+      p.rail = clamp0100(p.rail + stepDelta(p.rail, tension >= 75 ? -2 : 0))
+      p.loyalty = clamp0100(p.loyalty + (p.score >= 20 ? 2 : p.score <= -10 ? -2 : 0))
+
+      if (p.rail >= 50 && /受阻|推迟|积压|停运/.test(p.routeStatus || '')) {
+        p.routeStatus = '代表团专列正有序通行'
+      }
+
+      const isStabilizedState = /暂稳|见效|恢复|顺畅/.test(p.crisis || '')
+      const badlyLow = p.labor < 38 || p.industry < 42 || p.rail < 48
+      // 严禁「局势暂稳」100% 重爆；同时控制每 6h 最多并发 2 条新地方急报，防止刷屏
+      if (badlyLow && alerts.length < 2 && rand(100) < (isStabilizedState ? 22 : 28)) {
+        const pool = CRISIS_POOL.filter(c => c !== p.crisis && c !== p.lastCrisis && !recentCrises.has(c))
+        const pickFrom = pool.length ? pool : CRISIS_POOL.filter(c => c !== p.crisis)
+        const nextCrisis = pickFrom[rand(pickFrom.length)]
+        p.lastCrisis = p.crisis
+        p.crisis = nextCrisis
+        recentCrises.add(nextCrisis)
+        p.routeStatus = p.rail < 48 ? '铁路干线局部限速，抢修班组已上岗' : '专列正加急核验通行证'
+        p.score = limit(p.score - 3)
+        alerts.push(p.name + '出现「' + p.crisis + '」（工业 ' + p.industry + ' / 工人 ' + p.labor + ' / 铁路 ' + p.rail + '）')
       }
     }
     if (alerts.length) g.sd.地方与部门票仓[local].倾向 = weighted(g)
@@ -1476,9 +1516,15 @@
     if (crisis.key === 'province' && crisis.prov) {
       const p = (g.provinces || []).find(x => x.name === crisis.prov.name) || crisis.prov
       p.rail = clamp0100((p.rail ?? 60) + relief)
-      p.labor = clamp0100((p.labor ?? 60) + Math.round(relief * 0.7))
-      if (relief > 0) p.crisis = '紧急抢修稳控见效'
-      return p.name + '铁路 ' + (relief >= 0 ? '+' + relief : '−' + Math.abs(relief))
+      p.industry = clamp0100((p.industry ?? 55) + Math.round(relief * 0.75))
+      p.labor = clamp0100((p.labor ?? 60) + Math.round(relief * 0.75))
+      if (relief >= 12) {
+        markProvinceStabilized(p, 2, '紧急抢修稳控见效', p.rail >= 45 ? '抢修通车，代表团专列恢复放行' : '干线分段抢修通车，专列正放行')
+      } else if (relief > 0) {
+        p.crisis = '紧急抢修稳控见效'
+        if (p.rail >= 48) p.routeStatus = '抢修通车，代表团专列恢复放行'
+      }
+      return p.name + '铁路 ' + (relief >= 0 ? '+' + relief : '−' + Math.abs(relief)) + (relief > 0 ? (' / 工业·工人 +' + Math.round(relief * 0.75)) : '')
     }
     w.局势紧张度 = clamp0100((w.局势紧张度 || 0) - relief)
     return '局势紧张度 ' + (relief >= 0 ? '−' + relief : '+' + Math.abs(relief))
@@ -4525,7 +4571,7 @@
     DEPT_SPECS, ensureDepartments, syncDepartments, getDeptCheckBonus, resolveDeptAppointment,
     ensureRedBox, syncRedBox, resolveRedBoxAction,
     BROADCAST_ROUTES, ensureBroadcast, computeBroadcastPower, resolveBroadcast,
-    previewPlenum, MEDAL_SPECS, computeEarnedMedals, execFundOperation,
+    previewPlenum, MEDAL_SPECS, computeEarnedMedals, execFundOperation, markProvinceStabilized,
     isArmedSeat, triggerArmedMidgameGrab, findDesperateArmedRival, syncMidgameGrabs, runRivalCounterPvp
   }
 })
