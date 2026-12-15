@@ -364,6 +364,8 @@
     const { 主席团成员: m, 地方与部门票仓: b } = g.sd
     factions.init(g, names)
     syncDepartments(g)
+    syncRedBox(g)
+    ensureBroadcast(g)
     g.provinces ??= regions.slice(0, 4).map((r, i) => ({
       name: r.name, seats: r.seats, force: forces[i], issue: issues[i], score: b[local].倾向, visits: 0, ...PROVINCE_DEFAULTS[i]
     }))
@@ -1042,17 +1044,67 @@
         w.局势紧张度 = clamp0100(w.局势紧张度 + 8)
         receipts.push('【提前召开紧急全会】第 ' + w.天数 + ' 天仓促召集全会，紧张度 +8，部分代表仓促表态（全会倾向上下浮动 −10）。')
       }
+      // 第 3 大系统：中央全会三阶段决战（对手临场反扑 + 玩家终局王炸底牌 + 七大代表团逐团唱票明细）
+      const plenumRes = applyPlenumShowdown(g, b, roll, receipts, earlyPlenum)
       const split = {}
+      const delegationAdjust = plenumRes.delegationAdjust || {}
       for (const [k, v] of Object.entries(blocs)) {
         if (k === local) continue
-        split[k] = { 席位: v.席位, 倾向: earlyPlenum ? limit(v.倾向 - 10) : v.倾向 }
+        const bonus = (earlyPlenum ? -10 : 0) + (delegationAdjust[k] || 0) + (plenumRes.globalShift || 0)
+        split[k] = { 席位: v.席位, 倾向: limit(v.倾向 + bonus) }
       }
-      for (const p of g.provinces) split[p.name] = { 席位: p.seats, 倾向: earlyPlenum ? limit(p.score - 10) : p.score }
+      for (const p of g.provinces) {
+        const bonus = (earlyPlenum ? -10 : 0) + (delegationAdjust[p.name] || 0) + (plenumRes.globalShift || 0)
+        split[p.name] = { 席位: p.seats, 倾向: limit(p.score + bonus) }
+      }
       g.sd.地方与部门票仓 = split
       let vote
       try { vote = run('@vote(' + (earlyPlenum ? '提前紧急追认接班人' : '追认接班人') + ',范围=全会)') } finally { g.sd.地方与部门票仓 = blocs }
+      // 构造 7 大代表团逐团唱票演出清单，精确对齐最终总票数
+      const rawTally = Object.entries(split).map(([dName, dv]) => {
+        const seats = Number(dv.席位 || 0)
+        const ratio = Math.max(0.08, Math.min(0.95, 0.5 + Number(dv.倾向 || 0) / 145))
+        return { name: dName, seats, score: Number(dv.倾向 || 0), yes: Math.round(seats * ratio) }
+      })
+      const targetYes = Math.max(0, Math.min(120, Number(vote.yes ?? 0)))
+      let sumYes = rawTally.reduce((acc, x) => acc + x.yes, 0)
+      let guardLoop = 0
+      while (sumYes !== targetYes && guardLoop++ < 140) {
+        const diff = targetYes > sumYes ? 1 : -1
+        rawTally.sort((a, c) => diff > 0 ? (c.score - a.score) : (a.score - c.score))
+        const pick = rawTally.find(x => diff > 0 ? x.yes < x.seats : x.yes > 0)
+        if (!pick) break
+        pick.yes += diff
+        sumYes += diff
+      }
+      const delegations = rawTally.map(x => ({
+        name: x.name,
+        seats: x.seats,
+        yes: x.yes,
+        no: Math.max(0, x.seats - x.yes),
+        score: x.score,
+        swingNote: x.yes >= Math.ceil(x.seats * 0.6) ? '明确倒向我方' : x.yes <= Math.floor(x.seats * 0.4) ? '强烈抵制/观望' : '现场剧烈摇摆'
+      }))
+      g.lastPlenumReport = {
+        turn: g.turn + 1,
+        day: w.天数,
+        time: w.时刻,
+        earlyPlenum,
+        baseEstYes: plenumRes.baseEstYes,
+        rivalLeader: plenumRes.rivalLeader,
+        rivalAttack: plenumRes.rivalAttack,
+        trumpId: plenumRes.trumpId,
+        trumpLabel: plenumRes.trumpLabel,
+        trumpOutcome: plenumRes.trumpOutcome,
+        globalShift: plenumRes.globalShift,
+        yes: targetYes,
+        no: Math.max(0, 120 - targetYes),
+        passed: !!vote.passed,
+        comeback: !!(vote.passed && plenumRes.baseEstYes < 61),
+        delegations
+      }
       g.ratified = vote.passed
-      g.sessions.push({ ...vote, detail: receipts.at(-1), turn: g.turn + 1, day: w.天数, time: w.时刻 })
+      g.sessions.push({ ...vote, detail: receipts.at(-1), turn: g.turn + 1, day: w.天数, time: w.时刻, plenum: g.lastPlenumReport })
     }
   }
 
@@ -1113,6 +1165,8 @@
     for (const p of g.provinces) p.score = limit(p.score + delta)
     b.倾向 = weighted(g)
     syncDepartments(g)
+    syncRedBox(g)
+    ensureBroadcast(g)
   }
 
   function privateView(g, n) {
@@ -2124,35 +2178,46 @@
       }
     }
 
-    // 生成主席团其余 6 席专属后日谈
+    // 生成主席团其余 6 席专属 1975–1985 十年后日谈（附带差分立绘神态锚点 exprMood）
     const won = ending.tier === 'S' || ending.tier === 'A' || ending.tier === 'B'
     const epilogues = Object.entries(m).map(([n, a]) => {
       const short = n.split('·').at(-1)
-      let fate = '留任观望', detail = ''
+      let fate = '留任观望', detail = '', exprMood = 'calm'
       if (n === coupLeader && coupRes === 'lost') {
-        fate = '政变掌权'; detail = '以「国家紧急状态委员会」核心身份接管首都实权，改写了后维尔纳时代的走向。'
+        fate = '政变掌权'; exprMood = 'smirk'; detail = '1975 年以「国家紧急状态委员会」核心身份接管首都实权，改写了后维尔纳时代十年的铁腕走向。'
       } else if (n === coupLeader && coupRes === 'defeated') {
-        fate = '叛乱清算'; detail = '午夜政变败露后被剥夺全部党政军职务，移交特别法庭秘密审讯。'
+        fate = '叛乱清算'; exprMood = 'detained'; detail = '午夜政变败露后被剥夺全部党政军职务，1976 年秘密公审定罪，余生幽禁于北部冻原特殊疗养院。'
       } else if (a.状态 !== '在任') {
-        fate = '隔离审查'; detail = '国丧结束前即遭停职隔离，其在中枢经营多年的派系网络被迅速拆解。'
+        fate = '隔离审查'; exprMood = 'detained'; detail = '国丧结束前即遭停职隔离，其派系网络在 1975–1977 年的干部轮岗中被彻底拆解，晚年被安置在郊外农场撰写未公开回忆录。'
       } else if (won && g.pacts?.[n]) {
-        fate = '入阁共治'; detail = '作为你的核心执政盟友保留并扩大了系统话语权，在新一届主席团中举足轻重。'
+        fate = '入阁共治'; exprMood = 'smirk'; detail = '作为你的核心执政盟友在 1975 年改组中获任要职，此后十年与你共同主导联邦大政，成为新秩序的股肱支柱。'
       } else if (won && g.restraints?.[n]) {
-        fate = '架空受控'; detail = '虽保住席位名义，但核心权限被主席团联署决议牢牢锁死，沦为礼仪性陪衬。'
+        fate = '架空受控'; exprMood = 'tense'; detail = '虽保留主席团虚衔体面，但人事与签批权被联署决议牢牢锁死，1978 年主动申请转任荣誉顾问体面退隐。'
       } else if (won && n === '帕维尔·斯通' && regionalCrisis) {
-        fate = '地方坐大'; detail = '借四大加盟共和国的工业与铁路筹码在华盛顿之外形成事实割据，持续向中枢施压。'
+        fate = '地方坐大'; exprMood = 'angry'; detail = '凭借四大加盟共和国的工业与铁路命脉在华盛顿之外形成事实割据，直至 1982 年中央与地方签署新财政分权协定。'
       } else if (won && a.对玩家态度 <= -15) {
-        fate = '潜伏待变'; detail = '在全会投票后被迫表面服从，却仍在原系统内保留班底，静待你执政后的第一场危机。'
+        fate = '潜伏待变'; exprMood = 'angry'; detail = '全会投票后表面宣誓效忠，却在原系统内暗保旧部人脉，直至 1980 年代初期仍在暗中等待你的政策失误。'
       } else if (!won && a.威信 >= 68) {
-        fate = '趁势扩张'; detail = '在你出局或僵局之际迅速收编摇摆票仓，成为下一轮角逐的最大受益者。'
+        fate = '趁势扩张'; exprMood = 'smirk'; detail = '在你出局或僵局之际迅速收编摇摆票仓，在 1975 年春季特别全会上成为新一轮权力洗牌的最大赢家。'
       } else {
-        fate = '明哲保身'; detail = '在新旧交替的风暴中成功保全自身与派系体面，继续担任主席团常规委员。'
+        fate = '明哲保身'; exprMood = 'calm'; detail = '在 1974 年的风暴中精准拿捏进退分寸，成功保全自身与老部下体面，安稳留任至 1980 年代初荣休。'
       }
-      return { name: n, short, fate, detail, attitude: a.对玩家态度, status: a.状态 }
+      return { name: n, short, fate, detail, attitude: a.对玩家态度, status: a.状态, exprMood }
     })
+
+    // 国家十年编年史（1975 / 1979 / 1985）+ 主角评语 + 棋子去向 + 冷战历史勋章
+    const rb = g.redBox || {}
+    const decadeChronicle = buildDecadeChronicle(g, ending, won, regionalCrisis, foreignCrisis, rb)
+    const pawnFates = buildPawnFates(g, won)
+    const earnedMedals = computeEarnedMedals(g, ending)
 
     ending.legacyTags = legacyTags
     ending.epilogues = epilogues
+    ending.decadeChronicle = decadeChronicle
+    ending.pawnFates = pawnFates
+    ending.earnedMedals = earnedMedals
+    ending.heroName = h.姓名
+    ending.daysUsed = w.天数 || 7
     g.ending = ending
     g.end = ending.title
     return ending
@@ -3572,6 +3637,502 @@
     return { ok: true, passed, title, yes, no, abstain, threshold, dept: sp, isSelf, targetHolder }
   }
 
+  // =========================================================================
+  // 系统 #2：红匣子三方密钥争夺 & 遗嘱篡改（The Red Box Three-Key Mechanism）
+  // =========================================================================
+  function ensureRedBox(g) {
+    if (!g) return null
+    if (!g.redBox || !g.redBox.keys) {
+      g.redBox = {
+        keys: {
+          presidium: { id: 'presidium', name: '第一钥 · 主席团法统铜钥', holder: '书记处 / 主席团授权 / 一号官邸总管', owned: false, source: '' },
+          military:  { id: 'military',  name: '第二钥 · 总参战备铁钥',   holder: '总参谋长曼宁 / 军委 / 克劳斯', owned: false, source: '' },
+          security:  { id: 'security',  name: '第三钥 · 保卫部机要金钥', holder: '国家保卫部 / 凯恩 / 内卫旅克鲁格', owned: false, source: '' }
+        },
+        status: 'sealed', // 'sealed' | 'opened_original' | 'forged_success' | 'forged_exposed'
+        openedDay: 0,
+        forged: false,
+        note: ''
+      }
+    }
+    return g.redBox
+  }
+
+  function syncRedBox(g) {
+    if (!g?.sd) return null
+    const rb = ensureRedBox(g)
+    const h = g.sd.主角, m = g.sd.主席团成员 || {}, depts = g.departments || {}, pawns = g.recruitedPawns || {}
+    const heroName = h?.姓名 || ''
+    const ownsDept = id => depts[id]?.holder === heroName && (depts[id]?.mode === 'native' || depts[id]?.mode === 'concurrent')
+
+    // 第一钥：主席团授权 / 执掌书记处 / 收编一号官邸总管韦伯 / 格雷戈里同盟
+    const k1 = rb.keys.presidium
+    if (g.auth) { k1.owned = true; k1.source = '主席团多数授权移交' }
+    else if (ownsDept('secretariat')) { k1.owned = true; k1.source = '中央书记处本职/兼任掌管' }
+    else if (pawns['奥托·韦伯']) { k1.owned = true; k1.source = '一号官邸总管韦伯暗交' }
+    else if (g.pacts?.['亚历山德拉·格雷戈里']) { k1.owned = true; k1.source = '格雷戈里同盟协办' }
+    else if (rb.status === 'sealed') { k1.owned = false; k1.source = '尚未掌握（需主席团授权 / 书记处 / 收编韦伯）' }
+
+    // 第二钥：收编总参谋长曼宁 / 执掌军委或近卫集群 / 与克劳斯同盟或态度>=45
+    const k2 = rb.keys.military
+    const klaus = m['海因里希·克劳斯']
+    if (pawns['理查德·曼宁']) { k2.owned = true; k2.source = '总参谋长曼宁核验交付' }
+    else if (ownsDept('military') || ownsDept('guards')) { k2.owned = true; k2.source = '军方系统实权掌管' }
+    else if (klaus && klaus.状态 === '在任' && (g.pacts?.['海因里希·克劳斯'] || (klaus.对玩家态度 || 0) >= 45)) { k2.owned = true; k2.source = '克劳斯元帅副署核验' }
+    else if (rb.status === 'sealed') { k2.owned = false; k2.source = '尚未掌握（需收编曼宁 / 执掌军系 / 克劳斯≥45）' }
+
+    // 第三钥：凯恩遭隔离审查收缴 / 执掌保卫部 / 收编内卫旅克鲁格 / 与凯恩同盟
+    const k3 = rb.keys.security
+    const kane = m['露西娅·凯恩']
+    if (ownsDept('security')) { k3.owned = true; k3.source = '国家保卫部实权掌管' }
+    else if (kane && kane.状态 !== '在任') { k3.owned = true; k3.source = '保卫部审查收缴入库' }
+    else if (pawns['马丁·克鲁格']) { k3.owned = true; k3.source = '内卫旅团长克鲁格暗取' }
+    else if (g.pacts?.['露西娅·凯恩']) { k3.owned = true; k3.source = '凯恩同盟移交副本' }
+    else if (rb.status === 'sealed') { k3.owned = false; k3.source = '尚未掌握（需执掌保卫部 / 双规凯恩 / 收编克鲁格）' }
+
+    rb.ownedCount = [k1, k2, k3].filter(k => k.owned).length
+    rb.canOpenOfficial = rb.status === 'sealed' && rb.ownedCount >= 3
+    rb.canForge = rb.status === 'sealed' && rb.ownedCount >= 2 && (ownsDept('secretariat') || ownsDept('propaganda') || !!pawns['克莱尔·温斯顿'] || !!pawns['奥托·韦伯'])
+    return rb
+  }
+
+  function resolveRedBoxAction(g, mode, roll, receipts = []) {
+    const rb = syncRedBox(g)
+    const s = g.sd, h = s.主角, pr = h.政治资源, w = s.世界状态, m = s.主席团成员, blocs = s.地方与部门票仓
+    if (rb.status !== 'sealed') return { ok: false, reason: '红匣子已经启封处置完毕，无法重复启封。' }
+
+    if (mode === 'forge') {
+      if (!rb.canForge) return { ok: false, reason: '暗中篡改遗嘱须至少持有 2 把红匣子密钥，并执掌书记处/宣传部或收编温斯顿/韦伯。' }
+      const pawns = g.recruitedPawns || {}
+      let forgeDc = 16
+      const helpers = []
+      if (pawns['克莱尔·温斯顿']) { forgeDc -= 2; helpers.push('温斯顿暗换钢印') }
+      if (pawns['奥托·韦伯']) { forgeDc -= 2; helpers.push('韦伯提供原笔迹底稿') }
+      if (pawns['塞缪尔·布鲁克斯']) { forgeDc -= 1; helpers.push('布鲁克斯封锁内参风声') }
+      const ok = roll('机密', Math.max(10, forgeDc))
+      if (ok) {
+        rb.status = 'forged_success'
+        rb.forged = true
+        rb.openedDay = w.天数
+        rb.note = '已秘密改写维尔纳红匣子遗嘱正文，将你确立为「唯一法统接班人」（' + (helpers.join(' / ') || '孤身密室作假') + '）。'
+        pr.合法性 = Math.min(100, (pr.合法性 || 0) + 18)
+        pr.政治资本 = Math.min(100, (pr.政治资本 || 0) + 10)
+        for (const [k, v] of Object.entries(blocs || {})) v.倾向 = limit((v.倾向 || 0) + 16)
+        for (const p of g.provinces || []) p.score = limit((p.score || 0) + 14)
+        grantVerifiedDossier(g, '红匣子·先主席指定接班遗嘱（改写本）', Object.keys(m)[0], '经秘密置换钢印与笔迹而成的「维尔纳指定接班人绝密遗嘱」，在全会与主席团具有一锤定音的法统威慑。', '红匣子密室改写', '维尔纳死亡延误疑云', 4, 96)
+        receipts.push('【红匣子惊天换诏 · 篡改成功！】依托' + (helpers.join('与') || '精密仿制') + '，你成功改写了维尔纳红匣子遗嘱正文！合法性 +18、政治资本 +10、全部票仓与四省倾向 +14~16！')
+      } else {
+        rb.status = 'forged_exposed'
+        rb.forged = true
+        rb.openedDay = w.天数
+        rb.note = '暗中篡改红匣子遗嘱时纸墨与火漆破绽当场败露，引发中枢轩然大波！'
+        pr.合法性 = Math.max(0, (pr.合法性 || 0) - 24)
+        w.局势紧张度 = clamp0100((w.局势紧张度 || 0) + 20)
+        for (const [n, a] of Object.entries(m)) {
+          if (a.状态 === '在任' && !g.pacts?.[n]) a.对玩家态度 = limit((a.对玩家态度 || 0) - 22)
+        }
+        s.待处理事件 = '【伪造遗嘱败露】你在红匣子遗嘱上的篡改痕迹遭当场识破，主席团炸锅，必须立刻稳控局势！'
+        receipts.push('【红匣子篡改败露 · 重大反噬！】钢印与墨迹破绽被当场识破！我方合法性 −24、局势紧张度 +20、所有未结盟委员态度 −22！')
+      }
+      sync(g)
+      return { ok: true, mode: 'forge', succeeded: ok, status: rb.status }
+    }
+
+    // 路线 A：三钥合法启封原始遗嘱
+    if (!rb.canOpenOfficial) return { ok: false, reason: '合法启封红匣子须集齐全部 3 把核验密钥（当前 ' + rb.ownedCount + '/3）。' }
+    rb.status = 'opened_original'
+    rb.forged = false
+    rb.openedDay = w.天数
+    rb.note = '第 ' + w.天数 + ' 天在主席团见证下三钥合法启封维尔纳红匣子，宣读原始政治遗嘱正本，法统大义归位。'
+    pr.合法性 = Math.min(100, (pr.合法性 || 0) + 14)
+    pr.政治资本 = Math.min(100, (pr.政治资本 || 0) + 10)
+    for (const [k, v] of Object.entries(blocs || {})) v.倾向 = limit((v.倾向 || 0) + 10)
+    for (const p of g.provinces || []) p.score = limit((p.score || 0) + 10)
+    for (const a of Object.values(m)) {
+      if (a.状态 === '在任') a.阴谋进度 = Math.max(0, (a.阴谋进度 || 0) - 10)
+    }
+    grantVerifiedDossier(g, '维尔纳红匣子原始遗嘱正本', '凯恩', '三钥合法启封所得的维尔纳原始政治遗嘱：严厉警告任何强力部门不得凌驾于主席团集体领导之上，并要求彻查异常封锁。', '三方核验红匣子正本', '维尔纳死亡延误疑云', 4, 98)
+    receipts.push('【三钥合璧 · 合法启封红匣子！】三把核验密钥同时旋开，维尔纳原始政治遗嘱响彻联邦大厦！合法性 +14、政治资本 +10、全部票仓与四省倾向 +10、在任政敌阴谋 −10，获 98% 铁证《维尔纳红匣子原始遗嘱正本》！')
+    sync(g)
+    return { ok: true, mode: 'official', succeeded: true, status: rb.status }
+  }
+
+  // =========================================================================
+  // 系统 #5：全联邦电视 / 广播实况讲话（National Broadcast System）
+  // =========================================================================
+  const BROADCAST_ROUTES = {
+    iron_order: {
+      id: 'iron_order',
+      name: '铁腕维稳 · 紧急秩序演说',
+      summary: '以中枢铁腕号令全联邦恢复纪律，强力压制瓦尔登工潮与幕后阴谋，但会推高紧张度。',
+      needsTarget: false
+    },
+    people_reform: {
+      id: 'people_reform',
+      name: '温和民生 · 配给与地方留成宣言',
+      summary: '向全联邦承诺死保面包配给与地方财政留成，大涨合法性与四省倾向，但耗费 6 秘密资金。',
+      needsTarget: false
+    },
+    expose_rival: {
+      id: 'expose_rival',
+      name: '点名批判 · 公开清算指定政敌',
+      summary: '在数千万观众面前点名揭露一名在任政敌的越权行径，重创其威信与阴谋（持有其核验卷宗威力倍增）。',
+      needsTarget: true
+    },
+    external_rally: {
+      id: 'external_rally',
+      name: '爱国动员 · 白令海强硬示威讲话',
+      summary: '将国内视线引向白令海前线，大涨军方代表团与政治资本，但推高罗斯拉维亚战备。',
+      needsTarget: false
+    }
+  }
+
+  function ensureBroadcast(g) {
+    if (!g) return null
+    if (!g.broadcast) {
+      g.broadcast = { usedCount: 0, maxUses: 2, lastDay: 0, history: [] }
+    }
+    return g.broadcast
+  }
+
+  function computeBroadcastPower(g) {
+    const h = g.sd?.主角, pr = h?.政治资源 || {}, depts = g.departments || {}, pawns = g.recruitedPawns || {}
+    const heroName = h?.姓名 || ''
+    let mult = 1.0
+    const boosts = []
+    if (depts.propaganda?.holder === heroName && (depts.propaganda.mode === 'native' || depts.propaganda.mode === 'concurrent')) {
+      mult += 0.25; boosts.push('执掌中央宣传部 +25%')
+    }
+    const tower = (g.wargameNodes || []).find(n => n.name === '广播塔')
+    if (tower && tower.owner === '进攻部队') {
+      mult += 0.25; boosts.push('掌控中央广播塔 +25%')
+    }
+    if (pawns['塞缪尔·布鲁克斯']) {
+      mult += 0.25; boosts.push('《真理灯塔报》总编协同 +25%')
+    }
+    if ((pr.合法性 || 0) >= 65) {
+      mult += 0.15; boosts.push('高法理声望 +15%')
+    }
+    return { mult: Math.round(mult * 100) / 100, boosts }
+  }
+
+  function resolveBroadcast(g, routeId, targetName, receipts = []) {
+    const bc = ensureBroadcast(g)
+    const s = g.sd, h = s.主角, pr = h.政治资源, w = s.世界状态, m = s.主席团成员, ext = s.境外态势 || {}, blocs = s.地方与部门票仓
+    const route = BROADCAST_ROUTES[routeId]
+    if (!route) return { ok: false, reason: '请选择有效的全国讲话定调路线。' }
+    if ((w.天数 || 1) < 2) return { ok: false, reason: '国丧第一天仍在筹备治丧通告，第 2 天起方可发起全联邦实况广播讲话。' }
+    if (bc.usedCount >= bc.maxUses) return { ok: false, reason: '本局 2 次全国实况广播讲话额度已全部用尽。' }
+    if (bc.lastDay && (w.天数 - bc.lastDay) < 2) return { ok: false, reason: '全国广播通道冷却中，须间隔至少 2 天（第 ' + (bc.lastDay + 2) + ' 天起）方可再次讲话。' }
+
+    const power = computeBroadcastPower(g)
+    const sc = n => Math.round(n * power.mult)
+    const reactions = []
+
+    if (routeId === 'iron_order') {
+      ext.瓦尔登工潮 = clamp0100((ext.瓦尔登工潮 || 0) - sc(18))
+      w.局势紧张度 = clamp0100((w.局势紧张度 || 0) + 8)
+      if (blocs['军方代表团']) blocs['军方代表团'].倾向 = limit(blocs['军方代表团'].倾向 + sc(10))
+      if (blocs['中央党务系统']) blocs['中央党务系统'].倾向 = limit(blocs['中央党务系统'].倾向 + sc(10))
+      for (const a of Object.values(m)) {
+        if (a.状态 === '在任') a.阴谋进度 = Math.max(0, (a.阴谋进度 || 0) - sc(10))
+      }
+      reactions.push('十月重工与沿海港口急电：戒严通告播发后，罢工串联迅速降温（瓦尔登工潮 −' + sc(18) + '）。')
+      reactions.push('国防部与党务代表团表态支持铁腕秩序（各倾向 +' + sc(10) + '），首都街头气氛骤然收紧（紧张度 +8）。')
+    } else if (routeId === 'people_reform') {
+      pr.秘密资金 = Math.max(0, (pr.秘密资金 || 0) - 6)
+      pr.合法性 = Math.min(100, (pr.合法性 || 0) + sc(10))
+      w.局势紧张度 = clamp0100((w.局势紧张度 || 0) - sc(8))
+      for (const p of g.provinces || []) {
+        p.score = limit((p.score || 0) + sc(12))
+        p.loyalty = clamp0100((p.loyalty || 50) + sc(8))
+      }
+      blocs[local].倾向 = weighted(g)
+      reactions.push('四大加盟共和国联名回电：基层面包配给与留成承诺广受欢呼（四省倾向 +' + sc(12) + ' / 忠诚 +' + sc(8) + '）。')
+      reactions.push('华盛顿市民街头恐慌情绪显著回落（合法性 +' + sc(10) + '，紧张度 −' + sc(8) + '，拨付应急资金 6）。')
+    } else if (routeId === 'expose_rival') {
+      if (!targetName || !m[targetName] || m[targetName].状态 !== '在任') {
+        return { ok: false, reason: '请选择一名在任主席团委员作为公开点名批判对象。' }
+      }
+      const hasProof = Object.values(h.机密档案库 || {}).some(f => f.目标 === targetName && f.已核验 && !f.伪造确认 && !f.已销毁)
+      const hitMult = hasProof ? 1.35 : 1.0
+      const pDrop = Math.round(sc(16) * hitMult)
+      const sDrop = Math.round(sc(12) * hitMult)
+      m[targetName].威信 = Math.max(0, (m[targetName].威信 || 50) - pDrop)
+      m[targetName].阴谋进度 = Math.max(0, (m[targetName].阴谋进度 || 0) - sDrop)
+      m[targetName].对玩家态度 = limit((m[targetName].对玩家态度 || 0) - 22)
+      pr.合法性 = Math.min(100, (pr.合法性 || 0) + sc(6))
+      adjustFear(g, targetName, 14, 4)
+      reactions.push('全国电台同步播报对 ' + targetName + ' 的路线批判' + (hasProof ? '（并附播已核验铁证摘要，杀伤暴增！）' : '') + '：对方威信 −' + pDrop + '、阴谋 −' + sDrop + '！')
+      reactions.push('我方掌握舆论主动权（合法性 +' + sc(6) + '），' + targetName.split('·').at(-1) + '当场震怒（态度 −22）。')
+    } else if (routeId === 'external_rally') {
+      ext.罗斯拉维亚战备 = clamp0100((ext.罗斯拉维亚战备 || 0) + 10)
+      w.局势紧张度 = clamp0100((w.局势紧张度 || 0) + 6)
+      pr.政治资本 = Math.min(100, (pr.政治资本 || 0) + sc(8))
+      if (blocs['军方代表团']) blocs['军方代表团'].倾向 = limit(blocs['军方代表团'].倾向 + sc(16))
+      for (const p of g.provinces || []) {
+        if (p.name.includes('五大湖') || p.name.includes('太平洋')) p.score = limit((p.score || 0) + sc(8))
+      }
+      blocs[local].倾向 = weighted(g)
+      reactions.push('太平洋舰队与近卫军官兵通电请战（军方代表团 +' + sc(16) + '、政治资本 +' + sc(8) + '）。')
+      reactions.push('罗斯拉维亚远东司令部随即提高戒备级别（白令海战备 +10、紧张度 +6）。')
+    }
+
+    bc.usedCount += 1
+    bc.lastDay = w.天数
+    const entry = {
+      day: w.天数,
+      turn: (g.turn || 0) + 1,
+      route: routeId,
+      title: route.name,
+      target: targetName || '',
+      power: power.mult,
+      boosts: power.boosts,
+      reactions
+    }
+    bc.history = [...(bc.history || []), entry].slice(-6)
+    receipts.push('【全联邦电视/广播实况讲话 · ' + route.name + '（声量 ' + Math.round(power.mult * 100) + '%）】' + reactions.join(' '))
+    sync(g)
+    return { ok: true, entry }
+  }
+
+  // =========================================================================
+  // 系统 #3：第 7 天（及第 5–6 天）中央全会三阶段决战预览与底牌博弈
+  // =========================================================================
+  function previewPlenum(g) {
+    const s = g.sd, h = s.主角, pr = h.政治资源 || {}, w = s.世界状态, m = s.主席团成员 || {}, blocs = s.地方与部门票仓 || {}
+    const earlyPlenum = (w.天数 || 1) < 7
+    const delegations = []
+    let estYes = 0
+    for (const [k, v] of Object.entries(blocs)) {
+      if (k === local) continue
+      const score = limit((v.倾向 || 0) - (earlyPlenum ? 10 : 0))
+      const yes = Math.round((v.席位 || 0) * Math.max(0.08, Math.min(0.95, 0.5 + score / 145)))
+      estYes += yes
+      delegations.push({ name: k, seats: v.席位, score, estYes: yes })
+    }
+    for (const p of g.provinces || []) {
+      const score = limit((p.score || 0) - (earlyPlenum ? 10 : 0))
+      const yes = Math.round((p.seats || 0) * Math.max(0.08, Math.min(0.95, 0.5 + score / 145)))
+      estYes += yes
+      delegations.push({ name: p.name, seats: p.seats, score, estYes: yes })
+    }
+
+    // 找出头号竞选对手（在任、未结盟且威信最高）
+    const activeRivals = Object.entries(m)
+      .filter(([n, a]) => a.状态 === '在任' && !g.pacts?.[n])
+      .sort((a, b) => ((b[1].威信 || 50) - (b[1].对玩家态度 || 0) * 0.4) - ((a[1].威信 || 50) - (a[1].对玩家态度 || 0) * 0.4))
+    const topRival = activeRivals[0]?.[0] || ''
+    const rivalAttack = topRival
+      ? topRival.split('·').at(-1) + ' 准备在全会质询环节发难，质疑你的' + ((pr.合法性 || 0) < 60 ? '程序合法性' : (w.局势紧张度 || 0) >= 65 ? '高压戒严手段' : '执政根基与地方稳控') + '（预计撬走 6~10 票）'
+      : '主席团内强敌均已清除或结盟，仅余部分摇摆地方代表在观望你的施政纲领。'
+
+    const rb = syncRedBox(g)
+    const verifiedFiles = Object.entries(h.机密档案库 || {})
+      .filter(([, f]) => !f.已使用 && !f.已销毁 && f.已核验 && !f.伪造确认)
+      .sort((a, b) => (b[1].可信度 || 0) - (a[1].可信度 || 0))
+    const bestFile = verifiedFiles[0]?.[0] || ''
+
+    const trumps = [
+      {
+        id: 'trump_redbox',
+        name: '当庭宣读维尔纳红匣子遗嘱',
+        available: rb.status === 'opened_original' || rb.status === 'forged_success',
+        reason: rb.status === 'sealed' ? '须先启封红匣子（3 钥合法启封或 2 钥篡改）' : rb.status === 'forged_exposed' ? '遗嘱篡改已败露，无法使用' : '已启封可用！全会法统大义震慑全场',
+        effect: '全会全团倾向大幅提振（预估逆转 +10~14 票）'
+      },
+      {
+        id: 'trump_dossier',
+        name: '终局甩出已核验王炸铁证',
+        available: !!bestFile,
+        reason: bestFile ? '将当场公开《' + bestFile + '》直击对手要害' : '档案库暂无未公开的已核验卷宗',
+        effect: '彻底压垮对手质询，夺回摇摆代表（预估 +9~13 票）'
+      },
+      {
+        id: 'trump_cabinet',
+        name: '临场许诺「部长会议 / 地方留成」换倒戈',
+        available: (pr.政治资本 || 0) >= 10 || (pr.秘密资金 || 0) >= 10,
+        reason: '耗费 10 政治资本（不足则扣 10 秘密资金）定向收编摇摆团',
+        effect: '强制拉拢最摇摆的两个代表团翻红（预估 +8~12 票，附加妥协条款）'
+      },
+      {
+        id: 'trump_appeal',
+        name: '脱稿法统演说 · 诉诸 1933 元勋传统',
+        available: true,
+        reason: '无资源门槛，发起终局「威望」高燃检定（DC 13）',
+        effect: '检定成功全场起立鼓掌（预估 +7~11 票），失败则稳守基本盘'
+      }
+    ]
+
+    return { earlyPlenum, estYes, gap: Math.max(0, 61 - estYes), delegations, rivalLeader: topRival, rivalAttack, bestFile, trumps }
+  }
+
+  function applyPlenumShowdown(g, b, roll, receipts = [], earlyPlenum = false) {
+    const pv = previewPlenum(g)
+    const s = g.sd, h = s.主角, pr = h.政治资源, m = s.主席团成员
+    const trumpId = String(b?.plenumTrump || 'trump_appeal')
+    const delegationAdjust = {}
+    let globalShift = 0
+    let trumpLabel = '脱稿法统演说'
+    let trumpOutcome = ''
+
+    // 头号对手先在全会质询压低票仓
+    if (pv.rivalLeader) {
+      globalShift -= 8
+      receipts.push('【全会阶段① · 对手发难】' + pv.rivalAttack + '（全会初始风向 −8）。')
+    }
+
+    if (trumpId === 'trump_redbox' && (g.redBox?.status === 'opened_original' || g.redBox?.status === 'forged_success')) {
+      trumpLabel = g.redBox.forged ? '宣读红匣子指定接班遗嘱（密改本）' : '宣读维尔纳红匣子原始遗嘱'
+      globalShift += g.redBox.forged ? 26 : 22
+      trumpOutcome = '红匣子遗嘱震慑全场 120 席代表，对手质询瞬间瓦解（全会风向 +' + (g.redBox.forged ? 26 : 22) + '）！'
+    } else if (trumpId === 'trump_dossier' && pv.bestFile && h.机密档案库?.[pv.bestFile]) {
+      const f = h.机密档案库[pv.bestFile]
+      f.已使用 = true; f.状态 = '已公开'
+      trumpLabel = '当场甩出绝密铁证《' + pv.bestFile + '》'
+      globalShift += 20
+      if (f.目标 && m[f.目标]) m[f.目标].威信 = Math.max(0, (m[f.目标].威信 || 50) - 18)
+      trumpOutcome = '铁证当庭投影公映，全场哗然，对手阵营当场分裂（全会风向 +20）！'
+    } else if (trumpId === 'trump_cabinet' && ((pr.政治资本 || 0) >= 10 || (pr.秘密资金 || 0) >= 10)) {
+      if ((pr.政治资本 || 0) >= 10) pr.政治资本 -= 10
+      else pr.秘密资金 -= 10
+      trumpLabel = '临场许诺内阁与地方财政特许'
+      const sortedSwing = [...pv.delegations].sort((a, c) => Math.abs(a.score) - Math.abs(c.score)).slice(0, 2)
+      sortedSwing.forEach(d => { delegationAdjust[d.name] = 28 })
+      globalShift += 10
+      g.motion ??= { title: '全会接班协议', clauses: [] }
+      g.motion.clauses = [...(g.motion.clauses || []), '全会临场财政与内阁席位特许承诺']
+      trumpOutcome = '成功策反摇摆代表团「' + sortedSwing.map(d => d.name).join('、') + '」整团临场倒戈！'
+    } else {
+      trumpLabel = '脱稿法统演说 · 诉诸 1933 元勋传统'
+      const ok = roll('威望', 13)
+      if (ok) {
+        globalShift += 18
+        trumpOutcome = '演说铿锵有力、赢得全场经久不息的掌声，摇摆代表纷纷倒向我方（全会风向 +18）！'
+      } else {
+        globalShift += 4
+        trumpOutcome = '演说虽稳住了核心基本盘，但未能彻底打消保守代表疑虑（全会风向 +4）。'
+      }
+    }
+
+    receipts.push('【全会阶段② · 终局底牌·' + trumpLabel + '】' + trumpOutcome)
+    return {
+      baseEstYes: pv.estYes,
+      rivalLeader: pv.rivalLeader,
+      rivalAttack: pv.rivalAttack,
+      trumpId,
+      trumpLabel,
+      trumpOutcome,
+      globalShift,
+      delegationAdjust
+    }
+  }
+
+  // =========================================================================
+  // 系统 #6：《1975–1985 十年后日谈》编年史、棋子去向与 12 枚冷战历史勋章
+  // =========================================================================
+  function buildDecadeChronicle(g, ending, won, regionalCrisis, foreignCrisis, rb) {
+    const h = g.sd.主角, short = h.姓名.split('·').at(-1), faction = h.派系 || '中枢派系'
+    if (!won) {
+      return [
+        { year: '1975 · 权力洗牌', text: '国丧落幕后的华盛顿迅速完成新一轮人事清洗。你的派系文件被封存入灰楼地下档案库，旧部或被调往边疆矿区，或被迫签下立场检讨。' },
+        { year: '1979 · 体制阵痛', text: '失去平衡的联邦中枢在能源配给与四大加盟共和国分权争执中反复震荡，1974 年那七个雪夜成了党史学者讳莫如深的转折点。' },
+        { year: '1985 · 历史回响', text: '十年后解密的内部简报重新提及' + short + '的名字——有人叹息一步之差，也有人认为那场风暴从维尔纳倒下的凌晨 03:17 起便已注定。' }
+      ]
+    }
+    const y1975 = rb.status === 'forged_success'
+      ? '凭借「红匣子遗嘱」的至高法统，' + short + '在 1975 年春雷厉风行完成部长会议与书记处大改组；只有极少数知情者被永远封口，密匣原件沉入最高绝密保险库。'
+      : rb.status === 'opened_original'
+        ? '在三方密钥启封的维尔纳原始遗嘱加持下，' + short + '于 1975 年平稳完成政权交接，' + faction + '迅速确立核心施政路线。'
+        : short + '正式入主联邦大厦最高办公室，1975 年起依据全会纲领重塑中枢权力格局，逐步消化七日国丧留下的派系裂痕。'
+    const y1979 = regionalCrisis
+      ? '1979 年，五大湖与外围加盟共和国爆发激烈的财政留成博弈，华盛顿被迫签署《新联邦分权协定》，勉强维系住名义上的统一版图。'
+      : foreignCrisis
+        ? '1979 年，白令海冰线与欧陆工潮再度掀起冷战寒流，联邦依靠重工业战备体制硬生生顶住外部封锁，但国内消费品配给长期紧绷。'
+        : '1979 年，四大加盟共和国铁路网与工业联合体步入稳定期，华盛顿借着和平过渡红利启动了五年统筹规划，社会秩序趋于稳固。'
+    const y1985 = ending.tier === 'S'
+      ? '1985 年，后世史家将这十年称为「' + short + '黄金十年」——那场 1974 年冬夜的七日权力真空，终以铁腕与法统的双重胜利载入新大陆联邦正史。'
+      : ending.tier === 'A'
+        ? '1985 年，主席团集体领导制度历经十年考验得以延续，联邦避免了血腥内耗，却也始终在多派妥协的钢丝上谨慎前行。'
+        : '1985 年，尽管' + short + '稳坐最高位十年，但戒严惯性与派系暗流始终如影随形，新一代中枢接班人的暗战又在红木长桌下悄然酝酿。'
+    return [
+      { year: '1975 · 新政奠基', text: y1975 },
+      { year: '1979 · 十年拐点', text: y1979 },
+      { year: '1985 · 史笔定评', text: y1985 }
+    ]
+  }
+
+  const PAWN_EPILOGUE_MAP = {
+    '亚瑟·霍普金斯': ['升任中央卫生与保健委员会第一副主席，获准将全家迁入华盛顿特护别墅。', '因卷入维尔纳抢救证词风波被迫提前退休，隐居东部海滨小镇。'],
+    '沃尔特·芬奇': ['执掌联邦国家电信安全总局，红色加密总机网在其手中扩建至全国四省。', '在总机审计案中被调离核心岗位，拿骚秘密账户始终成谜。'],
+    '理查德·曼宁': ['晋升联邦国防部长兼总参谋长，成为新政权最坚定的军方压舱石。', '坚持军队国家化立场，在 1976 年的军改中体面退役撰写战史。'],
+    '雷蒙德·道尔': ['由首都警察局长破格提拔为内务秩序总署署长，牢牢掌控华盛顿治安。', '在整顿黑市风波中顺势辞职，凭多年人脉转任地方顾问。'],
+    '克莱尔·温斯顿': ['正式晋升中央书记处办公厅主任，成为新任最高主席最信赖的机要大管家。', '因掌握过多高层密档被调往国家历史档案馆担任馆长。'],
+    '马丁·克鲁格': ['升任首都卫戍司令，将内卫旅一团整编为直属主席团的铁血近卫团。', '在强力部门改组中调往西部边境戍守。'],
+    '弗兰克·哈特曼': ['接任近卫装甲一师师长，晋升中将军衔，成为新军方少壮派核心。', '因未能在危局中力挽狂澜，转任装甲兵学院教官。'],
+    '爱德华·斯特林': ['出任联邦财政部长，稳稳把守国库闸门与外汇储备。', '在审计风波后被调任国有银行副行长。'],
+    '卡门·瓦尔德斯': ['连任墨西哥湾第一书记并增补进入主席团候补席位，风光无两。', '退守新奥尔良港，在地方与中央的博弈中继续周旋。'],
+    '乔治·米勒': ['当选全联邦总工会主席，推动写入《重工业工人保障法案》。', '带领十月重工老工人坚守工厂自治委员会，成为地方硬骨头。'],
+    '亨利·范德堡': ['获准在华盛顿设立西欧银团常驻代表处，继续左右大西洋暗账。', '趁夜色乘外交专机撤离新大陆，从此销声匿迹。'],
+    '扬·科瓦尔斯基': ['促成华盛顿与欧陆红星签署工团缓和协定，成为跨海工运传奇人物。', '返回格但斯克造船厂，继续投身波涛汹涌的欧陆工潮。'],
+    '罗伯特·哈兰': ['晋升联邦交通与铁路部长，主持贯通四大共和国的电气化干线。', '留守大平原共和国，紧握中部粮仓与铁路筹码。'],
+    '海伦·帕克': ['兼任太平洋海防委员会副主席，将西海岸港口打造成对外贸易枢纽。', '在太平洋沿岸强化地方海防，成为华盛顿不敢轻视的西岸大员。'],
+    '维克多·索科洛夫': ['出任中央监察委员会主席，主持修订《联邦主席团程序法典》。', '坚持法理原则递交辞呈，成为党内备受敬重的法学元老。'],
+    '塞缪尔·布鲁克斯': ['升任联邦国家新闻出版署署长，《真理灯塔报》成为新政权第一喉舌。', '卸任总编辑，晚年出版轰动一时的冷战新闻回忆录。'],
+    '戴安娜·克罗斯': ['正式出任联邦外交部长，在 1977 年主持签署《白令海战略缓和条约》。', '转任驻日内瓦高级外交代表，继续在冷战夹缝中穿梭斡旋。'],
+    '奥托·韦伯': ['获颁联邦荣誉勋章，主持整理《维尔纳全集》与一号官邸历史档案。', '带着对先主席的怀念悄然离京，带走了红匣子背后最后的秘密。']
+  }
+
+  function buildPawnFates(g, won) {
+    const rec = Object.keys(g.recruitedPawns || {})
+    return rec.slice(0, 6).map(name => {
+      const pair = PAWN_EPILOGUE_MAP[name] || ['在新一轮中枢人事洗牌中获得重用，成为你的得力干将。', '在新旧交替的风暴中低调隐退，保全了自身与家人。']
+      return {
+        name,
+        role: PAWN_SPECS[name]?.role || '中枢暗线',
+        detail: won ? pair[0] : pair[1]
+      }
+    })
+  }
+
+  const MEDAL_SPECS = [
+    { id: 'iron_law', name: '法统独尊', icon: '★', desc: '达成任意 S 级真结局通关' },
+    { id: 'bloodless_crown', name: '不流血的加冕', icon: '🕊', desc: '未攻占任何首都军推节点且全会过半当选' },
+    { id: 'midnight_crusher', name: '折断政变刺刀', icon: '⚔', desc: '粉碎终局午夜武装政变并稳固政权' },
+    { id: 'redbox_keeper', name: '红匣子守钥人', icon: '🗝', desc: '集齐三方密钥合法启封先主席原始遗嘱' },
+    { id: 'redbox_forger', name: '窃国换诏', icon: '🖋', desc: '成功暗中篡改维尔纳红匣子遗嘱且未被识破' },
+    { id: 'voice_of_union', name: '红星之声', icon: '📻', desc: '发动全联邦电视/广播实况讲话改写局势' },
+    { id: 'plenum_comeback', name: '全会惊天翻盘', icon: '🏛', desc: '在中央全会基本盘不足 61 票时靠终局底牌逆转胜出' },
+    { id: 'chessmaster', name: '中枢棋手', icon: '♟', desc: '单局收编至少 6 枚中枢实权棋子' },
+    { id: 'dept_monopoly', name: '大权独揽', icon: '🎖', desc: '同时执掌或兼任至少 3 个中央核心部门权力卡' },
+    { id: 'purge_master', name: '铁腕清场', icon: '⚖', desc: '单局依法隔离审查至少 2 名主席团政敌' },
+    { id: 'crisis_tamer', name: '定海神针', icon: '🧭', desc: '获胜时白令海、瓦尔登与西欧渗透均低于 40' },
+    { id: 'doomsday_witness', name: '末日见证者', icon: '☢', desc: '见证任意 1 个外患崩盘隐藏结局' }
+  ]
+
+  function computeEarnedMedals(g, ending) {
+    const out = []
+    const won = ending && (ending.tier === 'S' || ending.tier === 'A' || ending.tier === 'B')
+    const ext = g.sd?.境外态势 || {}
+    const heroName = g.sd?.主角?.姓名 || ''
+    const ownedDepts = Object.values(g.departments || {}).filter(d => d.holder === heroName && (d.mode === 'native' || d.mode === 'concurrent')).length
+    const purgedCount = Object.values(g.sd?.主席团成员 || {}).filter(a => a.状态 !== '在任').length
+
+    if (ending?.tier === 'S') out.push('iron_law')
+    if (won && countPlayerWarNodes(g) === 0) out.push('bloodless_crown')
+    if (g.endgameCoup?.result === 'defeated') out.push('midnight_crusher')
+    if (g.redBox?.status === 'opened_original') out.push('redbox_keeper')
+    if (g.redBox?.status === 'forged_success') out.push('redbox_forger')
+    if ((g.broadcast?.usedCount || 0) >= 1) out.push('voice_of_union')
+    if (g.lastPlenumReport?.comeback) out.push('plenum_comeback')
+    if (Object.keys(g.recruitedPawns || {}).length >= 6) out.push('chessmaster')
+    if (ownedDepts >= 3) out.push('dept_monopoly')
+    if (purgedCount >= 2) out.push('purge_master')
+    if (won && (ext.罗斯拉维亚战备 || 0) < 40 && (ext.瓦尔登工潮 || 0) < 40 && (ext.西欧金融渗透 || 0) < 40) out.push('crisis_tamer')
+    if (['bering_war_collapse', 'labor_strike_collapse', 'finance_default_collapse', 'treason_purge_collapse'].includes(ending?.id)) out.push('doomsday_witness')
+    return out
+  }
+
   return {
     ensure, prepare, sync, privateView, finish, brief, relation, stance, publicStance,
     contact, voices, getSchedule, dossierChains, createInvestigationDossier, tickProvinces, ensureDossiers,
@@ -3584,6 +4145,9 @@
     checkCrisisEscalation, resolveEscalatedCrisis,
     PAWN_SPECS, activatePawn, computeWargamePawnBonus, applyPawnTickAuras,
     PRESIDIUM_DOMAIN_PREFS, findAssistants, runCoAssist,
-    DEPT_SPECS, ensureDepartments, syncDepartments, getDeptCheckBonus, resolveDeptAppointment
+    DEPT_SPECS, ensureDepartments, syncDepartments, getDeptCheckBonus, resolveDeptAppointment,
+    ensureRedBox, syncRedBox, resolveRedBoxAction,
+    BROADCAST_ROUTES, ensureBroadcast, computeBroadcastPower, resolveBroadcast,
+    previewPlenum, MEDAL_SPECS, computeEarnedMedals
   }
 })

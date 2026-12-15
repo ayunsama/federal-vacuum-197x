@@ -275,7 +275,7 @@
       ['工人/记者', 'worker / reporter', '通用基层与新闻立绘']
     ]
     const NPC_SPEECH_RULE = '【全员对话气泡铁律】不仅主席团七席，凡是 18 位中枢配角（霍普金斯/芬奇/曼宁/道尔/温斯顿/克鲁格/哈特曼/斯特林/瓦尔德斯/米勒/范德堡/科瓦尔斯基/哈兰/帕克/索科洛夫/布鲁克斯/克罗斯/韦伯）以及任何副手、秘书、警卫军官、保健医生、工人代表开口说话，均必须使用 {角色名}：<头像代号|神态>台词</头像代号> 独立气泡格式（优先使用对应配角代号，临时角色按身份使用 aide/guard/doctor/worker），禁止把重要配角台词混写在普通旁白段里。'
-    const actions = '自由讨论 应对危机 表决政敌议案 人事任命 自由行动 议场发言 游说委员 起草修正案 拉拢票仓 争取地方 地方稳控 缔结同盟 交易卷宗 核验卷宗 销毁卷宗 调查政敌 接触配角 公开卷宗 主席团表决 全会表决 隔离审查 缓和局势 西欧贷款 安抚工潮 白令海威慑 技能 先攻 恢复 军推 休整'.split(' ')
+    const actions = '自由讨论 应对危机 表决政敌议案 人事任命 启封红匣子 全国讲话 自由行动 议场发言 游说委员 起草修正案 拉拢票仓 争取地方 地方稳控 缔结同盟 交易卷宗 核验卷宗 销毁卷宗 调查政敌 接触配角 公开卷宗 主席团表决 全会表决 隔离审查 缓和局势 西欧贷款 安抚工潮 白令海威慑 技能 先攻 恢复 军推 休整'.split(' ')
     const SCENE_PLACES = {
       '一号官邸': 'werner_death',
       '联邦大厦': 'federal_hall',
@@ -317,6 +317,8 @@
         if (/通过|授权|接任/.test(recStr)) return firstValidCg('vote_approved', SCENE_PLACES[w.地点], 'federal_hall')
         return firstValidCg('council_clash', SCENE_PLACES[w.地点], 'federal_hall')
       }
+      if (kind === '启封红匣子') return firstValidCg('red_box', 'order_seven', SCENE_PLACES[w.地点])
+      if (kind === '全国讲话') return firstValidCg('broadcast_tower', 'truth_press', 'red_star_square')
       if (kind === '军推') return firstValidCg('capital_martial_law', 'guards_base')
       if (kind === '隔离审查') return firstValidCg('ending_purged', 'council_clash', 'gray_house')
       if (kind === '议场发言') return firstValidCg('council_clash', SCENE_PLACES[w.地点], 'federal_hall')
@@ -531,6 +533,13 @@
         deptSpecs: council.DEPT_SPECS,
         departments: g.departments || {},
         deptBonuses: g.deptBonuses || { attr: {}, six: {}, sources: {} },
+        redBox: council.syncRedBox(g),
+        broadcast: council.ensureBroadcast(g),
+        broadcastPower: council.computeBroadcastPower(g),
+        broadcastRoutes: council.BROADCAST_ROUTES,
+        plenumPreview: council.previewPlenum(g),
+        lastPlenumReport: g.lastPlenumReport || null,
+        medalSpecs: council.MEDAL_SPECS,
         lastAudience: codex?.LAST_AUDIENCES?.[g.i] || null,
         canUndo: Array.isArray(g._history) && g._history.length > 0,
         undoCount: Array.isArray(g._history) ? g._history.length : 0,
@@ -633,7 +642,7 @@
       const beforeScheme = Object.fromEntries(Object.entries(m).map(([n, v]) => [n, v.阴谋进度]))
       const beforeBlocs = Object.fromEntries(Object.entries(s.地方与部门票仓).map(([k, v]) => [k, v.倾向]))
       const beforeProvs = Object.fromEntries((g.provinces || []).map(p => [p.name, p.score]))
-      let t = String(b.text || '').trim().slice(0, 1500), kind = b.kind, who = b.who, bloc = b.bloc, other = b.other, skill = b.skill
+      let t = String(b.text || '').trim().slice(0, 1500), kind = b.kind, who = b.who || Object.keys(m)[0], bloc = b.bloc || blocs[0], other = b.other, skill = b.skill
       const isGroupDiscuss = kind === '自由讨论' && who === '全体在场'
       check(actions.includes(kind) && (Object.hasOwn(m, who) || isGroupDiscuss) && blocs.includes(bloc), '行动参数无效')
       const demo = c.mode === 'demo', active = Object.keys(m).filter(n => m[n].状态 === '在任')
@@ -1080,6 +1089,19 @@
             threshold: res.threshold,
             passed: res.passed
           })
+          break
+        }
+        case '启封红匣子': {
+          const rbMode = b.redBoxMode === 'forge' ? 'forge' : 'official'
+          const rbRes = council.resolveRedBoxAction(g, rbMode, roll, receipts)
+          check(rbRes.ok, rbRes.reason || '当前无法启封红匣子')
+          break
+        }
+        case '全国讲话': {
+          const bcRoute = String(b.broadcastRoute || 'people_reform').trim()
+          const bcTarget = String(b.broadcastTarget || who || '').trim()
+          const bcRes = council.resolveBroadcast(g, bcRoute, bcTarget, receipts)
+          check(bcRes.ok, bcRes.reason || '当前无法发起全国实况广播讲话')
           break
         }
         case '议场发言': {
