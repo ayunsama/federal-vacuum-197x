@@ -44,7 +44,7 @@ h2{font-size:26px}h3{font-size:19px;letter-spacing:1px}small,label,.muted{color:
 .sign .meta,.sign label{color:#72523e}.sign h2{margin:6px 0;font-size:28px}.sign p{font-size:14px;margin:0 0 6px;color:#514942}
 label{display:block;margin-top:9px}label input,label select,#custom input{display:block;width:100%;margin-top:4px;font-size:14px;padding:8px 10px}
 .sign :is(input,select){color:#342d27;border-color:#4e3a282e;background:#fffbef66;color-scheme:light}
-input[type=checkbox]{display:inline;width:auto;accent-color:#a43d32}#launch{margin-top:15px;padding:12px}
+input[type=checkbox],input[type=radio]{display:inline-block;width:auto;min-width:0;padding:0;margin:3px 0 0;flex:none;accent-color:#c44a3a}#launch{margin-top:15px;padding:12px}
 .roster{margin:22px 0 12px}.seats{display:grid;grid-template-columns:repeat(7,1fr);gap:12px}
 .seats button{position:relative;aspect-ratio:1.19;overflow:hidden;filter:saturate(.74);transition:transform .22s,filter .22s;border:1px solid #c8b6985c}
 .seats button:hover,.seats button.selected{filter:none;transform:translateY(-4px)}
