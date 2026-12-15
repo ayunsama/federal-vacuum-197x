@@ -1017,26 +1017,45 @@
           let plan = null
           try {
             plan = await llm(c,
-              '你是联邦政斗意图分类器兼原子效果规划师。把玩家在「自由行动」中输入的自然语言指令归类为最贴切的真实规则指令；若属于复合政治奇谋（如对外散布谣言抹黑某政敌、挑拨两派关系、暗中截断某人消息网、制造舆论造势、秘密筹资、牵制对手行动等，无法精准归入单一标准指令），则保留 kind="自由行动" 并为该行动组合 1 至 4 个真实沙盘原子效果！\n' +
+              '你是联邦政斗意图分类器兼全沙盘原子效果规划师。把玩家在「自由行动」中输入的自然语言指令归类为最贴切的真实规则指令；若属于复合政治奇谋、秘密渗透、离间挑拨、挖料造证、调虎离山、暗中筹资或地方救急（无法精准归入单一标准指令），则保留 kind="自由行动" 并为该行动组合 1 至 5 个真实沙盘原子效果！\n' +
               '只返回 JSON：{kind,who,bloc,other,skill,region,file,stat,dcOffset,atomsSuccess,atomsFail}。\n' +
               '当 kind="自由行动" 时，必须填写：\n' +
               '- stat：手腕/威望/机密/意志 中最贴切的一项\n' +
-              '- dcOffset：-2 到 +3 的整数难度微调（常规操作0，高风险奇谋+1至+2）\n' +
-              '- atomsSuccess：成功时执行的 1 至 4 个原子数组，每个原子为 {op, target, delta}，可用 op：\n' +
+              '- dcOffset：-2 到 +3 的整数难度微调（常规操作0，高风险/高收益奇谋+1至+2）\n' +
+              '- atomsSuccess：成功时执行的 1 至 5 个原子数组，每个原子为 {op, target, delta}，可用 op（共 24 种全沙盘原子）：\n' +
+              '  【政敌与连线】\n' +
               '  * rival_prestige（目标委员威信，target=委员全名，delta -12到+10）\n' +
-              '  * rival_scheme（目标委员阴谋进度，target=委员全名，delta -15到+10）\n' +
+              '  * rival_scheme（目标委员阴谋进度，target=委员全名，delta -16到+10）\n' +
               '  * rival_attitude（目标委员对玩家态度，target=委员全名，delta -18到+15）\n' +
-              '  * rival_ap（消耗目标委员本时段行动点，target=委员全名，delta=-1）\n' +
+              '  * rival_ap（牵制消耗目标委员本时段行动点，target=委员全名，delta=-1）\n' +
+              '  * rival_alert（目标警戒度，target=委员全名，delta -22到+20，麻痹降低可显著减小双规阻力）\n' +
+              '  * rival_fear（目标对玩家忌惮值，target=委员全名，delta -12到+18，高忌惮可震慑对手）\n' +
+              '  * sow_discord（离间两位委员秘密关系网，target="甲|乙" 或单人名，delta -25到-10 削减互信并在猛烈时拆盟）\n' +
+              '  * intel_probe（刺探并曝光目标秘密连线往来，target=委员全名，delta=1）\n' +
+              '  【我方政治与生理】\n' +
               '  * player_legality（我方合法性，delta -10到+8）\n' +
-              '  * player_capital（我方政治资本，delta -8到+8）\n' +
-              '  * bloc（票仓倾向，target=票仓名，delta -12到+12）\n' +
+              '  * player_capital（我方政治资本，delta -8到+9）\n' +
+              '  * player_security（我方军警控制，delta -8到+9，如安插暗桩/接管检查点）\n' +
+              '  * player_funds（我方秘密资金，delta -10到+10，如暗中筹款或花钱做局）\n' +
+              '  * player_hp（主角生命值，delta -6到+7，如紧急包扎/强心用药或冲突负伤）\n' +
+              '  * player_stamina（主角体力，delta -6到+10，如咖啡提神休养）\n' +
+              '  【卷宗、红匣子、调虎离山与议程】\n' +
+              '  * grant_dossier（当场挖获新待核验卷宗入档案库，target=目标在任委员全名，delta=1）\n' +
+              '  * verify_dossier（交叉核验手里 1 份最相关未核验卷宗，target=可选目标委员全名，delta=1）\n' +
+              '  * redbox_clue（搜集红匣子三方密钥线索并削弱看守阻力，delta=1）\n' +
+              '  * move_seat（调虎离山或召回某在任委员，target="委员全名|新地点" 如 "玛格丽特·霍恩|近卫军基地"）\n' +
+              '  * motion_shift（推动桌面突发议案或主线议程预热，delta -8到+8 调整提案人对我方态度/局势）\n' +
+              '  【票仓、地方、首都暗战与外患】\n' +
+              '  * bloc（五大票仓倾向，target=票仓名，delta -12到+12）\n' +
+              '  * province（单加盟共和国代表团倾向，target=共和国名，delta -12到+12）\n' +
+              '  * prov_metrics（直接抢运/整治指定共和国的铁路/工人/工业/忠诚指标，target=共和国名，delta -12到+14）\n' +
+              '  * warzone_sabotage（渗透削弱首都节点守军士气与兵力并切断补给，target=联邦大厦/广播塔/电话总局/灰楼/三号桥，delta -12到-5）\n' +
               '  * tension（局势紧张度，delta -10到+12）\n' +
-              '  * province（地方代表团倾向，target=加盟共和国名，delta -12到+12）\n' +
               '  * foreign（境外态势，target=罗斯拉维亚战备/瓦尔登工潮/西欧金融渗透/通敌留痕，delta -14到+12）\n' +
-              '- atomsFail：失败时执行的 1 至 2 个合理反噬原子（如我方合法性受损、目标态度恶化、紧张度上升等）。\n' +
-              '例：玩家「对外散布霍恩的黑料与谣言」→ kind="自由行动", stat="手腕", who="玛格丽特·霍恩", atomsSuccess=[{op:"rival_prestige",target:"玛格丽特·霍恩",delta:-8},{op:"rival_scheme",target:"玛格丽特·霍恩",delta:-10},{op:"bloc",target:"军方代表团",delta:6},{op:"rival_attitude",target:"玛格丽特·霍恩",delta:-10},{op:"tension",delta:3}], atomsFail=[{op:"player_legality",delta:-5},{op:"rival_attitude",target:"玛格丽特·霍恩",delta:-12},{op:"tension",delta:4}]。',
+              '- atomsFail：失败时执行的 1 至 3 个合理反噬原子（如我方合法性/资金受损、目标警戒大涨/态度恶化、紧张度上升等）。\n' +
+              '例：玩家「伪造霍恩的防务急电把她支回近卫军基地，再暗中派人接管波托马克河检查点并离间她与凯恩」→ kind="自由行动", stat="机密", who="玛格丽特·霍恩", dcOffset=1, atomsSuccess=[{op:"move_seat",target:"玛格丽特·霍恩|近卫军基地"},{op:"player_security",delta:7},{op:"sow_discord",target:"玛格丽特·霍恩|露西娅·凯恩",delta:-20},{op:"rival_ap",target:"玛格丽特·霍恩",delta:-1}], atomsFail=[{op:"player_legality",delta:-6},{op:"rival_alert",target:"玛格丽特·霍恩",delta:18},{op:"tension",delta:4}]。',
               {
-                输入: t, 类别: actionOnlyList, 对象: active, 票仓: blocs, 配角: npc.map(v => v.name), 技能: Object.keys(h.技能), 加盟共和国: provNames, 在库卷宗: unusedFiles, 属性: ['手腕', '威望', '机密', '意志']
+                输入: t, 类别: actionOnlyList, 对象: active, 票仓: blocs, 配角: npc.map(v => v.name), 技能: Object.keys(h.技能), 加盟共和国: provNames, 在库卷宗: unusedFiles, 首都地点: council.CAPITAL_LOCATIONS, 战区节点: ['联邦大厦', '广播塔', '电话总局', '灰楼', '三号桥'], 属性: ['手腕', '威望', '机密', '意志']
               }, true)
           } catch (err) {
             if (!/JSON/.test(err?.message || '')) throw err
@@ -1321,8 +1340,15 @@
         case '自由行动': {
           const stat = resolvedFreeStat || '手腕'
           const dcOff = Number.isFinite(Number(freePlan?.dcOffset)) ? Math.max(-2, Math.min(3, Math.round(Number(freePlan.dcOffset)))) : 0
-          const effDc = Math.max(5, Math.min(18, dc + dcOff - totalAssistBonus))
-          const ev = run('@roll(主角,' + stat + ',DC=' + effDc + ')')
+          const rollDc = Math.max(5, Math.min(18, dc + dcOff))
+          const ev = run('@roll(主角,' + stat + ',DC=' + rollDc + (totalAssistBonus ? ',加值=' + totalAssistBonus : '') + ')')
+          if (ev) {
+            const bNotes = []
+            if (deptCheck.bonus > 0) bNotes.push('部门特权 +' + deptCheck.bonus)
+            if (coAssist.totalBonus > 0) bNotes.push('中枢协同 +' + coAssist.totalBonus)
+            if (dcOff !== 0) bNotes.push('奇谋难度调整 ' + (dcOff > 0 ? '+' + dcOff : dcOff))
+            if (bNotes.length) ev.bonusNotes = bNotes
+          }
           const outcome = ev.outcome || '失败'
           const succeeded = outcome === '成功' || outcome === '大成功'
           const mult = (outcome === '大成功' || outcome === '大失败') ? 1.35 : 1
@@ -1330,18 +1356,90 @@
           const resolveTargetName = raw => {
             if (!raw) return active.includes(who) ? who : ''
             if (active.includes(raw)) return raw
-            return active.find(n => n.includes(String(raw).trim())) || ''
+            const cleaned = String(raw).trim()
+            return active.find(n => n === cleaned || n.includes(cleaned)) || ''
           }
           const clampRange = (val, lo, hi) => Math.max(lo, Math.min(hi, Math.round(Number(val) || 0)))
           const inferFallbackAtoms = isOk => {
-            const hitWho = active.find(n => t.includes(n.split('·').pop())) || (active.includes(who) ? who : '')
+            const mentioned = active.filter(n => t.includes(n.split('·').pop()))
+            const hitWho = mentioned[0] || (active.includes(who) ? who : '')
+            const hitSecond = mentioned[1] || ''
             const hitBloc = blocs.find(bl => t.includes(bl.slice(0, 2))) || (hitWho && g.profiles?.[hitWho]?.bloc) || bloc
+            const hitProv = (g.provinces || []).find(p => t.includes(p.name.slice(0, 3)))?.name || b.region || ''
+            const hitNode = CAPITAL_WAR_NODES.find(n => t.includes(n.name))?.name || ''
+            const hitPlace = (council.CAPITAL_LOCATIONS || []).find(loc => t.includes(loc)) || ''
+
+            if (/离间|挑拨|分化|互相猜忌|制造矛盾/.test(t) && hitWho) {
+              const pair = hitSecond ? (hitWho + '|' + hitSecond) : hitWho
+              return isOk
+                ? [{ op: 'sow_discord', target: pair, delta: -20 }, { op: 'rival_scheme', target: hitWho, delta: -10 }, { op: 'rival_attitude', target: hitWho, delta: -6 }]
+                : [{ op: 'player_legality', delta: -5 }, { op: 'rival_attitude', target: hitWho, delta: -12 }, ...(hitSecond ? [{ op: 'rival_attitude', target: hitSecond, delta: -10 }] : [])]
+            }
+            if (/支开|调虎离山|引开|调走|假传|召回|急召/.test(t) && hitWho) {
+              const moveDest = hitPlace || (g.locations?.[hitWho] === (w.地点 || '一号官邸') ? (hitWho.includes('霍恩') ? '近卫军基地' : hitWho.includes('凯恩') ? '灰楼' : '中央广播塔') : (w.地点 || '联邦大厦'))
+              return isOk
+                ? [{ op: 'move_seat', target: hitWho + '|' + moveDest }, { op: 'rival_ap', target: hitWho, delta: -1 }]
+                : [{ op: 'rival_alert', target: hitWho, delta: 16 }, { op: 'player_legality', delta: -4 }]
+            }
+            if (/震慑|敲山震虎|盯梢|施压|吓唬|亮肌肉|麻痹|麻木|松懈/.test(t) && hitWho) {
+              const lull = /麻痹|松懈|示弱|麻木/.test(t)
+              return isOk
+                ? (lull
+                    ? [{ op: 'rival_alert', target: hitWho, delta: -20 }, { op: 'rival_attitude', target: hitWho, delta: 4 }]
+                    : [{ op: 'rival_fear', target: hitWho, delta: 15 }, { op: 'rival_scheme', target: hitWho, delta: -10 }, { op: 'tension', delta: 3 }])
+                : [{ op: 'rival_alert', target: hitWho, delta: 18 }, { op: 'rival_attitude', target: hitWho, delta: -10 }]
+            }
+            if (/渗透|切断|破坏|断水|断电|占领|狙击|暗桩埋伏/.test(t) && hitNode) {
+              return isOk
+                ? [{ op: 'warzone_sabotage', target: hitNode, delta: -10 }, { op: 'player_security', delta: 5 }, { op: 'tension', delta: 4 }]
+                : [{ op: 'player_security', delta: -4 }, { op: 'tension', delta: 8 }, { op: 'player_legality', delta: -5 }]
+            }
+            if (/搞钱|筹资|筹款|资金|经费|回扣|小金库|外汇|黑金|卖/.test(t)) {
+              return isOk
+                ? [{ op: 'player_funds', delta: 9 }, { op: 'player_capital', delta: 3 }, { op: 'foreign', target: '西欧金融渗透', delta: 3 }]
+                : [{ op: 'player_legality', delta: -5 }, { op: 'foreign', target: '通敌留痕', delta: 6 }]
+            }
+            if (/调兵|便衣|哨卡|警卫|布防|保卫|暗哨|护卫|武器|兵权/.test(t)) {
+              return isOk
+                ? [{ op: 'player_security', delta: 7 }, { op: 'tension', delta: 3 }, ...(hitWho ? [{ op: 'rival_fear', target: hitWho, delta: 8 }] : [])]
+                : [{ op: 'player_legality', delta: -5 }, { op: 'tension', delta: 5 }]
+            }
+            if (/红匣|遗嘱|密码箱|密钥|保险柜/.test(t)) {
+              return isOk
+                ? [{ op: 'redbox_clue', delta: 1 }, { op: 'player_legality', delta: 4 }]
+                : [{ op: 'tension', delta: 4 }, { op: 'rival_alert', target: hitWho, delta: 12 }]
+            }
+            if (/查抄|截获|抄件|假账|假材料|伪造|证据|黑料档案/.test(t) && hitWho) {
+              return isOk
+                ? [{ op: 'grant_dossier', target: hitWho, delta: 1 }, { op: 'rival_scheme', target: hitWho, delta: -8 }]
+                : [{ op: 'rival_alert', target: hitWho, delta: 15 }, { op: 'player_legality', delta: -4 }]
+            }
+            if (/核验|笔迹|鉴定真伪|验明/.test(t)) {
+              return isOk
+                ? [{ op: 'verify_dossier', target: hitWho, delta: 1 }, { op: 'player_legality', delta: 3 }]
+                : [{ op: 'player_capital', delta: -3 }]
+            }
+            if (/窃听|打探|监听|眼线|关系网|暗访/.test(t) && hitWho) {
+              return isOk
+                ? [{ op: 'intel_probe', target: hitWho, delta: 1 }, { op: 'rival_scheme', target: hitWho, delta: -8 }]
+                : [{ op: 'rival_alert', target: hitWho, delta: 14 }]
+            }
+            if (/包扎|强心药|吃药|调养|睡觉|咖啡|提神|养伤/.test(t)) {
+              return isOk
+                ? [{ op: 'player_hp', delta: 5 }, { op: 'player_stamina', delta: 8 }]
+                : [{ op: 'player_stamina', delta: 3 }]
+            }
+            if (/煤铁|铁路|车皮|救灾|发粮|复工|工人/.test(t) && hitProv) {
+              return isOk
+                ? [{ op: 'prov_metrics', target: hitProv, delta: 12 }, { op: 'province', target: hitProv, delta: 10 }, { op: 'tension', delta: -4 }]
+                : [{ op: 'player_capital', delta: -4 }, { op: 'tension', delta: 4 }]
+            }
             if (/谣言|黑料|抹黑|放风|丑闻|泼脏水|攻讦|舆论|造谣|散布/.test(t) && hitWho) {
               return isOk
                 ? [{ op: 'rival_prestige', target: hitWho, delta: -8 }, { op: 'rival_scheme', target: hitWho, delta: -9 }, { op: 'bloc', target: hitBloc, delta: 6 }, { op: 'rival_attitude', target: hitWho, delta: -10 }, { op: 'tension', delta: 3 }]
                 : [{ op: 'player_legality', delta: -5 }, { op: 'rival_attitude', target: hitWho, delta: -12 }, { op: 'tension', delta: 4 }]
             }
-            if (/挑拨|离间|分化|牵制|拖住|切断|干扰|破坏/.test(t) && hitWho) {
+            if (/挑拨|牵制|拖住|干扰/.test(t) && hitWho) {
               return isOk
                 ? [{ op: 'rival_scheme', target: hitWho, delta: -12 }, { op: 'rival_ap', target: hitWho, delta: -1 }, { op: 'rival_prestige', target: hitWho, delta: -5 }]
                 : [{ op: 'player_legality', delta: -4 }, { op: 'rival_attitude', target: hitWho, delta: -10 }]
@@ -1367,6 +1465,7 @@
 
           const atomNotes = []
           const seenOps = new Set()
+          let dossierGrantedInTurn = false
           for (const atom of rawAtoms.slice(0, 5)) {
             if (!atom || typeof atom !== 'object') continue
             const op = String(atom.op || '').trim()
@@ -1401,6 +1500,56 @@
               if (tn && (g.rivalAP?.[tn]?.cur ?? 0) > 0 && council.spendRivalAP(g, tn, 1)) {
                 atomNotes.push('牵制 ' + tn.split('·').at(-1) + '（对方 AP −1）')
               }
+            } else if (op === 'rival_alert') {
+              const tn = resolveTargetName(atom.target)
+              const dVal = clampRange(scaled(atom.delta), -25, 25)
+              if (tn && m[tn] && dVal) {
+                m[tn].警戒度 = Math.max(0, Math.min(100, (m[tn].警戒度 ?? 30) + dVal))
+                atomNotes.push(tn.split('·').at(-1) + '警戒度 ' + (dVal > 0 ? '+' + dVal : dVal))
+              }
+            } else if (op === 'rival_fear') {
+              const tn = resolveTargetName(atom.target)
+              const dVal = clampRange(scaled(atom.delta), -15, 22)
+              if (tn && m[tn] && dVal) {
+                council.adjustFear(g, tn, dVal, 0)
+                atomNotes.push(tn.split('·').at(-1) + '忌惮 ' + (dVal > 0 ? '+' + dVal : dVal))
+              }
+            } else if (op === 'sow_discord' && succeeded) {
+              const parts = String(atom.target || '').split(/[|｜,，/、]/).map(x => resolveTargetName(x)).filter(Boolean)
+              const aName = parts[0] || resolveTargetName('')
+              let bName = parts[1]
+              const link = bName
+                ? (g.links || []).find(e => [e.a, e.b].includes(aName) && [e.a, e.b].includes(bName))
+                : (g.links || []).filter(e => (e.a === aName || e.b === aName) && active.includes(e.a) && active.includes(e.b)).sort((x, y) => (y.trust || 0) - (x.trust || 0))[0]
+              if (link) {
+                const otherEnd = link.a === aName ? link.b : link.a
+                const drop = clampRange(Math.abs(scaled(atom.delta || -20)), 10, 30)
+                link.trust = clamp((link.trust || 0) - drop)
+                let brokenNote = ''
+                if (link.allied && link.trust < 15) {
+                  link.allied = false
+                  link.alliedUntil = null
+                  brokenNote = '·隐蔽同盟动摇瓦解'
+                }
+                link.rumored = true
+                link.rumorRevealed = true
+                link.rumorNote = '传闻' + aName.split('·').at(-1) + '与' + otherEnd.split('·').at(-1) + '因暗中摩擦互生嫌隙'
+                atomNotes.push('成功离间' + aName.split('·').at(-1) + '与' + otherEnd.split('·').at(-1) + '（互信 −' + drop + brokenNote + '）')
+              } else if (aName && m[aName]) {
+                m[aName].阴谋进度 = Math.max(0, (m[aName].阴谋进度 || 0) - 8)
+                atomNotes.push('动摇 ' + aName.split('·').at(-1) + ' 外围串联（阴谋 −8）')
+              }
+            } else if (op === 'intel_probe' && succeeded) {
+              const tn = resolveTargetName(atom.target)
+              const hits = tn ? factions.investigate(g, tn) : 0
+              const hiddenLink = (g.links || []).find(e => (!tn || e.a === tn || e.b === tn) && !e.known)
+              if (hiddenLink) {
+                hiddenLink.known = true
+                hiddenLink.rumorRevealed = true
+                atomNotes.push('查明秘密往来（' + hiddenLink.a.split('·').at(-1) + '⇄' + hiddenLink.b.split('·').at(-1) + '）')
+              } else if (hits > 0) {
+                atomNotes.push('截获目标秘密往来 ' + hits + ' 条')
+              }
             } else if (op === 'player_legality') {
               const dVal = clampRange(scaled(atom.delta), -12, 10)
               if (dVal) {
@@ -1412,6 +1561,90 @@
               if (dVal) {
                 pr.政治资本 = Math.max(0, Math.min(100, pr.政治资本 + dVal))
                 atomNotes.push('政治资本 ' + (dVal > 0 ? '+' + dVal : dVal))
+              }
+            } else if (op === 'player_security') {
+              const dVal = clampRange(scaled(atom.delta), -10, 10)
+              if (dVal) {
+                pr.军警控制 = Math.max(0, Math.min(100, (pr.军警控制 || 0) + dVal))
+                atomNotes.push('军警控制 ' + (dVal > 0 ? '+' + dVal : dVal))
+              }
+            } else if (op === 'player_funds') {
+              const dVal = clampRange(scaled(atom.delta), -12, 12)
+              if (dVal) {
+                pr.秘密资金 = Math.max(0, Math.min(100, (pr.秘密资金 || 0) + dVal))
+                atomNotes.push('秘密资金 ' + (dVal > 0 ? '+' + dVal : dVal))
+              }
+            } else if (op === 'player_hp' && (h.基础状态?.HP || h.基础状态?.生命)) {
+              const hpObj = h.基础状态.HP || h.基础状态.生命
+              const dVal = clampRange(scaled(atom.delta), -8, 8)
+              if (dVal) {
+                const maxHp = Number(hpObj.最大) || 28
+                hpObj.当前 = Math.max(1, Math.min(maxHp, (Number(hpObj.当前) || maxHp) + dVal))
+                atomNotes.push('HP ' + (dVal > 0 ? '+' + dVal : dVal))
+              }
+            } else if (op === 'player_stamina' && h.基础状态?.体力) {
+              const dVal = clampRange(scaled(atom.delta), -8, 12)
+              if (dVal) {
+                const maxSp = Number(h.基础状态.体力.最大) || 20
+                h.基础状态.体力.当前 = Math.max(0, Math.min(maxSp, (Number(h.基础状态.体力.当前) || maxSp) + dVal))
+                atomNotes.push('体力 ' + (dVal > 0 ? '+' + dVal : dVal))
+              }
+            } else if (op === 'grant_dossier' && succeeded && !dossierGrantedInTurn) {
+              const tn = resolveTargetName(atom.target) || active[0]
+              if (tn) {
+                const got = council.createInvestigationDossier(g, tn, rand)
+                dossierGrantedInTurn = true
+                atomNotes.push('暗线入手新卷宗《' + got.key + '》（' + (got.possiblyFake ? '待核验' : '真实可靠') + '）')
+              }
+            } else if (op === 'verify_dossier' && succeeded) {
+              const tn = resolveTargetName(atom.target)
+              const unverified = Object.entries(h.机密档案库 || {}).find(([, f]) => f && !f.已使用 && !f.已销毁 && !f.已核验 && (!tn || f.目标 === tn))
+              if (unverified) {
+                const [fKey, fObj] = unverified
+                fObj.已核验 = true
+                if (fObj.可能伪造) {
+                  fObj.可信度 = Math.min(45, Number(fObj.可信度 || 45)); fObj.伪造确认 = true
+                  atomNotes.push('顺带验明《' + fKey + '》系伪造陷阱')
+                } else {
+                  fObj.可信度 = Math.min(96, Number(fObj.可信度 || 72) + 14)
+                  atomNotes.push('顺带核实《' + fKey + '》（可信度 ' + fObj.可信度 + '%）')
+                }
+              }
+            } else if (op === 'redbox_clue' && succeeded) {
+              const rb = council.ensureRedBox(g)
+              if (rb?.keys) {
+                const locked = Object.values(rb.keys).find(k => !k.owned)
+                if (locked) {
+                  locked.owned = true
+                  locked.source = '自由奇谋暗中截获口令密件'
+                  atomNotes.push('红匣子重大突破：掌握「' + locked.name + '」')
+                } else {
+                  pr.合法性 = Math.min(100, pr.合法性 + 5)
+                  atomNotes.push('核实红匣子三钥备妥（合法性 +5）')
+                }
+              }
+            } else if (op === 'move_seat' && succeeded) {
+              const [rawWho, rawPlace] = String(atom.target || '').split(/[|｜,，]/)
+              const tn = resolveTargetName(rawWho)
+              const locs = council.CAPITAL_LOCATIONS || []
+              const dest = locs.find(x => rawPlace && x.includes(rawPlace.trim())) || ''
+              const isStuckOffCapital = tn && /匹兹堡|途中|未抵/.test(g.locations?.[tn] || '') && w.天数 < 2
+              if (tn && dest && !isStuckOffCapital) {
+                council.ensureLocations(g, names)
+                const prevLoc = g.locations[tn] || '联邦大厦'
+                if (prevLoc !== dest) {
+                  g.locations[tn] = dest
+                  atomNotes.push('调动行踪：' + tn.split('·').at(-1) + '从「' + prevLoc + '」转往「' + dest + '」')
+                }
+              }
+            } else if (op === 'motion_shift') {
+              const dVal = clampRange(scaled(atom.delta), -10, 10)
+              if (g.pendingMotion && m[g.pendingMotion.sponsor] && dVal) {
+                attitude(m[g.pendingMotion.sponsor], dVal)
+                atomNotes.push('议案风向变动：提案人' + g.pendingMotion.sponsor.split('·').at(-1) + '态度 ' + (dVal > 0 ? '+' + dVal : dVal))
+              } else if (dVal) {
+                pr.政治资本 = Math.max(0, Math.min(100, pr.政治资本 + Math.round(dVal * 0.6)))
+                atomNotes.push('议程造势（政治资本 ' + (dVal > 0 ? '+' : '') + Math.round(dVal * 0.6) + '）')
               }
             } else if (op === 'bloc') {
               const bn = blocs.includes(atom.target) ? atom.target : blocs.find(x => atom.target && x.includes(String(atom.target).slice(0, 2)))
@@ -1435,6 +1668,36 @@
               if (pv && dVal) {
                 pv.score = clamp(pv.score + dVal)
                 atomNotes.push(pv.name + '倾向 ' + (dVal > 0 ? '+' + dVal : dVal))
+              }
+            } else if (op === 'prov_metrics') {
+              const pv = (g.provinces || []).find(p => atom.target && (p.name === atom.target || p.name.includes(String(atom.target).slice(0, 2))))
+              const dVal = clampRange(scaled(atom.delta), -14, 15)
+              if (pv && dVal) {
+                pv.rail = Math.max(0, Math.min(100, (pv.rail ?? 55) + dVal))
+                pv.labor = Math.max(0, Math.min(100, (pv.labor ?? 55) + Math.round(dVal * 0.8)))
+                pv.loyalty = Math.max(0, Math.min(100, (pv.loyalty ?? 55) + Math.round(dVal * 0.6)))
+                if (dVal >= 10 && pv.crisis && pv.crisis !== '局势暂稳') {
+                  pv.crisis = '局势暂稳'
+                  pv.routeStatus = '调运已见起色，地方交通暂稳'
+                }
+                atomNotes.push(pv.name + '铁路/工人指标 ' + (dVal > 0 ? '+' + dVal : dVal))
+              }
+            } else if (op === 'warzone_sabotage' && succeeded) {
+              const nodeInfo = CAPITAL_WAR_NODES.find(n => atom.target && (n.name === atom.target || n.name.includes(String(atom.target).slice(0, 2))))
+              if (nodeInfo) {
+                s.战区 ??= {}
+                s.战区[nodeInfo.name] ??= {
+                  归属: '守备部队',
+                  单位: { 守备部队: { 兵力: 100, 士气: 65, 断补: false }, 进攻部队: { 兵力: 100, 士气: 65, 断补: false } }
+                }
+                const defUnit = s.战区[nodeInfo.name].单位?.['守备部队']
+                if (defUnit) {
+                  const dmg = clampRange(Math.abs(scaled(atom.delta || -10)), 5, 16)
+                  defUnit.兵力 = Math.max(10, (defUnit.兵力 ?? 100) - dmg)
+                  defUnit.士气 = Math.max(10, (defUnit.士气 ?? 65) - Math.round(dmg * 1.2))
+                  if (dmg >= 9) defUnit.断补 = true
+                  atomNotes.push('渗透节点「' + nodeInfo.name + '」：守军兵力 −' + dmg + (dmg >= 9 ? ' · 已陷断补' : ''))
+                }
               }
             } else if (op === 'foreign') {
               const fk = ['罗斯拉维亚战备', '瓦尔登工潮', '西欧金融渗透', '通敌留痕'].find(k => atom.target && k.includes(String(atom.target).slice(0, 2)))
@@ -2314,7 +2577,11 @@
       check(sd.地方与部门票仓 && sd.地方与部门票仓['地方工业诸侯'], '存档票仓结构残缺')
       sd.主角.机密档案库 ??= {}
       sd.主角.密谋承诺 ??= {}
-      sd.主角.基础状态 ??= { 生命: { 当前: 26, 最大: 26 }, 体力: { 当前: 20, 最大: 20 }, 防御: 0 }
+      sd.主角.基础状态 ??= { HP: { 当前: 26, 最大: 26 }, 体力: { 当前: 20, 最大: 20 } }
+      if (!sd.主角.基础状态.HP && sd.主角.基础状态.生命) {
+        sd.主角.基础状态.HP = sd.主角.基础状态.生命
+        delete sd.主角.基础状态.生命
+      }
       sd.主角.属性 ??= { 手腕: 12, 威望: 12, 机密: 12, 意志: 12 }
       sd.主角.六维 ??= { 力量: 10, 敏捷: 10, 体质: 10, 智力: 12, 感知: 12, 魅力: 12 }
       sd.主角.技能 ??= {}
