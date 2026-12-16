@@ -276,6 +276,7 @@
       ['工人/记者', 'worker / reporter', '通用基层与新闻立绘']
     ]
     const NPC_SPEECH_RULE = '【全员对话气泡铁律】不仅主席团七席，凡是 18 位中枢配角（霍普金斯/芬奇/曼宁/道尔/温斯顿/克鲁格/哈特曼/斯特林/瓦尔德斯/米勒/范德堡/科瓦尔斯基/哈兰/帕克/索科洛夫/布鲁克斯/克罗斯/韦伯）以及任何副手、秘书、警卫军官、保健医生、工人代表开口说话，均必须使用 {角色名}：<头像代号|神态>台词</头像代号> 独立气泡格式（优先使用对应配角代号，临时角色按身份使用 aide/guard/doctor/worker），禁止把重要配角台词混写在普通旁白段里。'
+    const ERA_SPEECH_IRON_RULE = '【1974 北美联邦用语铁律】故事背景为 1974 年北美冷战体制的「新大陆联邦（首都华盛顿）」，所有人物对白、公文、发言与叙事必须严格使用现代党政军政治术语：称首都为「华盛顿 / 首都 / 中枢」，称地方首脑为「地方第一书记 / 共和国书记 / 地方大员 / 地方代表 / 工业区负责人」，称赶往首都为「赶赴华盛顿 / 抵达华盛顿 / 进驻首都」。数据结构中的「地方工业诸侯」仅为系统分类代号，严禁任何角色在口头对白、公开发言或决议正文里说出「诸侯」「进京」「入京」「抵京」「京城」「朝堂」「藩镇」「封疆大吏」「本座」「登基」等中国古代宫斗或封建王朝词汇！'
     const actions = '自由讨论 应对危机 表决政敌议案 人事任命 启封红匣子 全国讲话 自由行动 议场发言 游说委员 起草修正案 拉拢票仓 争取地方 地方稳控 缔结同盟 交易卷宗 核验卷宗 销毁卷宗 调查政敌 接触配角 公开卷宗 主席团表决 全会表决 隔离审查 缓和局势 西欧贷款 安抚工潮 白令海威慑 技能 先攻 恢复 军推 休整'.split(' ')
     const SCENE_PLACES = {
       '一号官邸': 'werner_death',
@@ -460,6 +461,48 @@
       throw Error('模型未返回可解析 JSON，已保留行动前存档。实际返回：' + (excerpt || '（空内容，可能是反代超时、Cookie 失效或触发安全拦截）'))
     }
 
+    async function llmProse(c, system, payload, maxTokens = 4096, timeoutMs = 150000) {
+      check(c && c.model && c.model.trim(), '请先在「模型设置」中配置叙事模型，或切换为「本地演示」模式')
+      const url = new URL(c.url.replace(/\/+$/, '') + '/chat/completions')
+      check(url.protocol === 'https:' || ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname), '外部接口请使用 HTTPS')
+      let res
+      try {
+        res = await fetchFn(url, {
+          method: 'POST',
+          redirect: 'error',
+          signal: AbortSignal.timeout(timeoutMs),
+          headers: { 'Content-Type': 'application/json', ...(c.key ? { Authorization: 'Bearer ' + c.key } : {}) },
+          body: JSON.stringify({
+            model: c.model,
+            stream: false,
+            temperature: 0.85,
+            max_tokens: maxTokens,
+            messages: [
+              { role: 'system', content: system },
+              { role: 'user', content: JSON.stringify(payload) }
+            ]
+          })
+        })
+      } catch (err) {
+        throw Error('长文生成请求失败：' + (err?.message || '网络、超时或跨域受阻') + (opts.isBrowser ? '（纯网页直链调用第三方 API 需服务商开启 CORS）' : ''))
+      }
+      check(res.ok, '模型接口 HTTP ' + res.status)
+      let data
+      try { data = await res.json() } catch { throw Error('模型接口未返回合法 JSON 响应') }
+      if (data?.error?.message) throw Error('模型接口返回错误：' + String(data.error.message).slice(0, 180))
+      const msgObj = data?.choices?.[0]?.message || {}
+      const rawContent = msgObj.content ?? msgObj.reasoning_content ?? data?.choices?.[0]?.text ?? ''
+      const rawText = Array.isArray(rawContent)
+        ? rawContent.map(p => (typeof p === 'string' ? p : p?.text || '')).join('')
+        : String(rawContent || '')
+      let cleaned = stripReasoning(rawText)
+        .replace(/^```(?:markdown|md|text)?\s*\r?\n?/i, '')
+        .replace(/\r?\n?```\s*$/i, '')
+        .trim()
+      check(cleaned.length >= 120, '模型返回的章节内容过短（' + cleaned.length + ' 字），请重试本章生成')
+      return cleaned
+    }
+
     function start(b) {
       const base = starts.find(a => a.i === b.i && a.late === !!b.late && a.mode === b.mode)
       check(base, '无效开局')
@@ -517,6 +560,10 @@
         dispatchArchive: (g.dispatchArchive || []).slice(-10),
         lastDispatchResult: g.lastDispatchResult || null,
         ending: g.ending || null,
+        epilogueManifesto: g.epilogueManifesto || null,
+        epilogueChronicle: g.epilogueChronicle || null,
+        governancePlatforms: council.GOVERNANCE_PLATFORMS,
+        epilogueChaptersMeta: council.EPILOGUE_CHAPTERS,
         endgameCoup: g.endgameCoup || null,
         resolutions: g.resolutions || [],
         restraints: g.restraints || {},
@@ -675,7 +722,6 @@
         events.push(...a.events); return a.events.at(-1)
       }
       const NO_CHOICE_ENDING = '严禁在正文或 NPC 台词结尾让角色转向玩家发问“你打算先做A还是先做B / 接下来怎么办 / 怎么选”；行动建议只放在 options 数组里，正文必须以冷峻的场景留白、物理细节、沉默对峙或人物单方表态收尾。'
-      const ERA_SPEECH_IRON_RULE = '【1974 北美联邦用语铁律】故事背景为 1974 年北美冷战体制的「新大陆联邦（首都华盛顿）」，所有人物对白、公文、发言与叙事必须严格使用现代党政军政治术语：称首都为「华盛顿 / 首都 / 中枢」，称地方首脑为「地方第一书记 / 共和国书记 / 地方大员 / 地方代表 / 工业区负责人」，称赶往首都为「赶赴华盛顿 / 抵达华盛顿 / 进驻首都」。数据结构中的「地方工业诸侯」仅为系统分类代号，严禁任何角色在口头对白、公开发言或决议正文里说出「诸侯」「进京」「入京」「抵京」「京城」「朝堂」「藩镇」「封疆大吏」「本座」「登基」等中国古代宫斗或封建王朝词汇！'
       const LOCATION_IRON_RULE = '【空间与在场铁律】严格遵守「当前在场委员」与「不在场委员与真实所在地点」：绝对严禁让身处异地或尚未抵达华盛顿（如匹兹堡/赴首都专列）的委员闪现进入当前房间！若玩家点名与不在场委员交谈，必须描写为红色加密专线电话、电报或转述；若已在华盛顿的同僚在剧情中驱车抵达或离开，可在可选字段 seatLocations（如{"玛格丽特·霍恩":"一号官邸"}）中同步其新位置。' + ERA_SPEECH_IRON_RULE
       const RESOLUTION_IRON_RULE = '【主席团决议效力铁律】「已生效的主席团决议」与「受程序约束的委员与禁令」是经主席团法定多数通过的硬性决议，剧情与各人行为必须正视并体现其约束力（遵守、借此施压或冒着违宪曝光的风险绕开，绝不可无视）。'
       const MEMORY_RULE = 'memory 为 800 至 1200 字结构化长摘要，严禁随意删去前文关键事件、私下承诺、人物行踪与未回收伏笔；请按【重大节点】【各人态度与密约】【已露线索与伏笔】【当下焦点】四段增量更新。'
@@ -2875,8 +2921,152 @@
       return g
     }
 
+    function buildDemoEpilogueChapter(dossier, chIndex) {
+      const p = dossier.protagonist, ed = dossier.ending, mf = dossier.manifesto
+      const pShort = p.name.split('·').at(-1)
+      if (chIndex === 0) {
+        const seatLines = dossier.rivals.map(r => {
+          const extra = r.wasCoupLeader
+            ? (r.coupOutcome === 'defeated'
+              ? '全会追认当夜的武装行动在三号桥与广播塔接连折戟，次日拂晓即在灰楼地下审讯室录下第一份口供，旧部编制被悉数打散调防。'
+              : '凭藉当夜的紧急状态令率先夺取广播塔与电话总局，把红木长桌的主导权牢牢攥在刺刀之下，主导了随后数年的中枢改组。')
+            : r.status !== '在任'
+            ? '自主席团通过停职隔离决议后，其在' + r.dept + '经营逾十载的干部名册逐一被书记处调阅拆解，门生故旧或转岗外放，或低头写下检讨书。'
+            : r.allied
+            ? '作为关键时刻签署盟约的合作者，' + r.short + '在后维尔纳时代顺势坐稳' + r.dept + '实权位置，双方在人事任命与预算切块中维持着审慎而体面的默契。'
+            : r.restraint
+            ? '受困于主席团此前生效的《' + r.restraint + '》硬性约束，' + r.short + '即便保住席位名义，批条权与调动权亦须层层报批，再难掀动风浪。'
+            : r.fateDetail
+          return '### ' + r.name + '（' + r.dept + ' · ' + r.fate + '）\n\n国丧落幕后的第一个季度里，华盛顿档案馆陆续封存了围绕' + r.dept + '的往来函件。' + r.fateDetail + extra + (r.privateTrace?.length ? '据后来解密的一号专线通话摘要显示，国丧期间双方私下交锋已埋下这一结局的伏笔。' : '')
+        }).join('\n\n')
+        const deptSummary = p.heldDepartments.length
+          ? '权力印章的重新归属同样改写了中枢版图：' + p.name + '除本职外' + (p.heldDepartments.filter(d => d.mode !== '本职').length ? '兼掌了' + p.heldDepartments.filter(d => d.mode !== '本职').map(d => d.name).join('、') : '稳固执掌本系统') + (p.entrustedDepartments.length ? '，并将' + p.entrustedDepartments.map(d => d.name + '（交由' + d.holder + '）').join('、') + '托付给同盟执掌' : '') + '。'
+          : ''
+        const pawnStr = dossier.recruitedPawns.length
+          ? '\n\n### 中枢实权干才的新位置\n\n在国丧百余小时的暗流搏杀中立下汗马功劳的实权骨干——包括' + dossier.recruitedPawns.map(x => x.name + '（' + x.role + '）').join('、') + '——在新秩序落定后陆续获得晋升或关键岗位历练。许多决定联邦未来十年走向的命令，正是通过这批熟悉的机要通道迅速传遍各部委。'
+          : ''
+        return '### 红木长桌上的最后落座\n\n1974 年这场历时 ' + ed.daysElapsed + ' 天、耗尽中枢神经的权力交接，最终以《' + ed.title + '》载入新大陆联邦当代史。曾几何时，维尔纳留下的那张红木长桌两侧坐着七位掌握党、政、军、特、宣、地方命脉的实权人物；而当冬雪融化、礼炮声彻底平息，桌边的每一张椅子都已刻上截然不同的命运。\n\n' + deptSummary + '\n\n' + seatLines + pawnStr
+      }
+      if (chIndex === 1) {
+        if (mf.isVictory) {
+          const blocks = mf.labels.map(item =>
+            '### ' + item.axisTitle + '：' + item.optionLabel + '\n\n' + item.summary + '在 1975 年春召开的第一次中枢扩大工作会议上，' + p.name + '将这一方针写进正式纲领草案。初期执行并非毫无阻碍——旧部委习惯于各自为政的公文旅行，部分既得利益集团仍在配给额度与人事复核上暗中掣肘，但在全会过半追认与新近整合的部门架构支撑下，各项配套细则还是在两年内次第落地，重塑了华盛顿的日常运转逻辑。'
+          ).join('\n\n')
+          const customSec = mf.customDirective
+            ? '\n\n### 最高主席亲笔训令的长期效应\n\n随纲领一并印发的亲笔补充训令——「' + mf.customDirective + '」——成为史学家研究这一时期最受瞩目的文本线索。它不仅直接回应了国丧期间累积的体制痛点，也在此后数年里成了中枢各部门判断最高主席真正意图的核心标尺。'
+            : ''
+          const resNote = dossier.milestones.resolutions.length
+            ? '\n\n> 档案摘录：国丧期间通过的既有决议（如' + dossier.milestones.resolutions.slice(0, 3).map(r => '《' + r.split('（')[0] + '》').join('、') + '）在 1975 年秋冬被正式并入新编联邦施政法典，见证了那场惊心动魄的规则博弈。'
+            : ''
+          return '### 1975–1982：华盛顿中枢的制度重塑\n\n坐进一号官邸并不是终点，而是' + pShort + '时代真正的开端。围绕上台后拟定的五项施政支柱，新届领导集体展开了一场持续七年的体制重组。\n\n' + blocks + customSec + resNote
+        }
+        return '### 洗牌之后的华盛顿（' + mf.perspectiveLabel + '）\n\n随着《' + ed.title + '》成为不可逆转的历史既成事实，1975 年的华盛顿在一片肃杀与仓促之中完成了新一轮权力拼接。无论胜出接盘的是旧保守派联合班底，还是在危局中借机扩权的强力部门，新中枢面对的首要难题都如出一辙：如何修补国丧期间暴露出的信任裂痕，并防止下一个深夜的突袭。\n\n### ' + p.name + '的退场与余生轨迹\n\n在失去了红木长桌的话语权之后，' + p.name + '此前批阅过的卷宗与未竟计划被迅速封箱移交档案馆。从 1975 年到八十年代初，曾追随其左右的旧部散落于地方研究所、档案局或边缘企业，直到十年后冷战解冻风潮兴起，这段被刻意抹平的国丧秘史才在口述回忆录中重新浮出水面。' + (mf.customDirective ? '\n\n### 后世史家的追问焦点\n\n围绕读者特别标出的关注点——「' + mf.customDirective + '」——多年后的解密文件印证，那百余小时里的每一次犹豫与表决，其实早已决定了这一悲剧结局的伏线。' : '')
+      }
+      if (chIndex === 2) {
+        const provTexts = dossier.provinces.map(pv =>
+          '### ' + pv.name + '：' + pv.stanceDesc + '\n\n作为新大陆联邦不可或缺的经济与交通支柱，' + pv.name + '在国丧结束时正面临着具体而微的现实数字：铁路调度运力维持在 ' + pv.rail + '% 的紧张水位，基层工运压力录得 ' + pv.labor + '，地方记录着「' + pv.crisis + '」的隐患。' + (mf.isVictory
+            ? '在随后推行的「' + (mf.labels.find(l => l.axisId === 'economy')?.optionLabel || '经济调拨新政') + '」牵引下，当地厂矿委员会与地方书记处经历了艰难的磨合期。高炉灯火、货运专列与工人住宅区的配给窗口，一步步把华盛顿会议室里的抽象决议翻译成了普通家庭餐桌上的面包、煤气与加班津贴。'
+            : '而在中枢权威动摇的大背景下，当地工业干部与工会不得不更多依靠区域自救，铁路动脉上的每一节煤炭车皮都成了与华盛顿讨价还价的无声筹码。')
+        ).join('\n\n')
+        return '### 从联邦大厦到十月工厂：共和国的真实体温\n\n华盛顿的政治风暴很少停留在宪章条款与油墨文件中——它最终总会穿过波托马克河铁桥，沿着州际铁路直抵四大加盟共和国的车间、矿井与农庄。\n\n' + provTexts + '\n\n### 普通人记忆里的七十年代末\n\n多年以后，无论是五大湖的炼钢炉前工、墨西哥湾港口的装卸工，还是大平原合作社的年轻技术员，都会用同一句口头禅回忆维尔纳去世后的那个春天：“上头的座次换了，配给本的印章也换了样式，但每天凌晨五点半拉响的汽笛声，依然催着每个人往前赶。”'
+      }
+      const f = dossier.foreign
+      const endingTone = mf.isVictory
+        ? '在' + p.name + '主导新大陆联邦迈向八十年代的漫长岁月里，当初确立的「' + (mf.labels.find(l => l.axisId === 'diplomacy')?.optionLabel || '对外方略') + '」经受住了数轮国际风暴的反复淬炼。'
+        : '由于华盛顿中枢在交班之际元气大伤，新大陆联邦在七十年代后期不得不以守势姿态应付四面涌来的外部挑战。'
+      return '### 白令海峡与罗斯拉维亚的寒冬对峙\n\n从大洋彼岸投来的目光始终未曾离开华盛顿。国丧落幕时，白令海峡前沿防空戒备指数停留在 ' + f.roslaviaAlert + '，双方巡逻舰机在冰雾笼罩的海面上不知多少次擦肩而过。' + endingTone + '历史最终证明，决定冷战天平的从来不只是导弹井的数量，还有华盛顿与北方对手究竟谁能先稳住自己后院的燃料与民心。\n\n### 瓦尔登红星潮与西欧资本的双面拉锯\n\n与此同时，大西洋对岸的瓦尔登工人风潮（热度指数 ' + f.waldenLabor + '）与西欧银行团的金融渗透（指数 ' + f.westEuropeFinance + '），持续试探着新大陆联邦的经济防线。港口免税账本里的每一笔设备信贷、广播短波里传出的每一首工人进行曲，都在迫使红木长桌上的决策者在意识形态纯洁与外汇生存空间之间寻找极其艰难的平衡点。\n\n### 历史学家的世纪总评（1974–199X）\n\n当二十世纪终场哨即将吹响，年轻一代学者重新翻开 1974 年冬季这批标着绝密红蜡的原始案卷时，他们往往会在扉页写下同一句结语：\n\n> 「世人总以为最高主席的权杖是在中央全会的掌声里交接的；事实上，它早已在七日国丧的雪夜中，在一份份无人署名的通话记录、一场场未见硝烟的席位换票、以及最终落在施政纲领上的那道墨迹里，决定了亿万新大陆公民此后二十年的命运。」'
+    }
+
+    async function generateEpilogueChapter(g, b, c) {
+      check(g && g.end, '本局尚未进入终局结局，无法生成后日谈')
+      council.ensure(g, names)
+      if (!g.ending) council.evaluateEnding(g, names)
+      const chIndex = Number(b.chapterIndex)
+      check([0, 1, 2, 3].includes(chIndex), '无效的后日谈章节序号')
+
+      const manifesto = council.normalizeManifesto(g, b.manifesto || g.epilogueManifesto || {})
+      g.epilogueManifesto = manifesto
+      if (b.reset || !g.epilogueChronicle || !Array.isArray(g.epilogueChronicle.chapters)) {
+        g.epilogueChronicle = {
+          version: 1,
+          mode: c?.mode || 'demo',
+          endingTitle: g.ending.title,
+          endingTier: g.ending.tier,
+          manifesto,
+          chapters: [null, null, null, null],
+          totalChars: 0,
+          updatedAt: Date.now()
+        }
+      } else {
+        g.epilogueChronicle.manifesto = manifesto
+        g.epilogueChronicle.mode = c?.mode || 'demo'
+      }
+
+      const chMeta = council.EPILOGUE_CHAPTERS[chIndex]
+      const chTitle = chMeta.title
+      const chSubtitle = (!manifesto.isVictory && chMeta.defeatSubtitle) ? chMeta.defeatSubtitle : chMeta.subtitle
+      const dossier = council.buildEpilogueDossier(g, names, manifesto)
+      const prevDigests = g.epilogueChronicle.chapters
+        .slice(0, chIndex)
+        .filter(Boolean)
+        .map(ch => ({
+          title: ch.title,
+          opening: ch.content.slice(0, 260),
+          ending: ch.content.slice(-260)
+        }))
+
+      let content = ''
+      if (!c || c.mode === 'demo') {
+        content = buildDemoEpilogueChapter(dossier, chIndex)
+      } else {
+        const chapterDirectives = [
+          '【本章核心任务 · 第一章：红木长桌的终局与六席沉浮】请以厚重冷战历史纪实笔法，重点写透：1) ' + dossier.protagonist.name + '如何迎来了《' + dossier.ending.title + '》这一终局节点；2) 严格依据档案里 `rivals` 列表逐一详写全部 6 位主席团成员的政治与个人结局（绝不可张冠李戴：已被隔离审查的必须写其审查解体与旧部散落；发动政变败北或掌权的必须忠实落地；与主角结盟或受程序约束的必须写其入阁博弈或被架空处境）；3) 交代本职/兼任/托付的部门权力归属变化，以及已收编中枢配角（`recruitedPawns`）在新体制中的晋升、外放或沉浮命运。',
+          dossier.manifesto.isVictory
+            ? '【本章核心任务 · 第二章：新政纲领与华盛顿体制重组】玩家上台后已正式签发【五轴执政纲领】与可选【亲笔补充政令】。请以 1975–1982 年历史编年视角，逐条、具体、极具制度质感地展开这套执政纲领的落地过程：它如何改造中央书记处、保卫部、政务院、宣传部与近卫军？推行过程中遭遇了哪些旧官僚、军方或地方的真实抵制与折中？主角亲笔写下的补充纲领产生了什么戏剧性的历史效果？既有主席团决议与签批公文如何沉淀为长期法规？'
+            : '【本章核心任务 · 第二章：中枢洗牌、胜者新政与主角余生轨迹】本局以败局/崩盘收场，请严格遵循玩家选定的历史观察视角（' + dossier.manifesto.perspectiveLabel + '）与补充关注点，详写胜出派系或看守机制在 1975–1982 年间如何改组华盛顿中枢，以及主角' + dossier.protagonist.name + '退场后的审查审讯、软禁流亡、旧部沉浮与心理余波。',
+          '【本章核心任务 · 第三章：山河回响——四大加盟共和国与联邦众生】请将镜头移出华盛顿，依据 `provinces`（五大湖工业区/十月重工、墨西哥湾沿岸、大平原农业区、太平洋沿岸）与 `blocs` 的真实终局态势，写出 1975–1985 年间四大共和国的经济转型、铁路煤炭调度、工人委员会与合作社动向，并穿插普通产业工人、基层书记、铁路调度员或知识分子在新秩序下的生活细节与时代群像。',
+          '【本章核心任务 · 第四章：冷战棋盘与世界史余波（1975–199X）】请将新大陆联邦放回 1975–199X 年的宏大冷战世界史坐标中，结合 `foreign`（罗斯拉维亚与白令海峡战备、瓦尔登红星运动工潮、西欧金融渗透与信贷博弈）与玩家对外战略选择，写出十年至二十年间白令海峡海空对峙的演进、大西洋两岸意识形态共振、西欧资本的进退博弈，最后以历史学家跨越二十年时空回望 1974 年七日国丧的宏观总评与极有分量感的墓志铭式余韵圆满收卷。'
+        ][chIndex]
+
+        const systemPrompt = '你是顶级的 20 世纪冷战政治史学家与非虚构历史纪实作家，正在为架空历史沙盘《联邦真空：197X》（1974 年北美「新大陆社会主义联邦」，首都华盛顿）撰写一部全景式多卷本历史后日谈正史的' + chMeta.code + ' 卷。\n' +
+          chapterDirectives + '\n' +
+          '【篇幅与体裁硬性标准】\n' +
+          '1. 本章正文务必写足 **2,300 至 2,800 个中文汉字**（宁长勿短，严禁提纲化或几百字草草敷衍）。请用 `### 小节标题` 将本章自然拆分为 3 至 5 个充实的叙事小节，穿插具体日期、文件/法令代号、人物细节、档案摘录（可用 `> 引用段落`）与因果推演。\n' +
+          '2. 忠于真实游戏终局档案，绝对禁止捏造未发生人物胜出、禁止把游戏系统参数词直接照搬进正史文风（严禁出现“态度+20”“DC13”“AP点数”“规则引擎”“合法性数值”“血量”“游戏机制”等破功术语，全部转化为冷战党史与政治学语言）。\n' +
+          '3. 输出纯正流畅的中文 Markdown 正文即可，**严禁输出任何 JSON 包装**，严禁添加“好的，下面是第一章……”等AI客套开场或结尾询问。\n' +
+          ERA_SPEECH_IRON_RULE
+
+        content = await llmProse(
+          c,
+          systemPrompt,
+          {
+            终局全量档案: dossier,
+            本章标题与范围: { code: chMeta.code, title: chTitle, subtitle: chSubtitle },
+            前序已成文章节摘要_请严密衔接勿矛盾: prevDigests
+          },
+          4096,
+          150000
+        )
+      }
+
+      const chars = content.replace(/\s+/g, '').length
+      g.epilogueChronicle.chapters[chIndex] = {
+        index: chIndex,
+        code: chMeta.code,
+        title: chTitle,
+        subtitle: chSubtitle,
+        content,
+        chars,
+        mode: c?.mode || 'demo',
+        generatedAt: Date.now()
+      }
+      g.epilogueChronicle.totalChars = g.epilogueChronicle.chapters.reduce((sum, ch) => sum + (ch?.chars || 0), 0)
+      g.epilogueChronicle.updatedAt = Date.now()
+      return g
+    }
+
     return {
-      start, view, preview, turn, undo, directorChat, privateChat, signDispatch, execFunds, llm, listModels, check, normalizeSave, initPayload,
+      start, view, preview, turn, undo, directorChat, privateChat, signDispatch, execFunds, generateEpilogueChapter, llm, llmProse, listModels, check, normalizeSave, initPayload,
       ensureCommit: g => { council.ensure(g, names); g.worldVersion = 4; g.id = uuid(); return g },
       slotSummary: g => g ? g.sd.主角.姓名 + ' · 第' + g.sd.世界状态.天数 + '天 · ' + g.turn + '轮' : '空白'
     }

@@ -219,7 +219,7 @@ async function api(b) {
     fs.renameSync(slot(i) + '.tmp', slot(i));
     return outView;
   }
-  check(['turn', 'start', 'undo', 'director', 'privateChat', 'dispatch', 'funds'].includes(b.op), '未知操作');
+  check(['turn', 'start', 'undo', 'director', 'privateChat', 'dispatch', 'funds', 'epilogue'].includes(b.op), '未知操作');
   check(!busy, '本轮尚未结束');
   busy = true;
   try {
@@ -248,6 +248,9 @@ async function api(b) {
     } else if (b.op === 'funds') {
       check(old && old.turn === b.turn && old.id === b.id, '进度已变，请重新读档');
       g = rt.execFunds(old, b);
+    } else if (b.op === 'epilogue') {
+      check(old && old.id === b.id, '存档已切换，请刷新页面后重试');
+      g = await rt.generateEpilogueChapter(old, b, c);
     } else {
       check(old && old.turn === b.turn && old.id === b.id, '进度已变，请重新读档');
       g = await rt.turn(old, b, cfg);

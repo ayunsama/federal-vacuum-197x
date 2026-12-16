@@ -3,6 +3,8 @@ const img=(id,cl='portrait')=>`<img class="${cl}" src="img/${esc(id)}.png" alt="
 const sel=(id,a,v)=>`<select id="${id}">${a.map(x=>{let [k,n]=Array.isArray(x)?x:[x,x];return `<option value="${esc(k)}" ${k===v?'selected':''}>${esc(n)}</option>`}).join('')}</select>`
 const field=(name,t)=>`<label>${name}${t}</label>`,info=(title,t,helpKey='')=>`<details><summary><span class="sum-row"><span>${esc(title)}</span>${helpKey?helpBtn(helpKey):''}</span></summary>${t}</details>`
 let data,g,slot=1,index=0,busy=false,currentLogIndex=0,directorOpen=false,privateChatOpen=false,privateChatTarget='',lastShownDispatchKey=''
+let epilogueRun={active:false,abort:false,current:-1,error:''}
+let epilogueDraft={saveKey:'',selections:{},perspective:'',customDirective:''}
 let useStaticHost=location.protocol==='file:'||location.hostname.endsWith('.github.io')||location.hostname.endsWith('.pages.dev')||location.hostname.endsWith('.vercel.app')
 const modes=[['demo','本地演示 · 无模型'],['single','单模型 · 规则政敌'],['multi','多代理 · 独立政敌']]
 
@@ -1699,6 +1701,7 @@ function workbenchBar(){
 function undoTurn(){
  if(!g?.canUndo)return
  if(!confirm('确定回退到第 '+(g.turn-1)+' 轮？本轮剧情、掷骰结果与状态变动将被撤销。'))return
+ epilogueRun.abort=true
  task(async()=>{
   $('#notice').textContent='正在回退至第 '+(g.turn-1)+' 轮…'
   g=await api('undo',{id:g.id,turn:g.turn})
@@ -2066,12 +2069,13 @@ function play(i=g.log.length-1){
      <h2 style="margin:0 0 6px">${esc(ed.title)}</h2>
      ${ed.subtitle?`<div style="font-size:13px;opacity:.78;margin-bottom:10px">${esc(ed.subtitle)}</div>`:''}
     </div>
-    <div style="display:flex;gap:8px;flex-shrink:0">${g.canUndo?'<button type="button" class="red" onclick="undoTurn()">↶ 回退上一轮重选</button>':''}<button type="button" onclick="$('#new').click()">开启新局</button></div>
+    <div style="display:flex;gap:8px;flex-shrink:0">${g.canUndo?'<button type="button" class="red" onclick="undoTurn()">↶ 回退上一轮重选</button>':''}<button type="button" onclick="home(true)">开启新局</button></div>
    </div>
    <p style="margin:0 0 12px;line-height:1.75">${esc(ed.summary)}</p>
    ${tagsHtml?`<div style="margin-bottom:14px">${tagsHtml}</div>`:''}
    ${epiHtml?`<div style="border-top:1px solid rgba(255,255,255,.1);padding-top:12px"><div class="meta" style="margin-bottom:8px">联邦历史档案 · 主席团六席 1975–1985 最终去向</div><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px">${epiHtml}</div></div>`:''}
    ${decadeBlock}
+   <div id="epilogueStudioHost"></div>
   </section>`
  }
  $('main').innerHTML=`<div class="between rail"><div class="meta">档案 0${slot}　/　${esc(w.当前阶段)}　/　${past?'回看第 '+i+' 轮 · 侧栏为当前局势':'第 '+esc(g.turn)+' 轮'}</div><div><button onclick="play()">最新进度 · 第 ${esc(g.turn)} 轮</button> ${undoBtn} ${privBtn} ${dirBtn} ${past||g.end?'':'<button class="red" onclick="document.getElementById(\'choice\').scrollIntoView({behavior:\'smooth\'})">拟定指令 ↓</button>'}</div></div>${past?'':guideBanner()}${politicalTools()}<div class="two"><div>${report(v,past?null:g.wargameNodes)}
@@ -2149,6 +2153,7 @@ function play(i=g.log.length-1){
  }
  if(directorOpen)renderDirectorDrawer()
  if(privateChatOpen)renderPrivateChatDrawer()
+ if(!past&&g.end)renderEpilogueStudio()
  if(window.FedTTS){FedTTS.stop();FedTTS.bindPageDialogues(!past)}
  syncSceneBgm()
  window.scrollTo(0,0);if(!$('#kind'))return
@@ -2546,6 +2551,292 @@ function inspectLastAudience3D(){
    {label:'查阅机密档案室',cost:'0 AP',onClick:()=>{if(typeof vault==='function')vault()}}
   ]
  })
+}
+
+function renderChronicleProse(raw){
+ const safe=esc(String(raw||'').replace(/\r\n/g,'\n')).replace(/\*\*([^*\n]{1,120})\*\*/g,'<strong>$1</strong>')
+ const blocks=[]
+ let paraBuf=[],quoteBuf=[]
+ const flushPara=()=>{if(paraBuf.length){blocks.push('<p>'+paraBuf.join('<br>')+'</p>');paraBuf=[]}}
+ const flushQuote=()=>{if(quoteBuf.length){blocks.push('<blockquote class="ep-quote">'+quoteBuf.join('<br>')+'</blockquote>');quoteBuf=[]}}
+ for(const rawLine of safe.split('\n')){
+  const line=rawLine.trim()
+  if(!line){flushPara();flushQuote();continue}
+  if(/^#{2,4}\s+/.test(line)){
+   flushPara();flushQuote()
+   blocks.push('<h4 class="ep-subhead">'+line.replace(/^#{2,4}\s+/,'')+'</h4>')
+  }else if(/^&gt;\s*/.test(line)){
+   flushPara()
+   quoteBuf.push(line.replace(/^&gt;\s*/,''))
+  }else{
+   flushQuote()
+   paraBuf.push(line)
+  }
+ }
+ flushPara();flushQuote()
+ return blocks.join('')
+}
+
+function syncEpilogueDraft(){
+ if(!g?.end)return
+ const key=slot+'::'+(g.sd?.主角?.姓名||'')+'::'+(g.ending?.id||g.end||'')
+ const gp=g.governancePlatforms||{}
+ const isVic=['S','A','B'].includes(g.ending?.tier)
+ if(epilogueDraft.saveKey!==key){
+  const savedMf=g.epilogueManifesto
+  const roleDef=gp.roleDefaults?.[g.i]||gp.roleDefaults?.[0]||{}
+  const baseSel=savedMf?.selections?{...roleDef,...savedMf.selections}:{...roleDef}
+  epilogueDraft={
+   saveKey:key,
+   selections:isVic?baseSel:{},
+   perspective:!isVic?(savedMf?.perspective||gp.defeatPerspectives?.[0]?.id||'archives_objective'):'',
+   customDirective:String(savedMf?.customDirective||'').slice(0,400)
+  }
+ }
+}
+
+function buildManifestoPayload(){
+ syncEpilogueDraft()
+ const isVic=['S','A','B'].includes(g.ending?.tier)
+ return isVic
+  ?{...epilogueDraft.selections,customDirective:epilogueDraft.customDirective}
+  :{perspective:epilogueDraft.perspective,customDirective:epilogueDraft.customDirective}
+}
+
+function buildEpilogueMarkdownExport(){
+ const ed=g.ending||{},h=g.sd?.主角||{},chron=g.epilogueChronicle
+ const mf=chron?.manifesto||g.epilogueManifesto
+ const lines=[
+  '# 联邦真空：197X — 终局历史编年与后日谈',
+  '',
+  '- **结局归属**：'+(ed.title||g.end||'')+'（'+(ed.badge||ed.tier||'')+'）',
+  '- **当政核心 / 视角角色**：'+(h.姓名||'')+'（'+(h.职务||'')+'）',
+  '- **生成时间**：'+new Date(chron?.updatedAt||Date.now()).toLocaleString(),
+  '',
+  '## 一、终局提要',
+  '',
+  ed.summary||'',
+  ''
+ ]
+ if(mf?.isVictory&&Array.isArray(mf.labels)){
+  lines.push('## 二、上台后执政纲领','','')
+  for(const l of mf.labels)lines.push('- **'+l.axisTitle+'**：'+l.optionLabel+' — '+l.summary)
+  if(mf.customDirective)lines.push('- **最高主席亲笔补充纲领**：'+mf.customDirective)
+  lines.push('')
+ }else if(mf?.perspectiveLabel){
+  lines.push('## 二、历史编年视角','', '- **选定视角**：'+mf.perspectiveLabel,'')
+  if(mf.customDirective)lines.push('- **补充关注焦点**：'+mf.customDirective,'')
+ }
+ const chs=(chron?.chapters||[]).filter(Boolean)
+ if(chs.length){
+  lines.push('## 三、万字后日谈正文（共 '+(chron?.totalChars||0)+' 字）','')
+  for(const ch of chs){
+   lines.push('---','','## '+ch.title,'','*'+ch.subtitle+'（'+ch.chars+' 字）*','',ch.content,'')
+  }
+ }
+ return lines.join('\n')
+}
+
+async function runEpilogueChapters(indices,resetFirst=false){
+ if(busy||epilogueRun.active||!g?.end||!indices.length)return
+ let expectedId=g.id
+ epilogueRun={active:true,abort:false,current:indices[0],error:''}
+ renderEpilogueStudio()
+ try{
+  const manifesto=buildManifestoPayload()
+  for(let k=0;k<indices.length;k++){
+   const idx=indices[k]
+   if(epilogueRun.abort||!g?.end||g.id!==expectedId)break
+   epilogueRun.current=idx
+   epilogueRun.error=''
+   renderEpilogueStudio()
+   const res=await api('epilogue',{
+    id:g.id,
+    turn:g.turn,
+    chapterIndex:idx,
+    reset:!!(resetFirst&&k===0),
+    manifesto
+   })
+   g=res
+   expectedId=g.id
+   renderEpilogueStudio()
+   await new Promise(r=>setTimeout(r,60))
+  }
+ }catch(e){
+  epilogueRun.error=e?.message||'生成章节失败'
+ }finally{
+  epilogueRun.active=false
+  epilogueRun.current=-1
+  epilogueRun.abort=false
+  renderEpilogueStudio()
+ }
+}
+
+function renderEpilogueStudio(){
+ const host=$('#epilogueStudioHost')
+ if(!host||!g?.end)return
+ syncEpilogueDraft()
+ const ed=g.ending||{},h=g.sd?.主角||{},gp=g.governancePlatforms||{},chMetas=g.epilogueChaptersMeta||[]
+ const isVic=['S','A','B'].includes(ed.tier)
+ const chron=g.epilogueChronicle||null
+ const chapters=Array.isArray(chron?.chapters)?chron.chapters:[null,null,null,null]
+ const doneCount=chapters.filter(Boolean).length
+ const totalChars=chron?.totalChars||chapters.reduce((sum,ch)=>sum+(ch?.chars||0),0)
+ const missingIndices=[0,1,2,3].filter(i=>!chapters[i])
+ const depts=Object.values(g.departments||{}).map(d=>{
+  const sp=g.deptSpecs?.[d.id]
+  if(!sp)return null
+  if(d.holder===h.姓名&&(d.mode==='native'||d.mode==='concurrent'))return {name:sp.name,tag:d.mode==='native'?'本职':'兼任'}
+  if(d.mode==='ally'&&d.holder)return {name:sp.name,tag:'托付 '+d.holder.split('·').at(-1)}
+  return null
+ }).filter(Boolean)
+
+ const deptTagsHtml=isVic&&depts.length
+  ?`<div class="ep-dept-strip"><b>${ico('seal')}接班格局已掌握部门：</b>${depts.map(d=>`<span class="ep-dept-pill">${esc(d.name)}<em>${esc(d.tag)}</em></span>`).join('')}</div>`
+  :''
+
+ const axesHtml=isVic
+  ?`<div class="ep-axis-grid">${(gp.axes||[]).map(ax=>{
+   const curId=epilogueDraft.selections[ax.id]||ax.options?.[0]?.id
+   const curOpt=ax.options.find(o=>o.id===curId)||ax.options[0]
+   return `<div class="ep-axis-card">
+    <div class="ep-axis-head"><b>${esc(ax.title)}</b><small>${esc(ax.desc)}</small></div>
+    <div class="ep-opt-grid">${ax.options.map(o=>`<button type="button" class="ep-opt-btn ${o.id===curId?'active':''}" data-ep-axis="${esc(ax.id)}" data-ep-opt="${esc(o.id)}" ${epilogueRun.active?'disabled':''}>${esc(o.label)}</button>`).join('')}</div>
+    <div class="ep-axis-summary" data-ep-sum="${esc(ax.id)}">${esc(curOpt?.summary||'')}</div>
+   </div>`
+  }).join('')}</div>`
+  :`<div class="ep-axis-grid">${(gp.defeatPerspectives||[]).map(p=>`<button type="button" class="ep-persp-card ${epilogueDraft.perspective===p.id?'active':''}" data-ep-persp="${esc(p.id)}" ${epilogueRun.active?'disabled':''}>
+   <b>${esc(p.label)}</b>
+   <small>${esc(p.summary)}</small>
+  </button>`).join('')}</div>`
+
+ const customBoxHtml=`<div class="ep-custom-box">
+  <div class="between"><label for="epCustomDirective">${ico('pen')}${isVic?'最高主席亲笔补充纲领（选填 · 将直接注入施政改革章节）':'历史编年重点补充指示（选填 · 限 400 字）'}</label><small id="epCustomCount">${epilogueDraft.customDirective.length} / 400 字</small></div>
+  <textarea id="epCustomDirective" rows="2" maxlength="400" ${epilogueRun.active?'disabled':''} placeholder="${isVic?'例如：上台三年内把五大湖钢产翻倍，并成立全国劳动监督院公开审查灰楼积案…':'例如：重点交代我与兰伯特在国丧末夜密约暴露后，政务院文官体系如何被全面洗牌…'}">${esc(epilogueDraft.customDirective)}</textarea>
+ </div>`
+
+ const demoNote=data?.config?.mode==='demo'
+  ?`<div class="ep-mode-note">${ico('dossier')}<span>当前处于「离线演示模式」：将基于本局终局全量档案生成四章完整纪实编年。若需生成近万字长篇深度历史文献，请在顶栏「模型设置」接入叙事模型后再点击生成。</span></div>`
+  :''
+
+ const pillsHtml=[0,1,2,3].map(idx=>{
+  const meta=chMetas[idx]||{code:'CH-0'+(idx+1),title:'第'+(idx+1)+'章'}
+  const ch=chapters[idx]
+  const isRunning=epilogueRun.active&&epilogueRun.current===idx
+  const cls=isRunning?'running':ch?'done':'pending'
+  const shortTitle=meta.title.replace(/^第[一二三四]章\s*·\s*/,'')
+  return `<button type="button" class="ep-chap-pill ${cls}" data-ep-jump="${idx}" ${ch?'':'disabled'}>
+   <span>${esc(meta.code)}</span>
+   <b>${esc(shortTitle)}</b>
+   <small>${isRunning?'撰写中…':ch?(ch.chars+' 字'):'待生成'}</small>
+  </button>`
+ }).join('')
+
+ const chaptersHtml=chapters.some(Boolean)
+  ?`<div class="ep-chapters-list">${chapters.map((ch,idx)=>{
+   if(!ch)return ''
+   return `<article class="ep-chapter" id="epChap_${idx}">
+    <header class="ep-chapter-head">
+     <div>
+      <span class="ep-chap-tag">${esc(ch.code)} · ${esc(ch.mode==='demo'?'本地纪实版':'AI 历史编年版')}</span>
+      <h3>${esc(ch.title)}</h3>
+      ${ch.subtitle?`<small>${esc(ch.subtitle)}</small>`:''}
+     </div>
+     <div class="ep-chap-meta">
+      <span>${ch.chars.toLocaleString()} 字</span>
+      <button type="button" class="ep-regen-btn" data-ep-regen="${idx}" ${epilogueRun.active?'disabled':''}>${ico('undo')}重写本章</button>
+     </div>
+    </header>
+    <div class="ep-chapter-body">${renderChronicleProse(ch.content)}</div>
+   </article>`
+  }).join('')}</div>`
+  :`<div class="ep-empty-state">${ico('archive')}<b>尚未编纂终局历史编年卷</b><p>请先在上方拟定${isVic?'上台后的执政纲领（可沿用默认推荐或自由组合五大路线）':'编年史切入视角'}，随后点击下方按钮，由史官按四章顺序逐卷撰写近万字完整后日谈。</p></div>`
+
+ let primaryBtnText='签发执政纲领 · 生成万字后日谈（四章连载）'
+ if(epilogueRun.active)primaryBtnText='正在编纂第 '+(epilogueRun.current+1)+' / 4 章，请稍候…'
+ else if(!isVic&&doneCount===0)primaryBtnText='按选定视角编纂万字历史后日谈（四章连载）'
+ else if(doneCount>0&&doneCount<4)primaryBtnText='续写剩余章节（还差 '+(4-doneCount)+' 章）'
+ else if(doneCount===4)primaryBtnText='按当前纲领重新全篇撰稿（全四章）'
+
+ host.innerHTML=`<div class="ep-studio">
+  <div class="ep-studio-head">
+   <div>
+    <div class="ep-kicker">${ico('archive')}${isVic?'执政纲领与后日谈编年档案馆':'终局编年与万字后日谈档案馆'}</div>
+    <h3>${isVic?'拟定上台后执政纲领 & 推演万字历史后日谈':'选定历史观察视角 & 生成万字历史后日谈'}</h3>
+    <p>${isVic?'你的五项施政选择与亲笔补充政令，将直接决定 1975–199X 年间华盛顿、四大加盟共和国与冷战格局的历史演进。':'即便未能最终坐稳最高主席之位，联邦六席与四大共和国在国丧后的十年变局仍将在此完整记录。'}</p>
+   </div>
+   <div class="ep-total-counter">
+    <strong>${totalChars.toLocaleString()} 字</strong>
+    <small>已成文 ${doneCount} / 4 章</small>
+   </div>
+  </div>
+  ${demoNote}
+  ${deptTagsHtml}
+  ${axesHtml}
+  ${customBoxHtml}
+  <div class="ep-actions">
+   <button type="button" class="red" id="epRunAllBtn" ${epilogueRun.active?'disabled':''}>${ico('press')}${esc(primaryBtnText)}</button>
+   ${epilogueRun.active?`<button type="button" id="epStopBtn">${ico('pause')}停止余下章节</button>`:''}
+   ${!epilogueRun.active&&doneCount>0&&doneCount<4?`<button type="button" id="epResetAllBtn">${ico('undo')}按当前纲领重头撰写</button>`:''}
+   <button type="button" id="epExportBtn" ${doneCount>0&&!epilogueRun.active?'':'disabled'}>${ico('save')}导出完整后日谈 (.md)</button>
+  </div>
+  <div class="ep-progress-wrap">
+   <div class="ep-chap-pills">${pillsHtml}</div>
+   ${epilogueRun.error?`<div class="ep-error-banner">${ico('alert')}<span>${esc(epilogueRun.error)}</span></div>`:''}
+  </div>
+  ${chaptersHtml}
+ </div>`
+
+ host.querySelectorAll('[data-ep-axis]').forEach(btn=>btn.onclick=()=>{
+  if(epilogueRun.active)return
+  const axId=btn.dataset.epAxis,optId=btn.dataset.epOpt
+  epilogueDraft.selections[axId]=optId
+  host.querySelectorAll(`[data-ep-axis="${CSS.escape(axId)}"]`).forEach(b=>b.classList.toggle('active',b.dataset.epOpt===optId))
+  const axObj=(gp.axes||[]).find(a=>a.id===axId)
+  const optObj=axObj?.options?.find(o=>o.id===optId)
+  const sumEl=host.querySelector(`[data-ep-sum="${CSS.escape(axId)}"]`)
+  if(sumEl&&optObj)sumEl.textContent=optObj.summary
+ })
+ host.querySelectorAll('[data-ep-persp]').forEach(btn=>btn.onclick=()=>{
+  if(epilogueRun.active)return
+  epilogueDraft.perspective=btn.dataset.epPersp
+  host.querySelectorAll('[data-ep-persp]').forEach(b=>b.classList.toggle('active',b.dataset.epPersp===epilogueDraft.perspective))
+ })
+ const ta=$('#epCustomDirective')
+ if(ta){
+  ta.oninput=()=>{
+   epilogueDraft.customDirective=ta.value.slice(0,400)
+   if($('#epCustomCount'))$('#epCustomCount').textContent=epilogueDraft.customDirective.length+' / 400 字'
+  }
+ }
+ if($('#epRunAllBtn'))$('#epRunAllBtn').onclick=()=>{
+  if(doneCount>0&&doneCount<4&&missingIndices.length)runEpilogueChapters(missingIndices,false)
+  else runEpilogueChapters([0,1,2,3],true)
+ }
+ if($('#epResetAllBtn'))$('#epResetAllBtn').onclick=()=>{
+  if(confirm('将按当前选定的执政纲领重新从第一章开始撰写并覆盖已有后日谈，确定继续？'))runEpilogueChapters([0,1,2,3],true)
+ }
+ if($('#epStopBtn'))$('#epStopBtn').onclick=()=>{epilogueRun.abort=true}
+ host.querySelectorAll('[data-ep-regen]').forEach(btn=>btn.onclick=()=>{
+  const idx=Number(btn.dataset.epRegen)
+  if(Number.isInteger(idx))runEpilogueChapters([idx],false)
+ })
+ host.querySelectorAll('[data-ep-jump]').forEach(btn=>btn.onclick=()=>{
+  const idx=Number(btn.dataset.epJump)
+  document.getElementById('epChap_'+idx)?.scrollIntoView({behavior:'smooth',block:'start'})
+ })
+ if($('#epExportBtn'))$('#epExportBtn').onclick=()=>{
+  const md=buildEpilogueMarkdownExport()
+  const blob=new Blob([md],{type:'text/markdown;charset=utf-8'})
+  const url=URL.createObjectURL(blob)
+  const a=document.createElement('a')
+  a.href=url
+  a.download='federal-197x-epilogue-slot0'+slot+'.md'
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  setTimeout(()=>URL.revokeObjectURL(url),1500)
+ }
 }
 
 function openDeskProp(id,extraCtx={}){
