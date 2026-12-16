@@ -627,6 +627,10 @@
     if (hasResolution) bonusMil += 18
     // 叠加已收编军警/情报实权棋子的内应执行支援
     const pawnSupporters = []
+    if (g.whiteEagle?.active && g.whiteEagle.mode === 'player_secret') {
+      bonusMil += 16
+      pawnSupporters.push('白鹰行动队')
+    }
     for (const [pName, spec] of Object.entries(PAWN_SPECS)) {
       if (g.recruitedPawns?.[pName] && spec.purgeBonus > 0) {
         bonusMil += spec.purgeBonus
@@ -2173,8 +2177,8 @@
 
     s.战区 ??= {}
     // 优先抢尚未被我方攻占且未落入叛军的节点；若全在我方手里，则反扑夺走最前列的要冲
-    const nodeName = spec.nodes.find(n => s.战区[n]?.归属 !== '进攻部队' && !String(s.战区[n]?.归属 || '').includes('叛') && !String(s.战区[n]?.归属 || '').includes('团') && !String(s.战区[n]?.归属 || '').includes('旅'))
-      || spec.nodes.find(n => !String(s.战区[n]?.归属 || '').includes('团') && !String(s.战区[n]?.归属 || '').includes('旅'))
+    const nodeName = spec.nodes.find(n => !isPlayerWarOwner(s.战区[n]?.归属) && !String(s.战区[n]?.归属 || '').includes('叛') && !String(s.战区[n]?.归属 || '').includes('团') && !String(s.战区[n]?.归属 || '').includes('旅') && !String(s.战区[n]?.归属 || '').includes('白鹰'))
+      || spec.nodes.find(n => !String(s.战区[n]?.归属 || '').includes('团') && !String(s.战区[n]?.归属 || '').includes('旅') && !String(s.战区[n]?.归属 || '').includes('白鹰'))
       || spec.nodes[0]
 
     const prevRec = s.战区[nodeName] || { 单位: {} }
@@ -2240,8 +2244,12 @@
       const curOwner = wz[rec.node]?.归属
       const rival = g.sd.主席团成员?.[rName]
       const rAlive = rival?.状态 === '在任'
-      if (curOwner === '进攻部队' || curOwner === '中立' || (!rAlive && curOwner !== rec.unit)) {
+      if (isPlayerWarOwner(curOwner) || curOwner === '中立' || (!rAlive && curOwner !== rec.unit)) {
         rec.cleared = true
+        if (rName === '维多利亚·兰伯特' && g.whiteEagle?.mode === 'ai_rival') {
+          g.whiteEagle.active = false
+          g.whiteEagle.exposed = true
+        }
         if (rival && rAlive) {
           rival.阴谋进度 = Math.min(rival.阴谋进度 ?? 0, 35)
           adjustFear(g, rName, 18, 8)
@@ -2321,9 +2329,36 @@
     return { triggered: true, rival: rivalName, skill: skillName, event: skEv || null, hpAfter: h.基础状态?.HP?.当前 ?? prevHp }
   }
 
+  const WHITE_EAGLE_UNIT = '白鹰乔装行动队'
+
+  function isPlayerWarOwner(owner) {
+    return owner === '进攻部队' || owner === WHITE_EAGLE_UNIT
+  }
+
+  function ensureWhiteEagle(g) {
+    if (!g) return null
+    if (!g.whiteEagle || typeof g.whiteEagle !== 'object') {
+      g.whiteEagle = {
+        unlocked: false,
+        active: false,
+        declined: false,
+        exposed: false,
+        mode: '',
+        unitName: WHITE_EAGLE_UNIT,
+        headcount: 380,
+        node: '',
+        wargameBonus: 4,
+        uses: 0,
+        day: 0,
+        turn: 0
+      }
+    }
+    return g.whiteEagle
+  }
+
   function countPlayerWarNodes(g) {
     const wz = g.sd.战区 || {}
-    return ['灰楼', '联邦大厦', '广播塔', '电话总局', '三号桥'].filter(n => wz[n]?.归属 === '进攻部队').length
+    return ['灰楼', '联邦大厦', '广播塔', '电话总局', '三号桥'].filter(n => isPlayerWarOwner(wz[n]?.归属)).length
   }
 
   /**
@@ -2335,8 +2370,8 @@
     const s = g.sd, w = s.世界状态, h = s.主角, m = s.主席团成员 || {}, wz = s.战区 || {}
     if (g.end) return null
     const captured = countPlayerWarNodes(g)
-    const hitGray = wz['灰楼']?.归属 === '进攻部队'
-    const hitHall = wz['联邦大厦']?.归属 === '进攻部队'
+    const hitGray = isPlayerWarOwner(wz['灰楼']?.归属)
+    const hitHall = isPlayerWarOwner(wz['联邦大厦']?.归属)
     if (!hitGray && !hitHall && captured < 2) return null
 
     const unmobilized = Object.keys(ARMED_GRAB_SPECS)
@@ -2538,7 +2573,22 @@
           : '在红木长桌的残酷清算中，你失去了主席团的法理掩护与政治根基。一纸停职审查令落地，你在华盛顿二十年的政治生涯就此画上句号。'
       }
     } else if (g.auth && g.ratified) {
-      if (coupRes === 'defeated' && !regionalCrisis && (money.合法性 ?? 0) >= 50) {
+      const hasWhiteEagleEnd = !!(g.whiteEagle?.active && g.whiteEagle.mode === 'player_secret')
+      if (hasWhiteEagleEnd) legacyTags.push('白鹰秘密干涉线（约' + (g.whiteEagle.headcount || 380) + '人）')
+      if (hasWhiteEagleEnd && h.姓名.includes('兰伯特')) {
+        const cleanTrace = (ext.通敌留痕 || 0) < 50
+        ending = {
+          id: 'white_eagle_lambert',
+          tier: cleanTrace ? 'A' : 'B',
+          badge: cleanTrace ? 'A 级隐藏线结局 · 白鹰翼下' : 'B 级隐藏线结局 · 危险借刀',
+          cg: 'ending_reform_pact',
+          title: cleanTrace ? '新奥尔良暗门：白鹰翼下的新中枢' : '白鹰暗桩：涉外密约下的过渡总理',
+          subtitle: cleanTrace ? '三百八十名乔装特种人员替一位毫无兵权的文官杀穿了红木长桌，又在黎明前悄然隐入雾中' : '你借着罗斯拉维亚秘密行动队惊险登顶，但新西伯利亚的加密底档始终悬在头顶',
+          summary: cleanTrace
+            ? '当全城陷入武装对峙、纯文官政务院眼看即将出局之际，你果断启用了新奥尔良秘密通道，放行三百八十名乔装为外贸技术员的罗斯拉维亚「白鹰」干涉分队潜入华盛顿。他们替你啃下了最硬的武装防线，你又在全会追认前及时抹平了通敌底账。坐进一号官邸的这一刻，华盛顿没人知道你当年那张底牌究竟从何而来。'
+            : '你凭借潜伏进华盛顿的白鹰乔装干涉军惊险度过了权力真空并拿下全会追认，但也由此与新西伯利亚之间留下了一条无法彻底洗净的暗线账簿。未来十年间，新大陆联邦的每一份白令海条约与外贸照会背后，都隐约投下那几百名不曾登记在册的外籍武装人员的阴影。'
+        }
+      } else if (coupRes === 'defeated' && !regionalCrisis && (money.合法性 ?? 0) >= 50) {
         ending = {
           id: 'iron_victory_coup', tier: 'S', badge: 'S 级真结局 · 铁血戡乱', cg: 'ending_iron_hand',
           title: '铁血戡乱，独揽乾坤',
@@ -2906,7 +2956,62 @@
     const targetPawnShort = targetPawn ? targetPawn.split('·').at(-1) : ''
 
     const redBoxUnopened = !g.redBox || g.redBox.status === 'sealed'
+    const we = ensureWhiteEagle(g)
+    const isPlayerLambert = g.i === 3 || String(s.主角?.姓名 || '').includes('兰伯特')
+    const roslaviaAlert = Number(ext.罗斯拉维亚战备 || 0)
     const list = []
+
+    // 0. 兰伯特专属隐藏线突发事件：内乱紧张度 >= 55 且 罗斯拉维亚战备 >= 50 时爆出「白鹰乔装干涉军」
+    if (isPlayerLambert && we && !we.unlocked && tension >= 55 && roslaviaAlert >= 50) {
+      list.push({
+        id: 'ms_white_eagle_lambert',
+        priority: 98,
+        category: '绝密涉外密电 · 隐藏线爆发',
+        stamp: '绝密·仅呈兰伯特',
+        sender: '新奥尔良港外贸驻点 · 白鹰秘密联络官',
+        code: 'WHT-EAG-1974',
+        title: '突发密电：罗斯拉维亚「白鹰」三百八十人乔装分队抵近华盛顿外环',
+        body: '趁华盛顿局势骤然紧绷、白令海戒备同步攀升之际，罗斯拉维亚对外情报局（「白鹰局」）通过新奥尔良设备货轮与西欧技术顾问掩护，将约 380 名退役空降兵与特种行动人员化整为零潜入华盛顿南郊安全屋。联络官密函直呈政务院兰伯特：只要你下令放行接应，「白鹰乔装行动队」即可立刻协助你发动首都军推、补足文官武力短板；但一旦风声走漏，通敌铁证足以引爆中枢公审。',
+        options: [
+          {
+            id: 'A',
+            label: '【隐藏线】秘密放行接应「白鹰乔装行动队（约380人）」并纳入首都军推编成',
+            hint: '军警控制 +22、军推攻力永久 +4、双规支援 +16，但耗 12 秘密资金、通敌留痕骤增 +36 且每次动用军推留痕再 +10！',
+            fx: {
+              funds: -12,
+              security: 22,
+              foreign: ['通敌留痕', 36],
+              foreign2: ['罗斯拉维亚战备', 8],
+              whiteEagle: { mode: 'deploy_player', headcount: 380 }
+            }
+          },
+          {
+            id: 'B',
+            label: '仅以保密费名义榨取对方携带的外贸黄金后驱离，不准任何外籍人员入城',
+            hint: '稳赚秘密资金 +14、合法性 +4、政资 +5，仅留轻微通敌痕迹 +10 并缓和罗斯战备 −8',
+            fx: {
+              funds: 14,
+              legality: 4,
+              capital: 5,
+              foreign: ['通敌留痕', 10],
+              foreign2: ['罗斯拉维亚战备', -8],
+              whiteEagle: { mode: 'decline' }
+            }
+          },
+          {
+            id: 'C',
+            label: '大义灭亲！立刻将密函原件移交军委与保卫部联合封锁搜捕',
+            hint: '赢得克劳斯/霍恩/凯恩高度好感 +10、合法性 +10、罗斯战备 −14，并获涉外反谍立功卷宗',
+            fx: {
+              legality: 10,
+              foreign: ['罗斯拉维亚战备', -14],
+              att: { '克劳斯': 10, '霍恩': 10, '凯恩': 10 },
+              whiteEagle: { mode: 'expose' }
+            }
+          }
+        ]
+      })
+    }
 
     // 1. 第 2 天｜一号官邸遗嘱/药瓶与抢救时间表外泄风波
     if (day >= 2 && day <= 4) {
@@ -3555,6 +3660,35 @@
         }
       }
     }
+    if (fx.whiteEagle && fx.whiteEagle.mode) {
+      const we = ensureWhiteEagle(g)
+      we.unlocked = true
+      we.day = w.天数 || 1
+      we.turn = g.turn || 0
+      if (fx.whiteEagle.mode === 'deploy_player') {
+        we.active = true
+        we.declined = false
+        we.mode = 'player_secret'
+        we.headcount = Number(fx.whiteEagle.headcount) || 380
+        we.unitName = WHITE_EAGLE_UNIT
+        s.战区 ??= {}
+        s.战区['华盛顿南郊'] = s.战区['华盛顿南郊'] || undefined
+        g.chronicle ??= []
+        g.chronicle.push('第' + (w.天数 || 1) + '天 · 维多利亚·兰伯特秘密放行「' + WHITE_EAGLE_UNIT + '（约' + we.headcount + '人）」乔装潜入华盛顿')
+        notes.push('已解锁隐藏军事单位【' + WHITE_EAGLE_UNIT + '（约' + we.headcount + '人）】：首都军推攻力 +4、双规执行 +16')
+      } else if (fx.whiteEagle.mode === 'decline') {
+        we.declined = true
+        we.active = false
+        we.mode = 'declined'
+        notes.push('已榨取外贸黄金并驱离白鹰特使')
+      } else if (fx.whiteEagle.mode === 'expose') {
+        we.declined = true
+        we.exposed = true
+        we.active = false
+        we.mode = 'exposed'
+        notes.push('已将白鹰渗透密函移交中枢查办，彻底撇清涉外干系')
+      }
+    }
     if (Array.isArray(fx.province)) {
       const [pn, pvDelta] = fx.province
       const pv = (g.provinces || []).find(p => p.name === pn)
@@ -3773,6 +3907,45 @@
       const desperateRival = findDesperateArmedRival(g)
       if (desperateRival) {
         triggerArmedMidgameGrab(g, desperateRival, receipts, 'desperation')
+      }
+    }
+
+    // 1.5 AI 兰伯特专属突发事件：当紧张度 >= 58 且 罗斯战备 >= 52 时，在任且未结盟的兰伯特可趁乱引入约380名白鹰乔装行动队突袭首都节点
+    const we = ensureWhiteEagle(g)
+    const isPlayerLambert = g.i === 3 || String(h.姓名 || '').includes('兰伯特')
+    const lambName = findSeatBySurname(m, ['兰伯特'])
+    const lamb = lambName ? m[lambName] : null
+    if (!isPlayerLambert && lamb && lamb.状态 === '在任' && !g.pacts?.[lambName] && !g.restraints?.[lambName] && we && !we.unlocked) {
+      const beringNow = Number(ext.罗斯拉维亚战备 || 0)
+      const tensNow = Number(w.局势紧张度 || 0)
+      if (tensNow >= 58 && beringNow >= 52) {
+        we.unlocked = true
+        we.active = true
+        we.mode = 'ai_rival'
+        we.headcount = 380
+        we.day = w.天数 || 1
+        we.turn = g.turn || 0
+        s.战区 ??= {}
+        const targetNode = ['电话总局', '广播塔', '联邦大厦'].find(n => !isPlayerWarOwner(s.战区[n]?.归属)) || '电话总局'
+        we.node = targetNode
+        const unitLabel = WHITE_EAGLE_UNIT + '（约380人）'
+        s.战区[targetNode] = s.战区[targetNode] || { 单位: {} }
+        s.战区[targetNode].归属 = unitLabel
+        s.战区[targetNode].单位 ??= {}
+        s.战区[targetNode].单位[unitLabel] = { 兵力: 100, 士气: 80, 断补: false, 主导: lambName }
+        s.战区[targetNode].单位['守备部队'] = { 兵力: 100, 士气: 80, 断补: false, 主导: lambName }
+        lamb.威信 = clamp0100((lamb.威信 || 50) + 10)
+        lamb.阴谋进度 = clamp0100((lamb.阴谋进度 || 0) + 18)
+        w.局势紧张度 = clamp0100(Math.max(w.局势紧张度 || 0, 66))
+        ext.罗斯拉维亚战备 = clamp0100(beringNow + 8)
+        g.midgameGrabs ??= {}
+        g.midgameGrabs[lambName] = { turn: g.turn || 0, node: targetNode, unit: unitLabel, reason: 'white_eagle', cleared: false }
+        g.locations ??= {}
+        g.locations[lambName] = targetNode
+        s.待处理事件 = '【突发危机·白鹰乔装干涉军入城】趁局势动荡与白令海施压，' + lambName + '竟通过新奥尔良外贸通道将约 380 名罗斯拉维亚「' + WHITE_EAGLE_UNIT + '」秘密放入华盛顿，强占【' + targetNode + '】！（现可直接用【首都军推】清剿或【调查政敌】抓现行）'
+        receipts.push('【突发隐藏危机·外国干涉军入城！】因局势紧张度与罗斯拉维亚战备双双越线，毫无直属兵权的 ' + lambName + ' 暗中引入约 380 名乔装特种人员（「' + unitLabel + '」）突袭接管【' + targetNode + '】！对方威信 +10、阴谋 +18，现可立即调兵平叛清剿！')
+        g.chronicle ??= []
+        g.chronicle.push('第' + (w.天数 || 1) + '天 · 突发：' + lambName + '秘密引入「' + unitLabel + '」入城强占' + targetNode)
       }
     }
 
@@ -4853,7 +5026,7 @@
       mult += 0.25; boosts.push('执掌中央宣传部 +25%')
     }
     const tower = (g.wargameNodes || []).find(n => n.name === '广播塔')
-    if (tower && tower.owner === '进攻部队') {
+    if (tower && isPlayerWarOwner(tower.owner)) {
       mult += 0.25; boosts.push('掌控中央广播塔 +25%')
     }
     if (pawns['塞缪尔·布鲁克斯']) {
@@ -5481,6 +5654,7 @@
         files: files.slice(0, 12),
         chronicle: (g.chronicle || []).slice(-24)
       },
+      whiteEagle: g.whiteEagle || null,
       narrativeMemory: String(g.memory || '').slice(-1400)
     }
   }
@@ -5504,6 +5678,7 @@
     PROVINCE_CRISIS_POOLS, maybeTriggerMilestoneCrisis, checkCoverupBombs,
     isArmedSeat, triggerArmedMidgameGrab, findDesperateArmedRival, syncMidgameGrabs, runRivalCounterPvp,
     checkPlayerBlitzCounter, hasFullMilitaryTakeover,
+    WHITE_EAGLE_UNIT, isPlayerWarOwner, ensureWhiteEagle,
     GOVERNANCE_PLATFORMS, EPILOGUE_CHAPTERS, normalizeManifesto, buildEpilogueDossier
   }
 })

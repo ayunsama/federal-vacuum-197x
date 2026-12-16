@@ -26,7 +26,7 @@
       const st = wz[n.name]
       const owner = st?.归属 || '守备部队'
       const defUnit = st?.单位?.[owner] || st?.单位?.['守备部队']
-      const atkUnit = st?.单位?.['进攻部队']
+      const atkUnit = (g.whiteEagle?.active && g.whiteEagle.mode === 'player_secret' ? st?.单位?.[council.WHITE_EAGLE_UNIT] : null) || st?.单位?.['进攻部队'] || st?.单位?.[council.WHITE_EAGLE_UNIT]
       return {
         ...n,
         owner,
@@ -300,7 +300,7 @@
       if (g.end) {
         if (g.ending?.cg) return firstValidCg(g.ending.cg, 'ending_successor', 'federal_hall')
         if (g.auth && g.ratified) {
-          const ctrlNodes = ['灰楼', '联邦大厦', '广播塔', '电话总局', '三号桥'].filter(n => g.sd.战区?.[n]?.归属 === '进攻部队').length
+          const ctrlNodes = ['灰楼', '联邦大厦', '广播塔', '电话总局', '三号桥'].filter(n => council.isPlayerWarOwner(g.sd.战区?.[n]?.归属)).length
           if (w.局势紧张度 >= 65 || ctrlNodes >= 3) return firstValidCg('ending_iron_hand', 'ending_successor', 'red_star_square', 'federal_hall')
           if (w.局势紧张度 <= 30 && (pr.合法性 ?? 0) >= 75) return firstValidCg('ending_reform_pact', 'ending_successor', 'federal_hall', 'red_star_square')
           return firstValidCg('ending_successor', 'red_star_square', 'federal_hall')
@@ -583,6 +583,7 @@
         deptBonuses: g.deptBonuses || { attr: {}, six: {}, sources: {} },
         redBox: council.syncRedBox(g),
         broadcast: council.ensureBroadcast(g),
+        whiteEagle: council.ensureWhiteEagle(g),
         symView: arenaLib ? arenaLib.publicSymView(g) : null,
         broadcastPower: council.computeBroadcastPower(g),
         broadcastRoutes: council.BROADCAST_ROUTES,
@@ -1236,6 +1237,18 @@
             const got = council.createInvestigationDossier(g, who, rand)
             const hits = factions.investigate(g, who)
             receipts.push('取得《' + got.key + '》（归入「' + got.chain + '」' + (got.possiblyFake ? ' · 来源存疑建议先核验' : '') + '），压制阴谋' + (weberOn ? '（韦伯深挖加持 −28）' : '') + '。查获秘密往来 ' + hits + ' 条')
+            if (who.includes('兰伯特') && g.whiteEagle?.active && g.whiteEagle.mode === 'ai_rival' && !g.whiteEagle.exposed) {
+              g.whiteEagle.exposed = true
+              const bKey = '新奥尔良白鹰乔装人员入境密账'
+              h.机密档案库[bKey] = {
+                目标: who, 摘要: '查实兰伯特趁国丧与白令海危机将约 380 名罗斯拉维亚「白鹰局」人员乔装外贸技师秘密放入华盛顿，足以直接启动里通外国铁案公审！',
+                可信度: 96, 已使用: false, 已销毁: false, 状态: '在库',
+                来源: '反谍深挖追查', 时间: '第' + w.天数 + '天 · ' + w.时刻,
+                关联人物: [who], 证据链: '权力越界与密谋链', 链序: 3, 已核验: true, 可能伪造: false,
+                阵营解读: { 军方: '怒不可遏，军委立刻支持清场', 党务: '铁证如山，可即刻立案' }
+              }
+              receipts.push('【惊天抓包·白鹰干涉铁证】顺藤摸瓜查获已核验 96% 致命卷宗《' + bKey + '》！立即公开或借此合法双规兰伯特！')
+            }
           }
           break
         case '拉拢票仓': {
@@ -1387,7 +1400,7 @@
           const nodeInfo = CAPITAL_WAR_NODES.find(n => n.name === b.node)
           check(['强攻', '断补', '策反'].includes(b.method) && nodeInfo, '请选择节点和方式')
           const curOwner = s.战区?.[nodeInfo.name]?.归属 || '守备部队'
-          const targetDefName = (curOwner && curOwner !== '进攻部队' && curOwner !== '中立') ? curOwner : '守备部队'
+          const targetDefName = (curOwner && !council.isPlayerWarOwner(curOwner) && curOwner !== '中立') ? curOwner : '守备部队'
           const isRebelHeld = targetDefName !== '守备部队'
           const preemptive = w.局势紧张度 < 60 && !isRebelHeld
           if (preemptive) {
@@ -1404,7 +1417,18 @@
           if (pawnWar.bonus > 0) {
             receipts.push('【中枢棋子内应支援】' + pawnWar.notes.join('，') + '（本轮军推攻力额外 +' + pawnWar.bonus + '）！')
           }
-          run('@wargame(节点=' + nodeInfo.name + ',守方=' + targetDefName + ',方式=' + b.method + ',攻力=' + Math.round(9 + pr.军警控制 / 12 + pawnWar.bonus + totalAssistBonus) + ',守力=' + nodeInfo.def + ',地形=' + nodeInfo.terrain + ')')
+          const we = council.ensureWhiteEagle(g)
+          const weActive = !!(we && we.active && we.mode === 'player_secret')
+          const weBonus = weActive ? (we.wargameBonus || 4) : 0
+          const atkNameArg = weActive ? council.WHITE_EAGLE_UNIT : '进攻部队'
+          if (weActive) {
+            we.uses = (we.uses || 0) + 1
+            s.境外态势 ??= {}
+            s.境外态势.通敌留痕 = Math.min(100, (s.境外态势.通敌留痕 || 0) + 10)
+            s.境外态势.罗斯拉维亚战备 = Math.min(100, (s.境外态势.罗斯拉维亚战备 || 0) + 4)
+            receipts.push('【白鹰干涉军出击】潜伏华盛顿的「' + council.WHITE_EAGLE_UNIT + '（约' + (we.headcount || 380) + '人）」乔装破门切入，军推攻力额外 +' + weBonus + '（通敌留痕 +10、罗斯战备 +4）！')
+          }
+          run('@wargame(节点=' + nodeInfo.name + ',攻方=' + atkNameArg + ',守方=' + targetDefName + ',方式=' + b.method + ',攻力=' + Math.round(9 + pr.军警控制 / 12 + pawnWar.bonus + weBonus + totalAssistBonus) + ',守力=' + nodeInfo.def + ',地形=' + nodeInfo.terrain + ')')
           break
         }
         case '自由行动': {
@@ -1996,7 +2020,7 @@
         const v = await llm(c, '你是联邦真空叙事导演，仅负责小说叙事。以已结算回执为准，不修改变量，不打印数值、幕后推演或宏，不泄漏未被发现的密谋。不要代玩家决定。' + LOCATION_IRON_RULE + RESOLUTION_IRON_RULE + NPC_SPEECH_RULE + NO_CHOICE_ENDING + MEMORY_RULE + '输出 {title,body,options,proactiveCall,cg,location,seatLocations,memory,mood,dispatch}。mood为场景氛围。dispatch是可选数组，最多两条“地点|同步发生的公开事件”，不可泄露秘密；【播报去重铁律】若“近期已播报快讯”已出现过“部队调动/兵变谣言”或“铁路堵塞/专列受阻”，或地方局势标注“已恢复通行/刚稳控冷却中”，严禁再次重复编造同质谣言或堵车，必须写本轮真正推进的新事件或设为 []。proactiveCall为纯可选项（绝大多数常规轮次请填 null，绝不硬塞；仅当你从本轮局势与各委员利益判断，确实有某位在任委员此刻按捺不住、极有必要暗中主动拨通主角红机求结盟、串联倒敌或密室交易时，才填 {who:"在任委员全名",intent:"pact"|"coalition"|"deal",message:"90至220字第一人称纯对白来电（禁旁白括号引号）",terms:"20至55字具体盟约或交易条款",mood:"2至4字神态"}）。body 600至1200字，分段，角色对白格式为{角色全名}：<头像代号|神态>台词</头像代号>，未执行的意图不能写成事实。只在证据充分后揭露死亡真相；options 为4条可点击的具体行动字符串；cg 只能从场景键选或留空，location为本轮落点。' + styles.join('\n'), {
           当前地点: w.地点, 当前在场委员: presence.here, 不在场委员与真实所在地点: presence.away,
           已生效的主席团决议: g.resolutions || [], 受程序约束的委员与禁令: g.restraints || {},
-          终局午夜政变状态: g.endgameCoup || null, 中局武装抢点状态: g.midgameGrabs || null, 近期近身PVP交锋: g.combat || null, 结构化结局档案: g.ending || null, 近期已签批的部门公文: (g.dispatchArchive || []).slice(-3),
+          终局午夜政变状态: g.endgameCoup || null, 中局武装抢点状态: g.midgameGrabs || null, 白鹰乔装干涉军隐藏线: g.whiteEagle?.unlocked ? g.whiteEagle : null, 近期近身PVP交锋: g.combat || null, 结构化结局档案: g.ending || null, 近期已签批的部门公文: (g.dispatchArchive || []).slice(-3),
           政敌间往来仅导演可见_只有known为真才可公开: contacts, 各委员与主角的独立私聊记忆_仅对应当事委员知情_其余人不可得知: g.privateMemories || {}, 每日日程: council.getSchedule(g), 当前议案: g.motion, 证据链进度: council.dossierChains(g), 地方局势: dirProvinces, 近期已播报快讯_严禁复读同质谣言或堵塞: recentDispatches, 议场发言: g.speeches, 同盟: g.pacts, 本日简报: g.bulletins.at(-1), 主角与先主席最后一面: codex?.LAST_AUDIENCES?.[g.i] || null, 人物与副手代号: actorDirectory, 背景: lore, 身份: h, 实际局势: forecast(g, action), 境外: s.境外态势, 战区: s.战区, 配角: kind === '接触配角' ? (npc.find(v => v.name === other)?.raw || null) : null, 已替位: s.替位原名, 幕后情报仅供导演: decisions.map(v => ({ 角色: v.n, 所在地点: g.locations?.[v.n] || '联邦大厦', 受约束: !!g.restraints?.[v.n], 意图: g.minds[v.n], 行动: v.action, 票仓: v.bloc, 执行: !!v.executed, 成功: v.success, 暴露: v.leaked })), 客观事件编年_不可篡改: g.chronicle || [], 近期: compactRecent(g.log.slice(-3)), 摘要: g.memory, 行动: action, 回执: receipts, 时段事件候选: tick ? crisis : null, 待处理: s.待处理事件, 结局: g.end, 场景键: scenes
         })
         check(typeof v.body === 'string' && v.body.length, '叙事为空')

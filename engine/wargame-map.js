@@ -126,13 +126,18 @@
   }
 
   // NATO / 苏式冷战军事兵牌（含标准兵种符号、兵力条、断补标志）
+  const isMineOwner = owner => owner === '进攻部队' || owner === '白鹰乔装行动队'
+
   function renderMilitaryCounter(node, geo) {
     const [cx, cy] = geo.counterPos
-    const mine = node.owner === '进攻部队'
-    const bg = mine ? '#1b2d27' : node.engaged ? '#2d1c1b' : '#20262b'
-    const bd = mine ? '#7fb398' : node.engaged ? '#c96254' : '#b89a67'
+    const mine = isMineOwner(node.owner)
+    const isWhiteEagleMine = node.owner === '白鹰乔装行动队'
+    const isWhiteEagleEnemy = String(node.owner || '').includes('白鹰乔装行动队') && !isWhiteEagleMine
+    const bg = isWhiteEagleMine ? '#1c2b35' : mine ? '#1b2d27' : node.engaged ? '#2d1c1b' : '#20262b'
+    const bd = isWhiteEagleMine ? '#86bfe3' : mine ? '#7fb398' : node.engaged ? '#c96254' : '#b89a67'
     const str = mine ? node.atkStrength : node.defStrength
     const mor = mine ? node.atkMorale : node.defMorale
+    const unitLabel = isWhiteEagleMine ? '白鹰行动队' : isWhiteEagleEnemy ? '白鹰干涉队' : (mine ? '近卫突击部' : geo.unitTag)
     const unitSymbol = node.name === '三号桥'
       ? `<rect x="-11" y="-5" width="22" height="10" rx="5" fill="none" stroke="${bd}" stroke-width="1.3"/>`
       : node.name === '电话总局' || node.name === '广播塔'
@@ -145,7 +150,7 @@
       <rect x="-30" y="-17" width="44" height="16" fill="#11171b" stroke="${bd}" stroke-width="0.9"/>
       <g transform="translate(-8,-9)">${unitSymbol}</g>
       <text x="25" y="-6" text-anchor="middle" fill="${bd}" font-size="7.5" font-weight="700">士${mor}</text>
-      <text x="0" y="9" text-anchor="middle" fill="#ece4d4" font-size="8.5" font-weight="700">${esc(mine ? '近卫突击部' : geo.unitTag)}</text>
+      <text x="0" y="9" text-anchor="middle" fill="#ece4d4" font-size="8.5" font-weight="700">${esc(unitLabel)}</text>
       <rect x="-30" y="13" width="60" height="4" fill="#0d1216"/>
       <rect x="-30" y="13" width="${Math.round(Math.max(0, Math.min(100, str)) * 0.6)}" height="4" fill="${mine ? '#6ea68a' : str < 50 ? '#c45648' : '#bfa069'}"/>
       ${node.defSupplyCut && !mine ? `<g transform="translate(34,-21)"><circle r="8" fill="#a83b2f" stroke="#f0d9c8" stroke-width="1.1"/><text y="3" text-anchor="middle" fill="#fff" font-size="8.5" font-weight="800">断</text></g>` : ''}
@@ -159,7 +164,7 @@
     const targetNode = nodes.find(n => n.name === selectedName)
     if (!targetNode) return ''
 
-    const owned = nodes.filter(n => n.owner === '进攻部队' && n.name !== selectedName)
+    const owned = nodes.filter(n => isMineOwner(n.owner) && n.name !== selectedName)
     let sx = 515, sy = 62, fromLabel = '北郊集结区'
     if (owned.length) {
       owned.sort((a, b) => {
@@ -278,7 +283,7 @@
           ${nodes.map(n => {
             const geo = NODE_GEO[n.name]
             if (!geo) return ''
-            const mine = n.owner === '进攻部队'
+            const mine = isMineOwner(n.owner)
             const isSel = n.name === selectedName
             const fill = mine ? '#497d642e' : n.engaged ? '#ad443728' : '#8f754d16'
             const stroke = isSel ? '#ebd7aecc' : mine ? '#76ab9080' : n.engaged ? '#c95c4e99' : '#9c86614d'
@@ -339,7 +344,7 @@
             const ga = NODE_GEO[r.a], gb = NODE_GEO[r.b]
             const na = nodeMap[r.a], nb = nodeMap[r.b]
             if (!ga || !gb) return ''
-            const bothMine = na?.owner === '进攻部队' && nb?.owner === '进攻部队'
+            const bothMine = isMineOwner(na?.owner) && isMineOwner(nb?.owner)
             const hot = na?.engaged || nb?.engaged || r.a === selectedName || r.b === selectedName
             const cut = (na?.defSupplyCut || nb?.defSupplyCut) && !bothMine
             const color = bothMine ? '#79ad92' : cut ? '#c45243' : hot ? '#cfb076' : '#78898f55'
@@ -354,11 +359,11 @@
           ${nodes.map(n => {
             const geo = NODE_GEO[n.name]
             if (!geo) return ''
-            const mine = n.owner === '进攻部队'
+            const mine = isMineOwner(n.owner)
             const rebel = !mine && n.owner && n.owner !== '守备部队' && n.owner !== '中立'
             const isSel = n.name === selectedName
-            const ringColor = isSel ? '#f4e6c8' : mine ? '#7db397' : rebel ? '#e05646' : n.engaged ? '#c95c4d' : '#bda06b'
-            const statusTxt = mine ? '★ 我方控制' : (rebel ? `${n.owner} ${n.defStrength}%` : `守军 ${n.defStrength}%`)
+            const ringColor = isSel ? '#f4e6c8' : n.owner === '白鹰乔装行动队' ? '#86bfe3' : mine ? '#7db397' : rebel ? '#e05646' : n.engaged ? '#c95c4d' : '#bda06b'
+            const statusTxt = n.owner === '白鹰乔装行动队' ? '★ 白鹰接管' : mine ? '★ 我方控制' : (rebel ? `${n.owner} ${n.defStrength}%` : `守军 ${n.defStrength}%`)
             return `<g class="war-node ${isSel ? 'selected' : ''}" data-node="${esc(n.name)}">
               ${n.engaged || isSel ? `<circle class="war-pulse" cx="${geo.x}" cy="${geo.y}" r="34" fill="none" stroke="${ringColor}" stroke-width="1.6"/>` : ''}
               <circle class="war-ring" cx="${geo.x}" cy="${geo.y}" r="30" fill="${mine ? '#1c332b' : n.engaged ? '#381e1c' : '#192227'}" fill-opacity="0.94" stroke="${ringColor}" stroke-width="${isSel ? 2.6 : 1.8}"/>
