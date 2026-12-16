@@ -5,6 +5,7 @@
 (function (root) {
   const STORAGE_PREFIX = 'fed197x_web_slot_'
   const CFG_STORAGE_KEY = 'fed197x_web_cfg'
+  const ARENA_STORAGE_KEY = 'fed197x_web_arena'
   let runtimePromise = null
   let busy = false
   let cfg = {
@@ -16,7 +17,8 @@
     style: 'chronicle',
     difficulty: 'normal',
     pov: 'second',
-    tone: 'realist'
+    tone: 'realist',
+    seatModels: []
   }
   try {
     const savedCfg = JSON.parse(localStorage.getItem(CFG_STORAGE_KEY) || 'null')
@@ -24,11 +26,47 @@
       for (const k of ['url', 'model', 'agent', 'mode', 'style', 'difficulty', 'pov', 'tone']) {
         if (typeof savedCfg[k] === 'string' && savedCfg[k].trim()) cfg[k] = savedCfg[k]
       }
+      if (Array.isArray(savedCfg.seatModels)) {
+        cfg.seatModels = savedCfg.seatModels.slice(0, 7).map(s => ({
+          model: String(s?.model || ''),
+          url: String(s?.url || ''),
+          label: String(s?.label || ''),
+          key: ''
+        }))
+      }
     }
   } catch {}
 
   const check = (ok, msg) => { if (!ok) throw Error(msg) }
-  const publicCfg = () => ({ ...cfg, key: undefined, hasKey: !!cfg.key })
+  const publicCfg = rt => ({
+    ...cfg,
+    key: undefined,
+    hasKey: !!cfg.key,
+    seatModels: rt ? rt.sanitizeSeatModelsPublic(cfg.seatModels) : (root.FedArena ? root.FedArena.sanitizeSeatModelsPublic(cfg.seatModels) : [])
+  })
+  const readArena = () => {
+    try {
+      const d = JSON.parse(localStorage.getItem(ARENA_STORAGE_KEY) || 'null')
+      return { match: d?.match || null, history: Array.isArray(d?.history) ? d.history : [] }
+    } catch { return { match: null, history: [] } }
+  }
+  const writeArena = st => {
+    try {
+      localStorage.setItem(ARENA_STORAGE_KEY, JSON.stringify(st))
+    } catch {
+      if (st.match?.log?.length > 10) {
+        st.match.log = st.match.log.slice(-10)
+        try { localStorage.setItem(ARENA_STORAGE_KEY, JSON.stringify(st)) } catch {}
+      }
+    }
+  }
+  const arenaPayload = (rt, st) => ({
+    match: st.match,
+    historyCount: st.history.length,
+    standings: rt.arenaStandings(st.history),
+    seatMeta: rt.arenaSeatMeta,
+    config: publicCfg(rt)
+  })
 
   function browserRand(n) {
     const arr = new Uint32Array(1)
@@ -123,7 +161,7 @@
     }
     if (op === 'init') {
       const slots = [1, 2, 3].map(idx => readSummary(rt, idx))
-      return { ...rt.initPayload(slots, publicCfg()), hostMode: 'web-static' }
+      return { ...rt.initPayload(slots, publicCfg(rt)), hostMode: 'web-static' }
     }
     if (op === 'models') {
       const patch = pickConfig(args.cfg)
@@ -140,18 +178,90 @@
       check(reply.ok === true, '模型未按要求回复 JSON')
       return { ok: true }
     }
+    if (op === 'testSeat') {
+      const idx = Number(args.seatIndex)
+      check(Number.isInteger(idx) && idx >= 0 && idx < 7, '无效席位序号')
+      const mergedSeats = rt.normalizeSeatModels(args.seatModels || [], cfg.seatModels)
+      const baseCfg = { ...cfg, ...pickConfig(args.cfg || {}) }
+      if (typeof args.cfg?.key === 'string' && args.cfg.key) baseCfg.key = args.cfg.key
+      baseCfg.seatModels = mergedSeats
+      const sc = rt.resolveSeatConfig(baseCfg, idx, 0)
+      check(sc.model && sc.model.trim(), '请先为该席位或主设置指定模型')
+      const reply = await rt.llm(sc, '接口测试，返回 {"ok":true}', { test: true, seat: idx }, true)
+      check(reply.ok === true, '席位模型未按要求回复 JSON')
+      return { ok: true, model: sc.model, label: sc.displayLabel }
+    }
     if (op === 'config') {
       const raw = args.cfg || {}, patch = pickConfig(raw)
-      check(['demo', 'single', 'multi'].includes(patch.mode), '未知模式')
+      check(['demo', 'single', 'multi', 'multi_sym'].includes(patch.mode), '未知模式')
       if (patch.mode !== 'demo') check(patch.model?.trim(), '请填写叙事模型')
       if (!patch.url) patch.url = cfg.url
       if (raw.clear || safeOrigin(patch.url) !== safeOrigin(cfg.url)) cfg = { ...cfg, key: '' }
       const nextKey = raw.clear ? '' : (typeof raw.key === 'string' && raw.key ? raw.key : cfg.key)
-      cfg = { ...cfg, ...patch, key: nextKey }
+      const nextSeats = raw.seatModels !== undefined ? rt.normalizeSeatModels(raw.seatModels, cfg.seatModels) : cfg.seatModels
+      cfg = { ...cfg, ...patch, key: nextKey, seatModels: nextSeats }
       try {
-        localStorage.setItem(CFG_STORAGE_KEY, JSON.stringify(pickConfig(cfg)))
+        localStorage.setItem(CFG_STORAGE_KEY, JSON.stringify({ ...pickConfig(cfg), seatModels: rt.sanitizeSeatModelsPublic(cfg.seatModels) }))
       } catch {}
-      return publicCfg()
+      return publicCfg(rt)
+    }
+    if (op === 'arenaInit') {
+      return arenaPayload(rt, readArena())
+    }
+    if (op === 'arenaResetBoard') {
+      const st = readArena()
+      st.history = []
+      writeArena(st)
+      return arenaPayload(rt, st)
+    }
+    if (op === 'arenaInject') {
+      const st = readArena()
+      check(st.match && !st.match.ended, '当前没有进行中的锦标赛对局')
+      rt.arenaInject(st.match, args.event || {})
+      writeArena(st)
+      return arenaPayload(rt, st)
+    }
+    if (op === 'arenaStart') {
+      check(!busy, '当前有推演任务进行中')
+      busy = true
+      try {
+        const st = readArena()
+        if (Array.isArray(args.seatModels)) {
+          cfg = { ...cfg, seatModels: rt.normalizeSeatModels(args.seatModels, cfg.seatModels) }
+          try { localStorage.setItem(CFG_STORAGE_KEY, JSON.stringify({ ...pickConfig(cfg), seatModels: rt.sanitizeSeatModelsPublic(cfg.seatModels) })) } catch {}
+        }
+        st.match = rt.arenaStart(args.opts || {}, cfg)
+        writeArena(st)
+        return arenaPayload(rt, st)
+      } finally {
+        busy = false
+      }
+    }
+    if (op === 'arenaStep') {
+      check(!busy, '上一轮推演尚未结束')
+      busy = true
+      try {
+        const st = readArena()
+        check(st.match && !st.match.ended, '对局已结束或未开始')
+        const wasEnded = !!st.match.ended
+        await rt.arenaStep(st.match, cfg)
+        if (!wasEnded && st.match.ended) {
+          st.history.push({
+            id: st.match.id,
+            rotationOffset: st.match.rotationOffset,
+            winnerName: st.match.winnerName,
+            winnerModel: st.match.winnerModel,
+            endingTitle: st.match.endingTitle,
+            seats: st.match.seats.map(s => ({ name: s.name, modelSlot: s.modelSlot, modelLabel: s.modelLabel, status: s.status, estVotes: s.estVotes, telemetry: s.telemetry })),
+            finishedAt: Date.now()
+          })
+          if (st.history.length > 60) st.history = st.history.slice(-60)
+        }
+        writeArena(st)
+        return arenaPayload(rt, st)
+      } finally {
+        busy = false
+      }
     }
     if (op === 'load') {
       const g = readRawSlot(rt, i)

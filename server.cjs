@@ -25,9 +25,10 @@ let cfg = {
   style: 'chronicle',
   difficulty: 'normal',
   pov: 'second',
-  tone: 'realist'
+  tone: 'realist',
+  seatModels: []
 }
-const config = () => ({ ...cfg, key: undefined, hasKey: !!cfg.key })
+const config = () => ({ ...cfg, key: undefined, hasKey: !!cfg.key, seatModels: rt.sanitizeSeatModelsPublic(cfg.seatModels) })
 
 const rt = createRuntime({
   card,
@@ -62,6 +63,7 @@ try {
       for (const k of ['url', 'model', 'agent', 'key', 'mode', 'style', 'difficulty', 'pov', 'tone']) {
         if (typeof saved[k] === 'string' && (saved[k] || k === 'key' || k === 'agent')) cfg[k] = saved[k]
       }
+      if (Array.isArray(saved.seatModels)) cfg.seatModels = rt.normalizeSeatModels(saved.seatModels, cfg.seatModels)
     }
   }
 } catch {}
@@ -72,6 +74,25 @@ const persistConfig = () => {
   } catch {}
 }
 const tts = createTtsService(dir)
+const arenaFile = path.join(dir, 'arena-state.json')
+const readArena = () => {
+  try {
+    if (!fs.existsSync(arenaFile)) return { match: null, history: [] }
+    const d = JSON.parse(fs.readFileSync(arenaFile, 'utf8'))
+    return { match: d?.match || null, history: Array.isArray(d?.history) ? d.history : [] }
+  } catch { return { match: null, history: [] } }
+}
+const writeArena = st => {
+  fs.writeFileSync(arenaFile + '.tmp', JSON.stringify(st))
+  fs.renameSync(arenaFile + '.tmp', arenaFile)
+}
+const arenaPayload = st => ({
+  match: st.match,
+  historyCount: st.history.length,
+  standings: rt.arenaStandings(st.history),
+  seatMeta: rt.arenaSeatMeta,
+  config: config()
+})
 const slot = i => path.join(dir, 'slot' + i + '.json')
 const read = i => {
   if (!fs.existsSync(slot(i))) return null
@@ -118,16 +139,88 @@ async function api(b) {
     check(reply.ok === true, '模型未按要求回复 JSON')
     return { ok: true }
   }
+  if (b.op === 'testSeat') {
+    const idx = Number(b.seatIndex)
+    check(Number.isInteger(idx) && idx >= 0 && idx < 7, '无效席位序号')
+    const mergedSeats = rt.normalizeSeatModels(b.seatModels || [], cfg.seatModels)
+    const baseCfg = { ...cfg, ...pickConfig(b.cfg || {}) }
+    if (typeof b.cfg?.key === 'string' && b.cfg.key) baseCfg.key = b.cfg.key
+    baseCfg.seatModels = mergedSeats
+    const sc = rt.resolveSeatConfig(baseCfg, idx, 0)
+    check(sc.model && sc.model.trim(), '请先为该席位或主设置指定模型')
+    const reply = await rt.llm(sc, '接口测试，返回 {"ok":true}', { test: true, seat: idx }, true)
+    check(reply.ok === true, '席位模型未按要求回复 JSON')
+    return { ok: true, model: sc.model, label: sc.displayLabel }
+  }
   if (b.op === 'config') {
     const raw = b.cfg || {}, patch = pickConfig(raw)
-    check(['demo', 'single', 'multi'].includes(patch.mode), '未知模式')
+    check(['demo', 'single', 'multi', 'multi_sym'].includes(patch.mode), '未知模式')
     if (patch.mode !== 'demo') check(patch.model?.trim(), '请填写叙事模型')
     if (!patch.url) patch.url = cfg.url
     if (raw.clear || safeOrigin(patch.url) !== safeOrigin(cfg.url)) cfg = { ...cfg, key: '' }
     const nextKey = raw.clear ? '' : (typeof raw.key === 'string' && raw.key ? raw.key : cfg.key)
-    cfg = { ...cfg, ...patch, key: nextKey }
+    const nextSeats = raw.seatModels !== undefined ? rt.normalizeSeatModels(raw.seatModels, cfg.seatModels) : cfg.seatModels
+    cfg = { ...cfg, ...patch, key: nextKey, seatModels: nextSeats }
     persistConfig()
     return config()
+  }
+  if (b.op === 'arenaInit') {
+    return arenaPayload(readArena())
+  }
+  if (b.op === 'arenaResetBoard') {
+    const st = readArena()
+    st.history = []
+    writeArena(st)
+    return arenaPayload(st)
+  }
+  if (b.op === 'arenaInject') {
+    const st = readArena()
+    check(st.match && !st.match.ended, '当前没有进行中的锦标赛对局')
+    rt.arenaInject(st.match, b.event || {})
+    writeArena(st)
+    return arenaPayload(st)
+  }
+  if (b.op === 'arenaStart') {
+    check(!busy, '当前有推演任务进行中')
+    busy = true
+    try {
+      const st = readArena()
+      if (Array.isArray(b.seatModels)) {
+        cfg = { ...cfg, seatModels: rt.normalizeSeatModels(b.seatModels, cfg.seatModels) }
+        persistConfig()
+      }
+      st.match = rt.arenaStart(b.opts || {}, cfg)
+      writeArena(st)
+      return arenaPayload(st)
+    } finally {
+      busy = false
+    }
+  }
+  if (b.op === 'arenaStep') {
+    check(!busy, '上一轮推演尚未结束')
+    busy = true
+    try {
+      const st = readArena()
+      check(st.match && !st.match.ended, '对局已结束或未开始')
+      const wasEnded = !!st.match.ended
+      await rt.arenaStep(st.match, cfg)
+      if (!wasEnded && st.match.ended) {
+        st.history.push({
+          id: st.match.id,
+          rotationOffset: st.match.rotationOffset,
+          winnerName: st.match.winnerName,
+          winnerModel: st.match.winnerModel,
+          endingTitle: st.match.endingTitle,
+          seats: st.match.seats.map(s => ({ name: s.name, modelSlot: s.modelSlot, modelLabel: s.modelLabel, status: s.status, estVotes: s.estVotes, telemetry: s.telemetry })),
+          finishedAt: Date.now()
+        })
+        if (st.history.length > 60) st.history = st.history.slice(-60)
+      }
+      writeArena(st)
+      return arenaPayload(st)
+    } finally {
+      busy = false
+    }
   }
   if (b.op === 'load') {
     const g = read(i)

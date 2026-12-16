@@ -6,7 +6,7 @@ let data,g,slot=1,index=0,busy=false,currentLogIndex=0,directorOpen=false,privat
 let epilogueRun={active:false,abort:false,current:-1,error:''}
 let epilogueDraft={saveKey:'',selections:{},perspective:'',customDirective:''}
 let useStaticHost=location.protocol==='file:'||location.hostname.endsWith('.github.io')||location.hostname.endsWith('.pages.dev')||location.hostname.endsWith('.vercel.app')
-const modes=[['demo','本地演示 · 无模型'],['single','单模型 · 规则政敌'],['multi','多代理 · 独立政敌']]
+const modes=[['demo','本地演示 · 无模型'],['single','单模型 · 规则政敌'],['multi','多代理 · 共同代理模型'],['multi_sym','多代理 · 多模型对称对抗']]
 
 /**
  * 统一后端 API 请求封装（自动兼容本机 Node 服务与 GitHub Pages 纯静态网页直链引擎）
@@ -718,20 +718,89 @@ $('#models').onclick=()=>{
  const c=data.config
  let cachedModels=[]
  try{const raw=JSON.parse(localStorage.getItem('fed197x_models_cache')||'[]');if(Array.isArray(raw))cachedModels=raw}catch{}
- let modelList=[...new Set([c.model,c.agent,...cachedModels,...PRESET_MODELS].map(x=>String(x||'').trim()).filter(Boolean))]
+ const savedSeats=Array.isArray(c.seatModels)?c.seatModels:[]
+ const seatMeta=window.FedArena?.SEAT_META||[
+  {index:0,short:'格雷戈里',dept:'中央书记处',portrait:'gregory'},
+  {index:1,short:'凯恩',dept:'国家保卫部',portrait:'kane'},
+  {index:2,short:'霍恩',dept:'近卫装甲一师',portrait:'horn'},
+  {index:3,short:'兰伯特',dept:'联邦政务院',portrait:'lambert'},
+  {index:4,short:'莫罗',dept:'中央宣传部',portrait:'morrow'},
+  {index:5,short:'克劳斯',dept:'中央军委',portrait:'krause'},
+  {index:6,short:'斯通',dept:'五大湖共和国',portrait:'stone'}
+ ]
+ let modelList=[...new Set([c.model,c.agent,...savedSeats.map(s=>s?.model),...cachedModels,...PRESET_MODELS].map(x=>String(x||'').trim()).filter(Boolean))]
  const combo=(id,labelText,curVal,allowEmpty)=>`<label>${labelText}<div class="model-combo"><select id="${id}Pick">${allowEmpty?'<option value="">（留空复用叙事模型）</option>':'<option value="">-- 下拉选择模型 --</option>'}${modelList.map(m=>`<option value="${esc(m)}" ${m===curVal?'selected':''}>${esc(m)}</option>`).join('')}</select><input id="${id}" type="text" autocomplete="off" value="${esc(curVal)}" placeholder="${allowEmpty?'留空则复用叙事模型，或下拉/手填':'下拉选择或直接输入模型名称'}"></div></label>`
- modal(`<h2>叙事与政敌</h2>${field('推演方式',sel('mode',modes,c.mode))}<small>多代理每轮最多 8 次请求。启用模型后，剧情、设定与行动会发往下方服务。密钥仅保留在本次服务进程。</small>
- <label>OpenAI 兼容接口根地址（含 /v1）<div class="model-url-row"><input id="url" type="text" autocomplete="off" value="${esc(c.url)}"><button type="button" id="fetchModels">拉取模型列表</button></div></label>
- ${combo('model','叙事模型',c.model,false)}
- ${combo('agent','政敌及意图模型（留空复用）',c.agent,true)}
- ${field('API Key',`<input id="key" type="password" autocomplete="new-password" value="${esc(c.key)}" placeholder="${c.hasKey?'已设置，留空沿用':''}">`)}
- <label><input id="clear" type="checkbox"> 清除此进程中的密钥</label>
- <div class="row">${field('基调',sel('tone',[['realist','冷峻写实'],['thriller','铁幕悬疑'],['anime-ensemble','二次元群像']],c.tone))}${field('文风',sel('style',[['chronicle','政治实录'],['noir','密室谍战'],['epic','宏大群像']],c.style))}${field('视角',sel('pov',[['second','第二人称'],['third','第三人称']],c.pov))}${field('难度',sel('difficulty',[['normal','常轨'],['hard','高压'],['story','剧情']],c.difficulty))}</div><br><button id="apply" class="red">应用设置</button> <button id="test">测试叙事模型</button> <button id="testAgent">测试政敌模型</button><p id="feedback"></p>`)
+ const seatRowsHtml=seatMeta.map(sm=>{
+  const cur=savedSeats[sm.index]||{}
+  return `<div class="seat-cfg-row" data-seat-idx="${sm.index}">
+   <div class="seat-cfg-id">${img(sm.portrait,'seat-cfg-ava')}<div><b>${esc(sm.short)}</b><small>${esc(sm.dept)}</small></div></div>
+   <div class="seat-cfg-fields">
+    <div class="seat-cfg-top">
+     <select class="seat-m-pick" data-sidx="${sm.index}"><option value="">（留空复用主代理/叙事模型）</option>${modelList.map(m=>`<option value="${esc(m)}" ${m===(cur.model||'')?'selected':''}>${esc(m)}</option>`).join('')}</select>
+     <input class="seat-m-inp" data-sidx="${sm.index}" type="text" autocomplete="off" value="${esc(cur.model||'')}" placeholder="独立模型名（留空复用）">
+     <input class="seat-lbl-inp" data-sidx="${sm.index}" type="text" autocomplete="off" value="${esc(cur.label||'')}" placeholder="简称/战队名（选填）">
+     <button type="button" class="seat-test-btn" data-sidx="${sm.index}">测试</button>
+    </div>
+    <div class="seat-cfg-adv">
+     <input class="seat-url-inp" data-sidx="${sm.index}" type="text" autocomplete="off" value="${esc(cur.url||'')}" placeholder="独立接口 URL（选填，留空复用上方主接口）">
+     <input class="seat-key-inp" data-sidx="${sm.index}" type="password" autocomplete="new-password" value="" placeholder="${cur.hasKey?'已存独立密钥，留空沿用':'独立 API Key（选填，留空复用主密钥）'}">
+    </div>
+   </div>
+  </div>`
+ }).join('')
+ modal(`<h2>叙事与政敌模型</h2>${field('推演方式',sel('mode',modes,c.mode))}
+ <div id="modeHintBox" class="mode-hint-box"></div>
+ <label>OpenAI 兼容主接口根地址（含 /v1）<div class="model-url-row"><input id="url" type="text" autocomplete="off" value="${esc(c.url)}"><button type="button" id="fetchModels">拉取模型列表</button></div></label>
+ ${combo('model','主叙事导演模型（写正史、旁白与后日谈）',c.model,false)}
+ <div id="sharedAgentWrap">${combo('agent','共同代理模型（多代理模式下政敌默认共用，留空复用叙事模型）',c.agent,true)}</div>
+ ${field('主接口 API Key',`<input id="key" type="password" autocomplete="new-password" value="${esc(c.key||'')}" placeholder="${c.hasKey?'已设置，留空沿用':''}">`)}
+ <label><input id="clear" type="checkbox"> 清除此进程中的主密钥</label>
+ <div id="symSeatsWrap" class="sym-seats-wrap" ${c.mode==='multi_sym'?'':'hidden'}>
+  <div class="between sym-seats-head">
+   <div><b>七席独立模型配置 · 对称对抗独立模式</b><small>切换为此模式后，六位政敌 AI 将获得与主角对等的 3 AP、独立资金/卷宗/军推与 AI 间密信串联能力，并可分别接入不同大模型。</small></div>
+   <div class="row tight"><button type="button" id="seatFillMain">全填主模型</button><button type="button" id="seatClearAll">全部留空复用</button></div>
+  </div>
+  <div class="seat-cfg-list">${seatRowsHtml}</div>
+ </div>
+ <div class="row">${field('基调',sel('tone',[['realist','冷峻写实'],['thriller','铁幕悬疑'],['anime-ensemble','二次元群像']],c.tone))}${field('文风',sel('style',[['chronicle','政治实录'],['noir','密室谍战'],['epic','宏大群像']],c.style))}${field('视角',sel('pov',[['second','第二人称'],['third','第三人称']],c.pov))}${field('难度',sel('difficulty',[['normal','常轨'],['hard','高压'],['story','剧情']],c.difficulty))}</div><br><button id="apply" class="red">应用设置</button> <button id="test">测试叙事模型</button> <button id="testAgent">测试共同代理</button><p id="feedback"></p>`)
+ function syncModeUI(){
+  const mVal=val('mode')
+  const isSym=mVal==='multi_sym'
+  const hintMap={
+   demo:'离线演示模式：无需模型，纯本地规则与纪实模板运行。',
+   single:'单模型模式：1 个叙事模型负责剧情演出，政敌由规则引擎驱动。',
+   multi:'共同代理多代理模式：全部政敌共用同一代理模型独立决策，沿用原版非对称政敌规则（每轮约 6–8 次请求）。',
+   multi_sym:'独立模式 · 多模型对称对抗：可为七席分别接入不同大模型与接口，且所有政敌 AI 升级为与主角完全对称的 3 AP、独立卷宗、战区军推、秘密资金与 AI 间加密私信串联！'
+  }
+  $('#modeHintBox').textContent=hintMap[mVal]||''
+  $('#symSeatsWrap').hidden=!isSym
+ }
+ $('#mode').onchange=syncModeUI;syncModeUI()
+ function collectSeatModels(){
+  const list=[]
+  for(let i=0;i<7;i++){
+   list.push({
+    model:(document.querySelector(`.seat-m-inp[data-sidx="${i}"]`)?.value||'').trim(),
+    url:(document.querySelector(`.seat-url-inp[data-sidx="${i}"]`)?.value||'').trim(),
+    key:(document.querySelector(`.seat-key-inp[data-sidx="${i}"]`)?.value||'').trim(),
+    label:(document.querySelector(`.seat-lbl-inp[data-sidx="${i}"]`)?.value||'').trim()
+   })
+  }
+  return list
+ }
  function bindCombo(id,allowEmpty){
   const pick=$('#'+id+'Pick'),inp=$('#'+id)
   pick.onchange=()=>{inp.value=pick.value}
   inp.oninput=()=>{const v=inp.value.trim();pick.value=modelList.includes(v)?v:''}
   if(allowEmpty&&!inp.value)pick.value=''
+ }
+ function bindSeatCombos(){
+  document.querySelectorAll('.seat-m-pick').forEach(pick=>{
+   const idx=pick.dataset.sidx
+   const inp=document.querySelector(`.seat-m-inp[data-sidx="${idx}"]`)
+   pick.onchange=()=>{if(inp)inp.value=pick.value}
+   if(inp)inp.oninput=()=>{const v=inp.value.trim();pick.value=modelList.includes(v)?v:''}
+  })
  }
  function refillSelects(){
   for(const [id,allowEmpty] of [['model',false],['agent',true]]){
@@ -739,9 +808,36 @@ $('#models').onclick=()=>{
    pick.innerHTML=(allowEmpty?'<option value="">（留空复用叙事模型）</option>':'<option value="">-- 下拉选择模型 --</option>')+modelList.map(m=>`<option value="${esc(m)}" ${m===cur?'selected':''}>${esc(m)}</option>`).join('')
    if(cur&&modelList.includes(cur))pick.value=cur
   }
+  document.querySelectorAll('.seat-m-pick').forEach(pick=>{
+   const idx=pick.dataset.sidx
+   const inp=document.querySelector(`.seat-m-inp[data-sidx="${idx}"]`)
+   const cur=inp?inp.value.trim():''
+   pick.innerHTML='<option value="">（留空复用主代理/叙事模型）</option>'+modelList.map(m=>`<option value="${esc(m)}" ${m===cur?'selected':''}>${esc(m)}</option>`).join('')
+   if(cur&&modelList.includes(cur))pick.value=cur
+  })
  }
  bindCombo('model',false)
  bindCombo('agent',true)
+ bindSeatCombos()
+ $('#seatFillMain').onclick=()=>{
+  const mv=val('model').trim()||val('agent').trim()
+  if(!mv){$('#feedback').textContent='请先在上方填写或选择主叙事模型';return}
+  document.querySelectorAll('.seat-m-inp').forEach(inp=>{inp.value=mv})
+  refillSelects()
+ }
+ $('#seatClearAll').onclick=()=>{
+  document.querySelectorAll('.seat-m-inp,.seat-url-inp,.seat-key-inp,.seat-lbl-inp').forEach(inp=>{inp.value=''})
+  refillSelects()
+ }
+ document.querySelectorAll('.seat-test-btn').forEach(btn=>btn.onclick=()=>task(async()=>{
+  const sidx=Number(btn.dataset.sidx)
+  const cfgObj={url:val('url').trim()||c.url,model:val('model').trim(),agent:val('agent').trim(),key:val('key').trim()}
+  $('#feedback').textContent='正在测试第 '+(sidx+1)+' 席（'+seatMeta[sidx].short+'）模型接口…'
+  try{
+   const res=await api('testSeat',{seatIndex:sidx,seatModels:collectSeatModels(),cfg:cfgObj})
+   $('#feedback').textContent=seatMeta[sidx].short+' 独立模型 ['+res.model+'] 已返回有效 JSON！'
+  }catch(e){$('#feedback').textContent=seatMeta[sidx].short+' 测试失败：'+e.message}
+ }))
  $('#fetchModels').onclick=()=>task(async()=>{
   const cfg={url:val('url').trim()||c.url,key:val('key').trim(),clear:$('#clear').checked}
   if(cfg.clear)cfg.key=''
@@ -760,17 +856,18 @@ $('#models').onclick=()=>{
  if(!cfg.model)throw Error('请输入或选择叙事模型')
  if(cfg.clear)cfg.key=''
  $('#feedback').textContent='正在发送一条测试请求…'
- try{await api('test',{cfg});$('#feedback').textContent=(cfg.testAgent?'政敌':'叙事')+'模型已返回有效 JSON，请应用设置'}catch(e){$('#feedback').textContent=e.message}
+ try{await api('test',{cfg});$('#feedback').textContent=(cfg.testAgent?'共同代理':'叙事')+'模型已返回有效 JSON，请应用设置'}catch(e){$('#feedback').textContent=e.message}
  })
  $('#apply').onclick=()=>task(async()=>{
  let cfg=Object.fromEntries('url model agent key mode tone style difficulty pov'.split(' ').map(k=>[k,val(k).trim()]))
- if(cfg.mode!=='demo'&&!cfg.model)throw Error('请输入或选择模型名称')
+ cfg.seatModels=collectSeatModels()
+ if(cfg.mode!=='demo'&&!cfg.model)throw Error('请输入或选择叙事模型名称')
  if(!cfg.url)cfg.url=c.url
  if(new URL(cfg.url).origin!==new URL(c.url).origin&&!cfg.key)$('#clear').checked=true
- cfg.clear=$('#clear').checked;data.config=await api('config',{cfg});$('dialog').close();modeName();if($('#send'))$('#send').previousElementSibling.textContent=modes.find(x=>x[0]===cfg.mode)[1]+' · 自动存档';if(directorOpen)renderDirectorDrawer()
+ cfg.clear=$('#clear').checked;data.config=await api('config',{cfg});$('dialog').close();modeName();if($('#send'))$('#send').previousElementSibling.textContent=(modes.find(x=>x[0]===cfg.mode)?.[1]||cfg.mode)+' · 自动存档';if(directorOpen)renderDirectorDrawer()
  })
 }
-function modeName(){$('#models').innerHTML=esc(modes.find(a=>a[0]===data.config.mode)[1])+ico('settings','ico-r')}
+function modeName(){const cur=modes.find(a=>a[0]===data.config.mode)||modes[0];$('#models').innerHTML=esc(cur[1])+ico('settings','ico-r')}
 
 let titleDismissed=false
 function stampSvg(kind){
@@ -792,6 +889,7 @@ function renderTitleMenu(){
    <div class="title-nav">
     ${hasSave?`<button type="button" class="title-btn primary" id="tmContinue">继续执政<small>档案 0${activeSlot} · ${esc(data.slots[activeSlot-1])}</small></button>`:''}
     <button type="button" class="title-btn ${hasSave?'':'primary'}" id="tmNew">开始新局<small>进入中枢档案室 · 七席选角与入局签署</small></button>
+    <button type="button" class="title-btn" id="tmArena">AI 政治局锦标赛<small>七位独立 AI 模型对称博弈 · 第八导演上帝观战台</small></button>
     <button type="button" class="title-btn" id="tmBook">世界设定<small>1974 联邦政体、六席谱系与历史档案</small></button>
     <button type="button" class="title-btn" id="tmArtifacts">3D 实物室<small>检视中枢案头七件绝密器物</small></button>
     <button type="button" class="title-btn" id="tmSettings">系统设置<small>模型接口、离线演示与语音配乐</small></button>
@@ -800,11 +898,13 @@ function renderTitleMenu(){
  </section>`
  if($('#tmContinue'))$('#tmContinue').onclick=()=>{slot=activeSlot;titleDismissed=true;document.body.classList.remove('title-menu');task(async()=>{g=await api('load');play()})}
  $('#tmNew').onclick=()=>{titleDismissed=true;document.body.classList.remove('title-menu');home(true)}
+ if($('#tmArena'))$('#tmArena').onclick=()=>{titleDismissed=true;document.body.classList.remove('title-menu');openArenaView()}
  $('#tmBook').onclick=()=>$('#book')?.click()
  $('#tmArtifacts').onclick=()=>window.FedGlbViewer?.openModal?.('red_box')
  $('#tmSettings').onclick=()=>$('#models')?.click()
 }
 async function home(skipTitle=false){
+ if(typeof arenaUi!=='undefined')arenaUi.auto=false
  directorOpen=false;$('#directorDrawer')?.remove();privateChatOpen=false;$('#privateChatDrawer')?.remove()
  data=await api('init');modeName()
  document.body.classList.remove('reading','crisis-alert','title-menu')
@@ -1065,7 +1165,8 @@ function status(){
  ${info('我方资源 · 个人能力',Object.entries(p).slice(1).map(([k,v])=>bar(k,v)).join('')+Object.entries(h.基础状态).map(([k,v])=>bar(k,v.当前,v.最大)).join('')+statChips+renderHeroSkillCards(h))}
  ${renderDeptDrawer()}
  ${window.FedMeta?FedMeta.renderSidebarHub(g):''}
- <div class="rivals"><div class="meta between"><span>主席团席位　/　地点 · AP · 态度 · 阴谋 · 私聊</span>${helpBtn('rivals_panel')}</div>${Object.entries(s.主席团成员).map(([k,m])=>{const seat=g.seats?.[k];const loc=seat?.location||'联邦大厦';const same=m.状态==='在任'&&loc===(w.地点||'一号官邸');const res=g.restraints?.[k];const rap=seat?.ap??2,rapMax=seat?.apMax??2;const pid=data.people.find(a=>a.姓名===k)?.id||'gregory';const pCnt=(g.privateChats?.[k]||[]).length;const canChat=m.状态==='在任'&&!g.end;const seatAvatar=window.FedMeta?FedMeta.renderExprPortrait(pid,seat?.publicStance||m.状态,k,k):img(pid);return `<div class="line" title="所在地点：${esc(loc)}｜政敌剩余行动点：${esc(rap)}/${esc(rapMax)}${res?'｜受决议约束：'+esc(res.title):''}｜政治压力：${esc(seat?.pressure||'')}">${seatAvatar}<div>${esc(k.split('·').at(-1))} <span class="loc-tag ${same?'here':/匹兹堡|途中|未抵京|未抵华盛顿|未抵首都/.test(loc)?'far':''}">${same?'同场·':''}${esc(loc)}</span><span class="loc-tag ${rap>0?'rap':'rap-zero'}" title="本 6 小时时段政敌剩余行动点">AP ${esc(rap)}/${esc(rapMax)}</span>${res?'<span class="loc-tag bound">受约束</span>':''}${canChat?`<button type="button" class="pc-mini-btn ${pCnt?'has-msg':''}" onclick="openPrivateChat('${esc(k)}')" title="打开与 ${esc(k)} 的一对一独立私聊小窗（0 AP，独立记忆）">${same?'密谈':'红机'}${pCnt?'·'+Math.ceil(pCnt/2):''}</button>`:''}<small>${esc(seat?.publicStance||m.状态)}${seat?.conditionMet?' · 已允条件':''}</small></div><em>${esc(m.对玩家态度)}</em><span class="bar" title="阴谋 ${esc(m.阴谋进度)}%"><i style="width:${pct(m.阴谋进度)}%"></i></span></div>`}).join('')}</div>
+ <div class="rivals"><div class="meta between"><span>主席团席位　/　地点 · AP · 态度 · 阴谋 · 私聊</span>${helpBtn('rivals_panel')}</div>${Object.entries(s.主席团成员).map(([k,m])=>{const seat=g.seats?.[k];const symSeat=g.symView?.seats?.find(x=>x.name===k);const loc=seat?.location||'联邦大厦';const same=m.状态==='在任'&&loc===(w.地点||'一号官邸');const res=g.restraints?.[k];const rap=seat?.ap??2,rapMax=seat?.apMax??2;const pid=data.people.find(a=>a.姓名===k)?.id||'gregory';const pCnt=(g.privateChats?.[k]||[]).length;const canChat=m.状态==='在任'&&!g.end;const seatAvatar=window.FedMeta?FedMeta.renderExprPortrait(pid,seat?.publicStance||m.状态,k,k):img(pid);const symBadge=data?.config?.mode==='multi_sym'&&symSeat?`<span class="loc-tag sym-ai-tag" title="独立模型对称政敌：合法性 ${symSeat.legality} / 资本 ${symSeat.capital} / 军警 ${symSeat.security} / 资金 ${symSeat.funds} / 持卷 ${symSeat.dossierCount}">${esc(symSeat.modelLabel||'对称AI')}</span>`:'';return `<div class="line" title="所在地点：${esc(loc)}｜政敌剩余行动点：${esc(rap)}/${esc(rapMax)}${res?'｜受决议约束：'+esc(res.title):''}｜政治压力：${esc(seat?.pressure||'')}">${seatAvatar}<div>${esc(k.split('·').at(-1))} ${symBadge}<span class="loc-tag ${same?'here':/匹兹堡|途中|未抵京|未抵华盛顿|未抵首都/.test(loc)?'far':''}">${same?'同场·':''}${esc(loc)}</span><span class="loc-tag ${rap>0?'rap':'rap-zero'}" title="本 6 小时时段政敌剩余行动点">AP ${esc(rap)}/${esc(rapMax)}</span>${res?'<span class="loc-tag bound">受约束</span>':''}${canChat?`<button type="button" class="pc-mini-btn ${pCnt?'has-msg':''}" onclick="openPrivateChat('${esc(k)}')" title="打开与 ${esc(k)} 的一对一独立私聊小窗（0 AP，独立记忆）">${same?'密谈':'红机'}${pCnt?'·'+Math.ceil(pCnt/2):''}</button>`:''}<small>${esc(seat?.publicStance||m.状态)}${seat?.conditionMet?' · 已允条件':''}${data?.config?.mode==='multi_sym'&&symSeat?' · 合法'+symSeat.legality+' 资'+symSeat.capital+' 军'+symSeat.security+' 卷'+symSeat.dossierCount:''}</small></div><em>${esc(m.对玩家态度)}</em><span class="bar" title="阴谋 ${esc(m.阴谋进度)}%"><i style="width:${pct(m.阴谋进度)}%"></i></span></div>`}).join('')}</div>
+ ${data?.config?.mode==='multi_sym'&&g.symView?.visibleWhispers?.length?info('多模型对称截获密电 · '+g.symView.visibleWhispers.length,g.symView.visibleWhispers.slice().reverse().map(w=>`<div class="sym-whisper-item"><b>${esc(w.from.split('·').at(-1))} → ${esc(w.to.split('·').at(-1))}</b><small>第${w.turn}轮</small><p>${esc(w.message)}</p></div>`).join('')):''}
  ${renderBlocsPanel(s.地方与部门票仓)}
  ${renderDossiersPanel(h.机密档案库,h.密谋承诺,g.lastAudience)}
  ${renderForeignPanel(s.境外态势,s.战区)}
@@ -2467,6 +2568,7 @@ function play(i=g.log.length-1){
  })
 }
 $('#home').onclick=()=>task(()=>home(true));task(()=>home(false))
+if($('#arenaBtn'))$('#arenaBtn').onclick=()=>openArenaView()
 
 $('#book').insertAdjacentHTML('beforebegin','<button id="map">联邦地图</button>')
 $('#map').onclick=()=>{
@@ -3026,3 +3128,299 @@ window.openDeskProp=openDeskProp
 window.inspectDossier3D=inspectDossier3D
 window.inspectLastAudience3D=inspectLastAudience3D
 window.leaveDesk=leaveDesk
+
+/* ========================================================================
+ *  7-AI 政治局大乱斗 · 上帝观战台与七局轮换锦标赛
+ * ======================================================================== */
+let arenaState=null
+let arenaUi={tab:'seats',logIdx:-1,auto:false,stepping:false,showRoster:false,rotation:0,useAi:false,error:''}
+
+async function openArenaView(){
+ arenaUi.auto=false
+ arenaUi.error=''
+ directorOpen=false;$('#directorDrawer')?.remove();privateChatOpen=false;$('#privateChatDrawer')?.remove()
+ document.body.classList.remove('reading','crisis-alert','title-menu')
+ document.body.removeAttribute('data-day')
+ window.FedGlbViewer?.closeFocus?.()
+ leaveDesk()
+ task(async()=>{
+  arenaState=await api('arenaInit',{})
+  if(arenaState?.config){data=data||{};data.config=arenaState.config;modeName()}
+  arenaUi.useAi=!!(arenaState?.config?.mode!=='demo'&&arenaState?.config?.model)
+  arenaUi.logIdx=arenaState?.match?.log?.length?arenaState.match.log.length-1:-1
+  renderArenaPage()
+ })
+}
+
+async function arenaRunStepOnce(){
+ if(arenaUi.stepping||!arenaState?.match||arenaState.match.ended)return false
+ arenaUi.stepping=true
+ arenaUi.error=''
+ renderArenaPage()
+ try{
+  arenaState=await api('arenaStep',{})
+  arenaUi.logIdx=(arenaState.match?.log?.length||1)-1
+  return !arenaState.match?.ended
+ }catch(e){
+  arenaUi.error=e?.message||'推进推演失败'
+  arenaUi.auto=false
+  return false
+ }finally{
+  arenaUi.stepping=false
+  renderArenaPage()
+ }
+}
+
+async function arenaToggleAuto(){
+ if(arenaUi.auto){arenaUi.auto=false;renderArenaPage();return}
+ if(!arenaState?.match||arenaState.match.ended)return
+ arenaUi.auto=true
+ renderArenaPage()
+ while(arenaUi.auto&&arenaState?.match&&!arenaState.match.ended){
+  const keep=await arenaRunStepOnce()
+  if(!keep||!arenaUi.auto)break
+  await new Promise(r=>setTimeout(r,arenaState.match.useAi?400:220))
+ }
+ arenaUi.auto=false
+ renderArenaPage()
+}
+
+function renderArenaPage(){
+ const st=arenaState||{match:null,historyCount:0,standings:[],seatMeta:window.FedArena?.SEAT_META||[],config:data?.config||{}}
+ const m=st.match
+ const seatMeta=st.seatMeta?.length?st.seatMeta:(window.FedArena?.SEAT_META||[])
+ const cfg=st.config||data?.config||{}
+ const savedSeats=Array.isArray(cfg.seatModels)?cfg.seatModels:[]
+ const hasMainModel=!!(cfg.model&&cfg.model.trim())
+
+ let rosterHtml=''
+ if(arenaUi.showRoster||!m){
+  const rows=seatMeta.map(sm=>{
+   const cur=savedSeats[sm.index]||{}
+   return `<div class="arena-roster-row">
+    <div class="seat-cfg-id">${img(sm.portrait,'seat-cfg-ava')}<div><b>${esc(sm.short)}</b><small>${esc(sm.dept)}</small></div></div>
+    <input class="ar-m" data-sidx="${sm.index}" type="text" value="${esc(cur.model||'')}" placeholder="参赛模型名（留空复用主模型/规则AI）">
+    <input class="ar-lbl" data-sidx="${sm.index}" type="text" value="${esc(cur.label||'')}" placeholder="选手简称（如 DeepSeek / Claude）">
+    <input class="ar-url" data-sidx="${sm.index}" type="text" value="${esc(cur.url||'')}" placeholder="独立接口 URL（选填）">
+    <input class="ar-key" data-sidx="${sm.index}" type="password" value="" placeholder="${cur.hasKey?'已存独立Key':'独立 Key（选填）'}">
+   </div>`
+  }).join('')
+  rosterHtml=`<section class="arena-roster-panel">
+   <div class="between">
+    <div><b>七席参赛 AI 阵容配置 + 第八位主叙事导演</b><small>主叙事导演：${esc(cfg.model||'未配置（将使用本地纪实导演）')} · 需修改主接口/主模型请点右上角「模型设置」</small></div>
+    <div class="row tight">
+     <label class="arena-chk"><input type="checkbox" id="arUseAi" ${arenaUi.useAi?'checked':''} ${hasMainModel?'':'disabled'}> 接入真实大模型对抗${hasMainModel?'':'（请先配置主模型）'}</label>
+     <label class="arena-chk">座位轮换：<select id="arRot">${[0,1,2,3,4,5,6].map(r=>`<option value="${r}" ${r===arenaUi.rotation?'selected':''}>第 ${r+1}/7 轮位（+${r}）</option>`).join('')}</select></label>
+     <button type="button" class="red" id="arLaunchBtn">${m?'保存阵容并重开新局':'开启 7-AI 对抗赛 →'}</button>
+    </div>
+   </div>
+   <div class="arena-roster-list">${rows}</div>
+  </section>`
+ }
+
+ let stageHtml=''
+ if(!m){
+  stageHtml=`<div class="arena-empty">
+   <h3>七席全 AI 政治局对称对抗锦标赛</h3>
+   <p>七位主席团委员将各自执掌完全对称的 3 点行动点、资金、核验卷宗与战区军推能力，每轮先经由加密专线互相拉拢或背刺，再由规则引擎统一结算、交由第八位叙事导演写成正史战报。未配置 API 时也可直接启动「本地规则演练」体验完整上帝观战台。</p>
+  </div>`
+ }else{
+  const logs=Array.isArray(m.log)?m.log:[]
+  const viewIdx=arenaUi.logIdx>=0&&arenaUi.logIdx<logs.length?arenaUi.logIdx:logs.length-1
+  const curLog=logs[viewIdx]||logs[logs.length-1]
+  const sortedSeats=[...m.seats].sort((a,b)=>(b.estVotes||0)-(a.estVotes||0))
+
+  const votesBarHtml=sortedSeats.map(s=>{
+   const wPct=Math.max(4,Math.round(((s.estVotes||0)/120)*100))
+   return `<div class="ar-vote-row ${s.status!=='在任'?'out':''}">
+    <span class="ar-vote-name">${esc(s.short)} <em>${esc(s.modelLabel)}</em></span>
+    <span class="ar-vote-track"><i style="width:${wPct}%"></i></span>
+    <b>${s.status==='在任'?(s.estVotes+' / 120'):esc(s.status)}</b>
+   </div>`
+  }).join('')
+
+  const warNodesHtml=m.warNodes.map(w=>`<span class="ar-node-chip"><b>${esc(w.name)}</b><em>${esc(w.owner.split('·').at(-1))}</em></span>`).join('')
+
+  const actionsHtml=(curLog?.actions||[]).length
+   ?`<div class="ar-act-table">${curLog.actions.map(a=>`<div class="ar-act-row ${a.ok?'ok':'fail'}">
+     <span class="ar-act-who"><b>${esc(a.short)}</b><em>${esc(a.modelLabel)}</em></span>
+     <span class="ar-act-kind">${esc(a.action)}${a.target?' → '+esc(a.target):''}</span>
+     <span class="ar-act-res">${esc(a.summary)}</span>
+    </div>`).join('')}</div>`
+   :''
+
+  const rightSeatsHtml=sortedSeats.map(s=>{
+   const allies=Object.keys(s.pacts||{}).map(n=>n.split('·').at(-1))
+   return `<div class="ar-seat-card ${s.status!=='在任'?'out':''} ${m.winnerName===s.name?'winner':''}">
+    <div class="ar-seat-top">
+     ${img(s.portrait,'ar-seat-ava')}
+     <div class="ar-seat-meta">
+      <div class="between"><b>${esc(s.name)}</b><span class="ar-model-pill">${esc(s.modelLabel)}</span></div>
+      <small>${esc(s.dept)} · ${esc(s.status)} · 全会预计 <b>${s.estVotes}/120</b> 席${allies.length?' · 同盟：'+esc(allies.join('/')):''}</small>
+      <div class="ar-stat-pills"><span>合法 ${s.legality}</span><span>资本 ${s.capital}</span><span>军警 ${s.security}</span><span>资金 ${s.funds}</span><span>卷宗 ${(s.dossiers||[]).filter(d=>!d.used).length}</span></div>
+     </div>
+    </div>
+    ${s.lastSpeech?`<div class="ar-bubble pub"><b>台面发言：</b>「${esc(s.lastSpeech)}」</div>`:''}
+    ${s.lastIntent?`<div class="ar-bubble sec"><b>内心真实盘算：</b>${esc(s.lastIntent)}</div>`:''}
+    ${s.lastResult?`<div class="ar-last-res">${esc(s.lastResult)}</div>`:''}
+   </div>`
+  }).join('')
+
+  const decLabel={accept:'同意联手',counter:'讨价还价',reject:'明确拒绝',leak:'反手泄密'}
+  const rightWhispersHtml=(m.whispers||[]).length
+   ?m.whispers.slice().reverse().map(w=>`<div class="ar-whisper-card ${w.leaked?'leaked':''}">
+     <div class="between"><span><b>${esc(w.fromShort)}</b><em>(${esc(w.fromModel)})</em> → <b>${esc(w.toShort)}</b><em>(${esc(w.toModel)})</em></span><small>第${w.turn}轮 · ${esc(decLabel[w.decision]||w.decision)}${w.interceptedBy?' · 遭'+esc(w.interceptedBy)+'监听':''}</small></div>
+     <p class="ar-w-msg">「${esc(w.message)}」</p>
+     <p class="ar-w-rep">回执：${esc(w.reply)}</p>
+    </div>`).join('')
+   :`<div class="ar-tab-empty">暂无加密密电记录，请推进一轮观察 AI 间暗中串联。</div>`
+
+  const rightBoardHtml=(st.standings||[]).length
+   ?`<div class="ar-board-wrap">
+     <div class="between" style="margin-bottom:8px"><small>已完赛累计 ${st.historyCount} 局（支持 7 局轮换制公平计分）</small><button type="button" id="arResetBoardBtn">清空总榜</button></div>
+     <table class="ar-board-table">
+      <thead><tr><th>#</th><th>参赛模型</th><th>场次</th><th>胜场/胜率</th><th>均票</th><th>救火</th><th>背刺</th><th>综合分</th></tr></thead>
+      <tbody>${st.standings.map((r,i)=>`<tr><td>${i+1}</td><td><b>${esc(r.modelLabel)}</b></td><td>${r.matches}</td><td>${r.wins} (${r.winRate}%)</td><td>${r.avgVotes}</td><td>${r.firefights}</td><td>${r.betrayals}</td><td><b>${r.score}</b></td></tr>`).join('')}</tbody>
+     </table>
+    </div>`
+   :`<div class="ar-tab-empty">尚未有完赛对局记入总榜。跑完一局（或连续运行 7 局座位轮换）后自动结算各参赛模型战绩。</div>`
+
+  stageHtml=`<div class="arena-banner ${m.ended?'ended':''}">
+   <div>
+    <div class="meta">AI 政治局对称对抗赛 · ${m.useAi?'真实多模型模式':'离线规则演练'} · 导演：${esc(m.narratorLabel)} · 座位轮换 +${m.rotationOffset}</div>
+    <h2>${m.ended?esc(m.endingTitle):`第 ${m.day} 天 · ${esc(m.timeLabel)} · ${esc(m.stage)}（第 ${m.turn}/${m.maxTurns} 轮）`}</h2>
+    ${m.ended?`<p style="margin:4px 0 0;font-size:13px;color:#ead9b6">${esc(m.endingSummary)}</p>`:''}
+   </div>
+   <div class="arena-ctrl-btns">
+    ${m.ended?`<button type="button" class="red" id="arNextRotBtn">开启下一轮座位轮换赛（+${(m.rotationOffset+1)%7}）→</button>`:`
+     <button type="button" class="red" id="arStepBtn" ${arenaUi.stepping||arenaUi.auto?'disabled':''}>${arenaUi.stepping?'推演中…':'单步推演（下一轮）'}</button>
+     <button type="button" id="arAutoBtn" ${arenaUi.stepping&&!arenaUi.auto?'disabled':''}>${arenaUi.auto?'暂停连播':'自动连播至终局'}</button>
+    `}
+    <button type="button" id="arExportBtn">导出战报 (.md)</button>
+   </div>
+  </div>
+  ${!m.ended?`<div class="arena-inject-bar">
+   <span>导演空降危机：</span>
+   <button type="button" data-inj="bering">白令海战机逼近</button>
+   <button type="button" data-inj="labor">五大湖钢厂总罢工</button>
+   <button type="button" data-inj="finance">西欧银行团挤兑</button>
+   <input type="text" id="arCustomCrisis" placeholder="自定义突发事件（如：一号官邸遗嘱失窃）">
+   <button type="button" id="arInjectCustomBtn">注入下一轮</button>
+   ${m.activeCrisis?`<em class="ar-crisis-now">当前危机：${esc(m.activeCrisis.label)}（${m.activeCrisis.severity}/100）</em>`:''}
+  </div>`:''}
+  ${arenaUi.error?`<div class="ep-error-banner">${ico('alert')}<span>${esc(arenaUi.error)}</span></div>`:''}
+  <div class="arena-grid">
+   <section class="arena-left">
+    <div class="arena-card-box">
+     <div class="between" style="margin-bottom:8px"><b>全会 120 席实时选票走势 · 紧张度 ${m.tension}/100</b><div class="ar-nodes-inline">${warNodesHtml}</div></div>
+     <div class="ar-votes-box">${votesBarHtml}</div>
+    </div>
+    <article class="arena-chronicle">
+     <header class="between">
+      <div><span class="meta">第 ${curLog.turn} 轮正史公报 · 第 ${curLog.day} 天 ${esc(curLog.timeLabel)}</span><h3>${esc(curLog.title)}</h3></div>
+      <select id="arLogPick">${logs.map((l,idx)=>`<option value="${idx}" ${idx===viewIdx?'selected':''}>第 ${l.turn} 轮 · ${esc(l.title.slice(0,18))}</option>`).reverse().join('')}</select>
+     </header>
+     <div class="arena-prose">${esc(curLog.body).split(/\n\n+/).map(p=>`<p>${p.replace(/\n/g,'<br>')}</p>`).join('')}</div>
+     ${actionsHtml}
+    </article>
+   </section>
+   <aside class="arena-right">
+    <div class="arena-tabs">
+     <button type="button" class="${arenaUi.tab==='seats'?'active':''}" data-atab="seats">七席透视（台面/内心）</button>
+     <button type="button" class="${arenaUi.tab==='whispers'?'active':''}" data-atab="whispers">密室电文 (${(m.whispers||[]).length})</button>
+     <button type="button" class="${arenaUi.tab==='board'?'active':''}" data-atab="board">锦标赛总榜 (${st.historyCount})</button>
+    </div>
+    <div class="arena-tab-body">
+     ${arenaUi.tab==='seats'?rightSeatsHtml:arenaUi.tab==='whispers'?rightWhispersHtml:rightBoardHtml}
+    </div>
+   </aside>
+  </div>`
+ }
+
+ $('main').innerHTML=`<div class="arena-shell">
+  <div class="between arena-topbar">
+   <div><div class="meta">联邦真空 · 197X — 七席独立 AI 对称博弈实验室</div><h1>AI 政治局锦标赛 <i>上帝观战台</i></h1></div>
+   <div class="row tight">
+    <button type="button" id="arToggleRoster">${arenaUi.showRoster?'收起参赛阵容':'配置 7 席参赛模型'}</button>
+    <button type="button" id="arOpenModels">主叙事模型设置</button>
+    <button type="button" id="arBackHome">返回档案室</button>
+   </div>
+  </div>
+  ${rosterHtml}
+  ${stageHtml}
+ </div>`
+
+ $('#arToggleRoster').onclick=()=>{arenaUi.showRoster=!arenaUi.showRoster;renderArenaPage()}
+ $('#arOpenModels').onclick=()=>$('#models')?.click()
+ $('#arBackHome').onclick=()=>{arenaUi.auto=false;home(true)}
+
+ const readArenaRoster=()=>{
+  const list=[]
+  for(let i=0;i<7;i++){
+   list.push({
+    model:(document.querySelector(`.ar-m[data-sidx="${i}"]`)?.value||'').trim(),
+    label:(document.querySelector(`.ar-lbl[data-sidx="${i}"]`)?.value||'').trim(),
+    url:(document.querySelector(`.ar-url[data-sidx="${i}"]`)?.value||'').trim(),
+    key:(document.querySelector(`.ar-key[data-sidx="${i}"]`)?.value||'').trim()
+   })
+  }
+  return list
+ }
+
+ if($('#arUseAi'))$('#arUseAi').onchange=e=>{arenaUi.useAi=!!e.target.checked}
+ if($('#arRot'))$('#arRot').onchange=e=>{arenaUi.rotation=Number(e.target.value)||0}
+ if($('#arLaunchBtn'))$('#arLaunchBtn').onclick=()=>task(async()=>{
+  arenaUi.auto=false
+  const seatModels=readArenaRoster()
+  arenaState=await api('arenaStart',{seatModels,opts:{rotationOffset:arenaUi.rotation,useAi:arenaUi.useAi}})
+  if(arenaState?.config){data=data||{};data.config=arenaState.config}
+  arenaUi.showRoster=false
+  arenaUi.logIdx=0
+  renderArenaPage()
+ })
+ if($('#arStepBtn'))$('#arStepBtn').onclick=()=>arenaRunStepOnce()
+ if($('#arAutoBtn'))$('#arAutoBtn').onclick=()=>arenaToggleAuto()
+ if($('#arNextRotBtn'))$('#arNextRotBtn').onclick=()=>task(async()=>{
+  arenaUi.auto=false
+  arenaUi.rotation=((m?.rotationOffset||0)+1)%7
+  arenaState=await api('arenaStart',{opts:{rotationOffset:arenaUi.rotation,useAi:!!m?.useAi}})
+  arenaUi.logIdx=0
+  renderArenaPage()
+ })
+ if($('#arLogPick'))$('#arLogPick').onchange=e=>{arenaUi.logIdx=Number(e.target.value);renderArenaPage()}
+ document.querySelectorAll('[data-atab]').forEach(btn=>btn.onclick=()=>{arenaUi.tab=btn.dataset.atab;renderArenaPage()})
+ const presetCrises={
+  bering:{title:'白令海峡海空逼近危机',detail:'罗斯拉维亚轰炸机编队逼近北方防空线，前线指挥部请求华盛顿立即授权反制。',severity:76,tensionDelta:14,foreignKey:'roslavia'},
+  labor:{title:'五大湖十月钢厂总罢工',detail:'三大钢厂夜班工人委员会宣布停炉抗议配给延迟，煤钢运输专列全面告急。',severity:74,tensionDelta:12,foreignKey:'walden'},
+  finance:{title:'西欧银行团外汇挤兑风潮',detail:'苏黎世与伦敦冻结联邦短期信贷额度，要求华盛顿就路线前景作出公开保证。',severity:70,tensionDelta:10,foreignKey:'westEurope'}
+ }
+ document.querySelectorAll('[data-inj]').forEach(btn=>btn.onclick=()=>task(async()=>{
+  const ev=presetCrises[btn.dataset.inj]
+  if(!ev)return
+  arenaState=await api('arenaInject',{event:ev})
+  $('#notice').hidden=false;$('#notice').textContent='已注入危机「'+ev.title+'」，将在下一轮引爆！'
+  setTimeout(()=>{if($('#notice'))$('#notice').hidden=true},2600)
+  renderArenaPage()
+ }))
+ if($('#arInjectCustomBtn'))$('#arInjectCustomBtn').onclick=()=>task(async()=>{
+  const txt=($('#arCustomCrisis')?.value||'').trim()
+  if(!txt)return
+  arenaState=await api('arenaInject',{event:{title:txt.slice(0,30),detail:txt,severity:74,tensionDelta:12}})
+  renderArenaPage()
+ })
+ if($('#arResetBoardBtn'))$('#arResetBoardBtn').onclick=()=>task(async()=>{
+  if(!confirm('确定清空历史锦标赛总榜单？'))return
+  arenaState=await api('arenaResetBoard',{})
+  renderArenaPage()
+ })
+ if($('#arExportBtn'))$('#arExportBtn').onclick=()=>{
+  const md=window.FedArena?window.FedArena.exportArenaMarkdown(m):''
+  const blob=new Blob([md],{type:'text/markdown;charset=utf-8'})
+  const url=URL.createObjectURL(blob)
+  const a=document.createElement('a')
+  a.href=url;a.download='federal-197x-arena-'+(m?.id||'match')+'.md'
+  document.body.appendChild(a);a.click();a.remove()
+  setTimeout(()=>URL.revokeObjectURL(url),1500)
+ }
+}
+window.openArenaView=openArenaView
