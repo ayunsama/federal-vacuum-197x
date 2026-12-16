@@ -17,14 +17,14 @@ function politicalTools() {
   const hpTag = hp ? `${hp.当前}/${hp.最大}` : '备战'
   const warTag = taken ? `已控 ${taken}/5` : engaged ? `交战 ${engaged}处` : (g.sd.世界状态.局势紧张度 >= 60 ? '戒严态' : '5节点')
   const mapAlertN = (g.mapAlerts || []).length
-  return `<div class="toolrow">
-    <button onclick="meeting()">主席团会议厅 <em>07</em></button>
-    <button onclick="$('#map').click()">联邦地图 <em class="${mapAlertN ? 'warn' : ''}">${mapAlertN ? '▲ ' + mapAlertN + '急电' : '26 席'}</em></button>
-    <button onclick="network()">人物关系网 <em>4层</em></button>
-    <button onclick="vault()">机密卷宗 <em>${count}${chainReady ? ' · 联证' : ''}</em></button>
-    <button onclick="bulletin()">中央简报 <em>第 ${g.sd.世界状态.天数} 天</em></button>
-    <button onclick="combatPanel()">战术交锋 <em>${esc(hpTag)}</em></button>
-    <button onclick="wargamePanel()">首都军推 <em>${esc(warTag)}</em></button>
+  return `<div class="toolrow icon-toolrow">
+    <button onclick="meeting()" title="主席团会议厅：查看议案、修正案与唱票预估"><span class="tr-ico">${typeof ico === 'function' ? ico('council') : '🏛'}</span><b>会议</b><em>07</em></button>
+    <button onclick="$('#map').click()" title="联邦地图：四大共和国 26 席地方态势与稳控"><span class="tr-ico">${typeof ico === 'function' ? ico('map') : '🗺'}</span><b>地图</b><em class="${mapAlertN ? 'warn' : ''}">${mapAlertN ? '▲' + mapAlertN : '26'}</em></button>
+    <button onclick="network()" title="主席团四层谍报关系网"><span class="tr-ico">${typeof ico === 'function' ? ico('relations') : '🕸'}</span><b>关系</b><em>4层</em></button>
+    <button onclick="vault()" title="机密卷宗与证据链联证档案室"><span class="tr-ico">${typeof ico === 'function' ? ico('dossier') : '📁'}</span><b>卷宗</b><em class="${chainReady ? 'good' : ''}">${count}${chainReady ? '⚡' : ''}</em></button>
+    <button onclick="bulletin()" title="每日 8 渠道中央简报与日程"><span class="tr-ico">${typeof ico === 'function' ? ico('press') : '📰'}</span><b>简报</b><em>D${g.sd.世界状态.天数}</em></button>
+    <button onclick="combatPanel()" title="1v1 战术交锋面板"><span class="tr-ico">${typeof ico === 'function' ? ico('lock') : '⚔'}</span><b>交锋</b><em>${esc(hpTag)}</em></button>
+    <button onclick="wargamePanel()" title="首都五大战区军事推演"><span class="tr-ico">${typeof ico === 'function' ? ico('compass') : '🎯'}</span><b>军推</b><em>${esc(warTag)}</em></button>
   </div>`
 }
 
