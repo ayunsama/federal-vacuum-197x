@@ -4516,7 +4516,10 @@
       if (!sp) continue
       const match = sp.actions.includes(kind) || (kind === '自由行动' && sp.kw.test(raw))
       if (!match) continue
-      if (d.mode === 'concurrent' && d.holder === heroName) {
+      if (d.mode === 'native' && d.holder === heroName) {
+        bonus += 1
+        notes.push(sp.name + '（本职专精 +1）')
+      } else if (d.mode === 'concurrent' && d.holder === heroName) {
         bonus += sp.checkBonus
         notes.push(sp.name + '（兼任特权 +' + sp.checkBonus + '）')
       } else if (d.mode === 'ally' && d.holder && g.sd?.主席团成员?.[d.holder]?.状态 === '在任') {
@@ -4524,7 +4527,7 @@
         notes.push(sp.name + '（' + d.holder.split('·').at(-1) + '受托协助 +1）')
       }
     }
-    return { bonus: Math.min(4, bonus), notes }
+    return { bonus: Math.min(5, bonus), notes }
   }
 
   function resolveDeptAppointment(g, names, deptId, assignMode, nominee, receipts) {

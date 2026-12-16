@@ -723,11 +723,48 @@ body.title-menu main{width:100%;max-width:none;margin:0;padding:0}
 .dept-drawer>summary{display:flex;align-items:center;gap:6px;font:600 13.5px var(--serif);color:#efd49f}
 .dc-vac-pill{display:inline-block;margin-left:6px;padding:1px 6px;border-radius:999px;background:#a53432;color:#fff4e8;font:700 10.5px Consolas,monospace}
 .dept-card-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(122px,1fr));gap:9px;margin-top:10px}
-.dept-card{display:flex;flex-direction:column;border-radius:4px;overflow:hidden;background:linear-gradient(180deg,#1a1612,#111417);border:1px solid #c5a36a66;box-shadow:0 6px 16px #00000055;transition:transform .16s ease,border-color .16s ease}
-.dept-card:hover{transform:translateY(-2px);border-color:#e5bc7f}
+.dept-card{display:flex;flex-direction:column;border-radius:4px;overflow:hidden;background:linear-gradient(180deg,#1a1612,#111417);border:1px solid #c5a36a66;box-shadow:0 6px 16px #00000055;transition:transform .2s cubic-bezier(.22,.9,.32,1),border-color .2s ease,box-shadow .2s ease}
+.dept-card:hover{transform:translateY(-4px);border-color:#ebc47f;box-shadow:0 12px 24px #00000088,0 0 14px #dfb67028}
+.dept-card.native{border-color:#c9a36288}
 .dept-card.conc{border-color:#d95344aa;box-shadow:0 6px 18px #8c261c33}
 .dept-card.ally{border-color:#5eb88a88}
 .dept-card.vacant{border:1px dashed #d95344aa;opacity:.92}
+.dc-perk-list{display:flex;flex-direction:column;gap:3px;margin-top:3px;font-size:10.5px;line-height:1.42}
+.dc-perk-row{padding:2px 5px;background:#0e1317;border-left:2px solid #8c7651;color:#d6c8ad}
+.dc-perk-row.good{border-left-color:#5cc98f;color:#93ebb9;background:#10221a}
+.dc-perk-row.base{border-left-color:#c9a362;color:#e6d3ac;background:#1d1812}
+/* 侧栏专属战术技能卡片（悬停浮动 + 悬停/点击详情展示） */
+.hero-skills-box{margin-top:10px;padding-top:9px;border-top:1px dashed #c5a36a38}
+.hero-skills-head{display:flex;align-items:center;justify-content:space-between;font-size:11.5px;color:#d8c39b;margin-bottom:7px;letter-spacing:.04em}
+.hero-skills-head small{font-size:10px;color:#988e7c}
+.hero-skill-deck{display:grid;grid-template-columns:1fr;gap:7px}
+.hero-skill-card{position:relative;width:100%;text-align:left;padding:8px 10px!important;background:linear-gradient(135deg,#181f24,#11161a)!important;border:1px solid #b5925848!important;border-left:3px solid #c9a362!important;border-radius:4px;color:#efe3cc!important;cursor:pointer;box-shadow:0 4px 12px #00000044;transition:transform .2s cubic-bezier(.22,.9,.32,1),box-shadow .2s ease,border-color .2s ease,background .2s ease}
+.hero-skill-card:hover,.hero-skill-card.active{transform:translateY(-4px) scale(1.012);border-color:#e9c37a!important;background:linear-gradient(135deg,#241d17,#161c20)!important;box-shadow:0 10px 22px #0000007a,0 0 14px #e5bc7f2e;z-index:2}
+.hero-skill-card.sk-atk{border-left-color:#d95344!important}
+.hero-skill-card.sk-atk:hover,.hero-skill-card.sk-atk.active{box-shadow:0 10px 22px #0000007a,0 0 14px #d9534438}
+.hero-skill-card.sk-ctrl{border-left-color:#a57ae6!important}
+.hero-skill-card.sk-ctrl:hover,.hero-skill-card.sk-ctrl.active{box-shadow:0 10px 22px #0000007a,0 0 14px #a57ae638}
+.hero-skill-card.sk-tac{border-left-color:#5fa8d3!important}
+.hero-skill-card.sk-tac:hover,.hero-skill-card.sk-tac.active{box-shadow:0 10px 22px #0000007a,0 0 14px #5fa8d338}
+.hero-skill-card.sk-heal{border-left-color:#59c98d!important}
+.hero-skill-card.sk-heal:hover,.hero-skill-card.sk-heal.active{box-shadow:0 10px 22px #0000007a,0 0 14px #59c98d38}
+.hsc-top{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.hsc-title{display:flex;align-items:center;gap:6px;min-width:0}
+.hsc-title b{font:700 12.5px/1.25 var(--serif);color:#f7e8cb;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hsc-type{font-size:10px;font-weight:700;padding:1px 5px;border-radius:2px;background:#261a18;color:#f3b5ab;border:1px solid #d9534466;flex:none}
+.sk-ctrl .hsc-type{background:#21192e;color:#d6beff;border-color:#a57ae666}
+.sk-tac .hsc-type{background:#152430;color:#b2dcf5;border-color:#5fa8d366}
+.sk-heal .hsc-type{background:#152b20;color:#a8f2c8;border-color:#59c98d66}
+.hsc-sp{font:700 10px Consolas,monospace;color:#dfb872;padding:1px 5px;background:#0d1215;border:1px solid #c5a36a44;border-radius:2px;flex:none}
+.hsc-quick{margin-top:4px;font-size:10.8px;color:#bfb29a;display:flex;justify-content:space-between;gap:6px;font-family:Consolas,var(--sans)}
+.hsc-inspector{margin-top:8px;padding:9px 10px;background:linear-gradient(180deg,#1c2428,#12171b);border:1px solid #dfb67066;border-left:3px solid #dfb670;border-radius:4px;font-size:11.5px;line-height:1.55;color:#dfd4c0;box-shadow:0 6px 16px #0006;animation:hscFade .16s ease}
+.hsc-inspector .hsi-head{display:flex;align-items:center;justify-content:space-between;gap:6px;padding-bottom:5px;margin-bottom:5px;border-bottom:1px dashed #c5a36a3d}
+.hsc-inspector .hsi-head b{font:700 13px var(--serif);color:#f8e6c2}
+.hsc-inspector .hsi-tags{display:flex;flex-wrap:wrap;gap:4px;margin:5px 0}
+.hsc-inspector .hsi-tag{font:700 10.5px Consolas,sans-serif;padding:1px 6px;background:#0e1418;border:1px solid #c5a36a44;color:#edd099;border-radius:2px}
+.hsc-inspector .hsi-desc{margin:4px 0 0;color:#d2c5ae}
+.hsc-inspector .hsi-tip{margin-top:5px;font-size:10.5px;color:#8ee4b4}
+@keyframes hscFade{from{opacity:0;transform:translateY(3px)}to{opacity:1;transform:translateY(0)}}
 .dc-art{position:relative;aspect-ratio:27/40;background:#141210;display:flex;align-items:center;justify-content:center;overflow:hidden;border-bottom:1px solid #c5a36a44}
 .dc-art img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;z-index:2}
 .dc-emblem{font-size:34px;color:#c5a36a66;z-index:1}
