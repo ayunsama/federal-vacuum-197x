@@ -2191,6 +2191,8 @@
 
     const whyTxt = reason === 'plot_100'
       ? '阴谋进度已憋满 100%，不惜孤注一掷调兵抢占首都战略要冲'
+      : reason === 'player_blitz'
+      ? '眼见你竟直接动兵强占首都核心要冲，立刻以「护宪反政变」为名紧急调兵反抢阵地'
       : '眼见中枢大势偏向我方且自身受逼，趁手中尚握实兵狗急跳墙抢占要冲施压'
     if (!s.待处理事件 || /的政治突袭/.test(s.待处理事件)) {
       s.待处理事件 = '【武装反扑·抢占「' + nodeName + '」】' + rName + whyTxt + '，已派「' + spec.unit + '」封锁该节点（紧张度跃升至 ' + w.局势紧张度 + '，现可直接用【军推】正当平叛夺回）！'
@@ -2210,7 +2212,8 @@
       (g.auth ? 1 : 0) +
       (purgedCount >= 1 ? 1 : 0) +
       (Object.keys(g.pacts || {}).length >= 1 ? 1 : 0) +
-      ((h.政治资源?.合法性 ?? 0) >= 65 ? 1 : 0)
+      ((h.政治资源?.合法性 ?? 0) >= 65 ? 1 : 0) +
+      (countPlayerWarNodes(g) >= 2 ? 1 : 0)
     )
     if (hasAdvantageSignals < 2) return null
 
@@ -2321,6 +2324,60 @@
   function countPlayerWarNodes(g) {
     const wz = g.sd.战区 || {}
     return ['灰楼', '联邦大厦', '广播塔', '电话总局', '三号桥'].filter(n => wz[n]?.归属 === '进攻部队').length
+  }
+
+  /**
+   * 玩家开局掀桌/端老窝的即时护宪武装反制：
+   * 只要玩家夺占「灰楼」「联邦大厦」或累计夺控 ≥ 2 座首都节点，无视天数限制，
+   * 在任且未结盟的武装席位（凯恩/霍恩/克劳斯）立即调兵反抢要冲，并推动主席团紧急谴责动议
+   */
+  function checkPlayerBlitzCounter(g, receipts = []) {
+    const s = g.sd, w = s.世界状态, h = s.主角, m = s.主席团成员 || {}, wz = s.战区 || {}
+    if (g.end) return null
+    const captured = countPlayerWarNodes(g)
+    const hitGray = wz['灰楼']?.归属 === '进攻部队'
+    const hitHall = wz['联邦大厦']?.归属 === '进攻部队'
+    if (!hitGray && !hitHall && captured < 2) return null
+
+    const unmobilized = Object.keys(ARMED_GRAB_SPECS)
+      .filter(n => n !== h.姓名 && seatHoldsArmedCommand(g, n) && !g.pacts?.[n] && !g.midgameGrabs?.[n])
+      .sort((a, b) => {
+        const pa = (hitGray && a === '露西娅·凯恩' ? 50 : 0) + (hitHall && (a === '海因里希·克劳斯' || a === '玛格丽特·霍恩') ? 40 : 0) - (m[a]?.对玩家态度 || 0)
+        const pb = (hitGray && b === '露西娅·凯恩' ? 50 : 0) + (hitHall && (b === '海因里希·克劳斯' || b === '玛格丽特·霍恩') ? 40 : 0) - (m[b]?.对玩家态度 || 0)
+        return pb - pa
+      })
+
+    let grabbed = null
+    if (unmobilized.length) {
+      const responder = unmobilized[0]
+      grabbed = triggerArmedMidgameGrab(g, responder, receipts, 'player_blitz')
+      if (grabbed && !g.pendingMotion) {
+        const condemner = Object.entries(m)
+          .filter(([n, a]) => a && a.状态 === '在任' && !g.pacts?.[n])
+          .sort((x, y) => (y[1].威信 || 0) - (x[1].威信 || 0))[0]?.[0] || responder
+        const playerDept = deptName(h)
+        g.pendingMotion = {
+          id: 'blitz_' + (g.turn || 0) + '_' + Math.floor(Math.random() * 9000),
+          sponsor: condemner,
+          type: 'restraint',
+          isAlly: false,
+          title: '护宪紧急谴责与解除' + playerDept + '擅调兵权案',
+          text: condemner + '联合在京委员紧急动议：严厉谴责' + h.姓名 + '动用武装强占首都核心节点之违宪行径，责令立即撤军并剥夺其单方调兵权！',
+          passHint: '护宪谴责 · 若通过：我方合法性 −10、政治资本 −5，并记入已生效决议',
+          day: w.天数, time: w.时刻, turn: g.turn
+        }
+        receipts.push('【主席团护宪哗然】' + condemner + ' 借你强占首都节点之机，当场抛出《' + g.pendingMotion.title + '》，请立刻面对 0 AP 即时唱票！')
+      }
+    }
+    return grabbed
+  }
+
+  /** 判断玩家是否已完成 5/5 首都节点全控且击溃了所有武装反扑（触发无授权刺刀军管特殊结局） */
+  function hasFullMilitaryTakeover(g) {
+    if (!g || g.end || !g.sd?.主角 || g.sd.主角.身份状态 !== '在任') return false
+    if (countPlayerWarNodes(g) < 5) return false
+    const hasUncleared = Object.values(g.midgameGrabs || {}).some(r => r && !r.cleared)
+    return !hasUncleared
   }
 
   /**
@@ -2523,6 +2580,14 @@
           subtitle: '你戴上了最高主席的桂冠，人事与财政的印章却仍捏在同僚手中',
           summary: '靠着多轮修正案让步与险胜选票，你勉强跨过了主席团与中央全会的门槛。但' + (entrenchedPower.length ? entrenchedPower.map(x => x[0].split('·').at(-1)).join('、') + '等实权元老依旧根深蒂固，' : '主席团内部暗流未平，') + '你的一纸主席令往往需要多方副署，真正的权力角力将在就职典礼之后才刚刚开始。'
         }
+      }
+    } else if (captured >= 5 && h.身份状态 === '在任') {
+      legacyTags.push('刺刀军管篡政', '无全会法理授权')
+      ending = {
+        id: 'military_junta_seizure', tier: 'B', badge: '特殊结局 · 刺刀军管篡政', cg: 'ending_iron_hand',
+        title: '刺刀下的无授权摄政者',
+        subtitle: '坦克占领了华盛顿全部五大要冲，却彻底碾碎了党章与全会程序',
+        summary: '你绕过主席团法定授权与中央全会 120 席表决，直接以武力依次攻克灰楼、联邦大厦、广播塔、电话总局与三号桥，并强行压平了首都武装反扑。你以「国家紧急军管委员会」名义接管了华盛顿，但失去法理外衣的政权立刻引爆四大加盟共和国的公开抗命、全国大罢工与国际孤立——你赢下了首都，却把整个联邦推上了随时撕裂的火山口。'
       }
     } else {
       ending = {
@@ -3685,12 +3750,13 @@
       receipts.push('【中枢震动·通敌弹劾】涉外留痕突破 60% 红线！合法性 −18，未结盟委员态度 −10，已触发强制应对危机！')
     }
 
-    // 1. 内忧：先同步中局抢点状态，再判定阴谋 100% 引爆与武装派劣势狗急跳墙抢点
+    // 1. 内忧：先同步中局抢点状态，再判定玩家掀桌端老窝即时反扑、阴谋 100% 引爆与武装派劣势抢点
     syncMidgameGrabs(g, receipts, tick)
+    const blitzGrabbed = checkPlayerBlitzCounter(g, receipts)
     const readyRival = Object.entries(m)
       .filter(([, a]) => a.状态 === '在任' && (a.阴谋进度 || 0) >= 100)
       .sort((x, y) => (y[1].威信 || 0) - (x[1].威信 || 0))[0]
-    if (readyRival && (!s.待处理事件 || /的政治突袭/.test(s.待处理事件))) {
+    if (!blitzGrabbed && readyRival && (!s.待处理事件 || /的政治突袭/.test(s.待处理事件))) {
       const [rName] = readyRival
       const armed = isArmedSeat(rName)
       const grabbed = armed ? triggerArmedMidgameGrab(g, rName, receipts, 'plot_100') : null
@@ -5437,6 +5503,7 @@
     previewPlenum, MEDAL_SPECS, computeEarnedMedals, execFundOperation, markProvinceStabilized,
     PROVINCE_CRISIS_POOLS, maybeTriggerMilestoneCrisis, checkCoverupBombs,
     isArmedSeat, triggerArmedMidgameGrab, findDesperateArmedRival, syncMidgameGrabs, runRivalCounterPvp,
+    checkPlayerBlitzCounter, hasFullMilitaryTakeover,
     GOVERNANCE_PLATFORMS, EPILOGUE_CHAPTERS, normalizeManifesto, buildEpilogueDossier
   }
 })

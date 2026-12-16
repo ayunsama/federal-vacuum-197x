@@ -1971,7 +1971,7 @@
         council.evaluateEnding(g, names)
       } else if (coupState === 'coup_started' || coupState === 'coup_ongoing') {
         // 终局午夜反扑进行中：暂不直接结算胜利，进入首都平叛决战
-      } else if (coupState === 'coup_defeated' || coupState === 'coup_lost' || pr.合法性 <= 0 || h.身份状态 !== '在任' || (g.auth && g.ratified) || !w.治丧倒计时小时) {
+      } else if (coupState === 'coup_defeated' || coupState === 'coup_lost' || pr.合法性 <= 0 || h.身份状态 !== '在任' || (g.auth && g.ratified) || council.hasFullMilitaryTakeover(g) || !w.治丧倒计时小时) {
         council.evaluateEnding(g, names)
       }
       council.brief(g, kind)
