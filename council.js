@@ -634,7 +634,7 @@ function vault() {
     }).join('')}</div>
   </section>`
 
-  agency('机密卷宗与证据链档案室', `<div class="between"><small>每份卷宗含来源、时间、可信度与阵营解读。点击有效卷宗的「公开证据」即可在主席团引爆黑料。</small>${g.end ? '' : '<button id="investigate" class="red">调查政敌搜集新证 →</button>'}</div>
+  agency('机密卷宗与证据链档案室', `${storyDesk()}<div class="between"><small>每份卷宗含来源、时间、可信度与阵营解读。点击有效卷宗的「公开证据」即可在主席团引爆黑料。</small>${g.end ? '' : '<button id="investigate" class="red">调查政敌搜集新证 →</button>'}</div>
   ${chainBox}
   <div class="folders">${files.map(([key, f], i) => {
     const statusText = f.已销毁 ? '已销毁' : f.转交 ? '已转交' : f.已使用 ? '已公开' : f.伪造确认 ? '伪造破绽' : f.已核验 ? '已核验' : '机密待核'
@@ -663,6 +663,7 @@ function vault() {
   }).join('') || '<p>尚无卷宗。</p>'}</div>
   <small>提示：同链 ≥ 2 份有效未用卷宗即可激活「联证」；若误公开伪造或未核验存疑卷宗将反噬合法性 −12。</small>`)
 
+  bindCaseDesk()
   if ($('#investigate')) $('#investigate').onclick = () => delegate('调查政敌')
   document.querySelectorAll('[data-verify]').forEach(el => el.onclick = () => delegate('核验卷宗', { file: files[+el.dataset.verify][0] }))
   document.querySelectorAll('[data-leak]').forEach(el => el.onclick = () => delegate('公开卷宗', { file: files[+el.dataset.leak][0] }))

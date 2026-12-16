@@ -1233,3 +1233,11 @@ body.title-menu main{width:100%;max-width:none;margin:0;padding:0}
  .mandate-count span{margin-left:3px}
  .mandate-count b{font-size:16px}
 }
+.case-desk,.story-settings,.route-mode{border:1px solid #bc9c6344;background:#171d20;color:#dad7cc;margin:10px 0;padding:12px;line-height:1.65;overflow-wrap:anywhere}
+.case-desk summary,.story-settings summary{font-weight:600;color:#e3c184}
+.case-desk p,.story-settings p{font:13px/1.65 var(--sans);margin:6px 0}
+.case-desk .witness{padding:12px;background:#10171b;border-left:2px solid #947748;margin-top:10px;color:#dedbcf}
+.case-buttons{display:flex;gap:6px;flex-wrap:wrap}
+.case-desk button{padding:6px 12px;font-size:13px}
+.case-note{color:#dfc18d}
+.story-cost{display:block;line-height:1.6;color:#785534;margin-bottom:10px;font:12px/1.6 var(--sans)}
