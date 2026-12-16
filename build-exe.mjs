@@ -198,8 +198,14 @@ async function api(b) {
   }
   if (b.op === 'models') {
     const patch = pickConfig(b.cfg);
-    const c = { ...cfg, ...patch, key: typeof b.cfg?.key === 'string' ? b.cfg.key : '' };
-    if (!c.key && !b.cfg?.clear && safeOrigin(c.url) === safeOrigin(cfg.url)) c.key = cfg.key;
+    const idx = Number(b.seatIndex);
+    const seatSaved = (Number.isInteger(idx) && idx >= 0 && idx < 7 && Array.isArray(cfg.seatModels)) ? (cfg.seatModels[idx] || {}) : null;
+    const targetUrl = (patch.url && patch.url.trim()) || (seatSaved?.url && seatSaved.url.trim()) || cfg.url;
+    const c = { ...cfg, ...patch, url: targetUrl, key: typeof b.cfg?.key === 'string' ? b.cfg.key.trim() : '' };
+    if (!c.key && !b.cfg?.clear) {
+      if (seatSaved?.key && (!seatSaved.url || safeOrigin(seatSaved.url) === safeOrigin(c.url))) c.key = seatSaved.key;
+      else if (safeOrigin(c.url) === safeOrigin(cfg.url)) c.key = cfg.key;
+    }
     return await rt.listModels(c);
   }
   if (b.op === 'test') {

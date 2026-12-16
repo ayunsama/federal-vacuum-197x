@@ -165,8 +165,14 @@
     }
     if (op === 'models') {
       const patch = pickConfig(args.cfg)
-      const c = { ...cfg, ...patch, key: typeof args.cfg?.key === 'string' ? args.cfg.key : '' }
-      if (!c.key && !args.cfg?.clear && safeOrigin(c.url) === safeOrigin(cfg.url)) c.key = cfg.key
+      const idx = Number(args.seatIndex)
+      const seatSaved = (Number.isInteger(idx) && idx >= 0 && idx < 7 && Array.isArray(cfg.seatModels)) ? (cfg.seatModels[idx] || {}) : null
+      const targetUrl = (patch.url && patch.url.trim()) || (seatSaved?.url && seatSaved.url.trim()) || cfg.url
+      const c = { ...cfg, ...patch, url: targetUrl, key: typeof args.cfg?.key === 'string' ? args.cfg.key.trim() : '' }
+      if (!c.key && !args.cfg?.clear) {
+        if (seatSaved?.key && (!seatSaved.url || safeOrigin(seatSaved.url) === safeOrigin(c.url))) c.key = seatSaved.key
+        else if (safeOrigin(c.url) === safeOrigin(cfg.url)) c.key = cfg.key
+      }
       return await rt.listModels(c)
     }
     if (op === 'test') {
