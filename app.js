@@ -5,6 +5,8 @@ const field=(name,t)=>`<label>${name}${t}</label>`,info=(title,t,helpKey='')=>`<
 let data,g,slot=1,index=0,busy=false,currentLogIndex=0,directorOpen=false,privateChatOpen=false,privateChatTarget='',lastShownDispatchKey=''
 let epilogueRun={active:false,abort:false,current:-1,error:''}
 let epilogueDraft={saveKey:'',selections:{},perspective:'',customDirective:''}
+let arenaState=null
+let arenaUi={tab:'seats',logIdx:-1,auto:false,stepping:false,showRoster:false,rotation:0,useAi:false,error:''}
 let useStaticHost=location.protocol==='file:'||location.hostname.endsWith('.github.io')||location.hostname.endsWith('.pages.dev')||location.hostname.endsWith('.vercel.app')
 const modes=[['demo','本地演示 · 无模型'],['single','单模型 · 规则政敌'],['multi','多代理 · 共同代理模型'],['multi_sym','多代理 · 多模型对称对抗']]
 
@@ -724,8 +726,8 @@ $('#models').onclick=()=>{
   {index:1,short:'凯恩',dept:'国家保卫部',portrait:'kane'},
   {index:2,short:'霍恩',dept:'近卫装甲一师',portrait:'horn'},
   {index:3,short:'兰伯特',dept:'联邦政务院',portrait:'lambert'},
-  {index:4,short:'莫罗',dept:'中央宣传部',portrait:'morrow'},
-  {index:5,short:'克劳斯',dept:'中央军委',portrait:'krause'},
+  {index:4,short:'莫罗',dept:'中央宣传部',portrait:'moro'},
+  {index:5,short:'克劳斯',dept:'中央军委',portrait:'klaus'},
   {index:6,short:'斯通',dept:'五大湖共和国',portrait:'stone'}
  ]
  let modelList=[...new Set([c.model,c.agent,...savedSeats.map(s=>s?.model),...cachedModels,...PRESET_MODELS].map(x=>String(x||'').trim()).filter(Boolean))]
@@ -904,7 +906,7 @@ function renderTitleMenu(){
  $('#tmSettings').onclick=()=>$('#models')?.click()
 }
 async function home(skipTitle=false){
- if(typeof arenaUi!=='undefined')arenaUi.auto=false
+ arenaUi.auto=false
  directorOpen=false;$('#directorDrawer')?.remove();privateChatOpen=false;$('#privateChatDrawer')?.remove()
  data=await api('init');modeName()
  document.body.classList.remove('reading','crisis-alert','title-menu')
@@ -3132,8 +3134,6 @@ window.leaveDesk=leaveDesk
 /* ========================================================================
  *  7-AI 政治局大乱斗 · 上帝观战台与七局轮换锦标赛
  * ======================================================================== */
-let arenaState=null
-let arenaUi={tab:'seats',logIdx:-1,auto:false,stepping:false,showRoster:false,rotation:0,useAi:false,error:''}
 
 async function openArenaView(){
  arenaUi.auto=false
