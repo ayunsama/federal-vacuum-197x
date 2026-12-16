@@ -5168,6 +5168,257 @@
     throw Error('未知的秘密资金调拨指令')
   }
 
+  /**
+   * 终局后日谈：上台后执政纲领五轴配置与四章编年史元数据
+   */
+  const GOVERNANCE_PLATFORMS = {
+    axes: [
+      {
+        id: 'politics',
+        title: '政治与党政体制',
+        desc: '决定新届中央书记处、主席团与全会权责分配的核心制度架构',
+        options: [
+          { id: 'central_iron', label: '强化中枢集权', summary: '由书记处与最高主席统揽党政军终审权，压减多头否决，建立强核心垂直体制。' },
+          { id: 'collective_rule', label: '恢复集体领导', summary: '将重大人事与军警调动重新纳入主席团联署与任期制，避免一人独断的体制回潮。' },
+          { id: 'cyber_technocracy', label: '全国计算统筹', summary: '重启 1967 年搁置的全国计算统筹网，让跨部门数据总台与技术官僚取代派系暗箱。' },
+          { id: 'grassroots_rectify', label: '整风与工人监督', summary: '在《真理灯塔报》与各大联合厂推行整风反特权，引入产业工人代表列席审查委员会。' }
+        ]
+      },
+      {
+        id: 'economy',
+        title: '经济与民生路线',
+        desc: '塑造未来十年四大加盟共和国、钢煤铁路网与物资配给秩序的走向',
+        options: [
+          { id: 'heavy_plan', label: '重工军备优先', summary: '维持高度指令性五年计划，集中全国钢煤与电力投资于军工复合体与重型机械。' },
+          { id: 'mixed_reform', label: '务实混合试点', summary: '扩大企业财务自主与新奥尔良外贸试点，以有限市场激励打破计划配给僵化。' },
+          { id: 'livelihood_first', label: '民生配给倾斜', summary: '大规模裁撤高干特供体系，把预算和外汇优先投入住宅、谷物供应与日用轻工。' },
+          { id: 'regional_compact', label: '联邦分权契约', summary: '大幅提高四大加盟共和国财政留成与铁路调度自治权，以地方实惠换取政治效忠。' }
+        ]
+      },
+      {
+        id: 'security',
+        title: '军警与保卫部体制',
+        desc: '划定灰楼、内卫部队与近卫装甲师在和平时期的权限红线',
+        options: [
+          { id: 'clip_mgb', label: '拆解灰楼独大', summary: '将保卫部监听与审查权切割移交党内法制复核机构，严禁内卫体系独立绕过书记处抓人。' },
+          { id: 'iron_shield', label: '维持高压专政', summary: '保留强力部门先斩后奏特权与全面技术监听，将首都安全秩序置于一切争论之上。' },
+          { id: 'military_reform', label: '职业化军改整编', summary: '把近卫重装部队调离首都政治舞台，重申野战军聚焦白令海与边疆防务的非政治化原则。' }
+        ]
+      },
+      {
+        id: 'diplomacy',
+        title: '对外与冷战方略',
+        desc: '回应罗斯拉维亚、瓦尔登红星运动与西欧金融财团的长期战略选择',
+        options: [
+          { id: 'bering_detente', label: '白令海务实缓和', summary: '与罗斯拉维亚谈判划定海空接触降温机制，压缩超额军备预算专心国内建设。' },
+          { id: 'red_offensive', label: '强硬遏制与输出', summary: '以硬实力巡航白令海并全力声援瓦尔登左翼运动，在欧陆与大洋抢占意识形态攻势。' },
+          { id: 'west_credit', label: '审慎引入西欧信贷', summary: '用受控的西欧设备信贷与港口贸易补充外汇短板，以经济杠杆制衡北方军事压力。' }
+        ]
+      },
+      {
+        id: 'rivalsPolicy',
+        title: '旧同僚与政敌处置',
+        desc: '定调后维尔纳时代高层的清算深度、退场体面与政治和解尺度',
+        options: [
+          { id: 'purge_thorough', label: '彻底清算追责', summary: '对国丧期间违宪密谋者与失职派系一查到底并移交特别法庭，永绝中枢翻案后患。' },
+          { id: 'honorable_retire', label: '体面退居二线', summary: '保留落败元老的退休待遇、别墅与象征性荣誉头衔，换取各大系统的平稳交接。' },
+          { id: 'coopt_balance', label: '留用分化制衡', summary: '吸收务实反对派与前同僚技术班底入阁戴罪立功，在红木长桌下维持可控派系平衡。' }
+        ]
+      }
+    ],
+    roleDefaults: {
+      0: { politics: 'central_iron', economy: 'heavy_plan', security: 'clip_mgb', diplomacy: 'bering_detente', rivalsPolicy: 'coopt_balance' },
+      1: { politics: 'central_iron', economy: 'heavy_plan', security: 'iron_shield', diplomacy: 'red_offensive', rivalsPolicy: 'purge_thorough' },
+      2: { politics: 'central_iron', economy: 'heavy_plan', security: 'iron_shield', diplomacy: 'red_offensive', rivalsPolicy: 'purge_thorough' },
+      3: { politics: 'cyber_technocracy', economy: 'mixed_reform', security: 'clip_mgb', diplomacy: 'west_credit', rivalsPolicy: 'coopt_balance' },
+      4: { politics: 'grassroots_rectify', economy: 'livelihood_first', security: 'clip_mgb', diplomacy: 'red_offensive', rivalsPolicy: 'purge_thorough' },
+      5: { politics: 'collective_rule', economy: 'livelihood_first', security: 'military_reform', diplomacy: 'bering_detente', rivalsPolicy: 'honorable_retire' },
+      6: { politics: 'collective_rule', economy: 'regional_compact', security: 'clip_mgb', diplomacy: 'west_credit', rivalsPolicy: 'honorable_retire' }
+    },
+    defeatPerspectives: [
+      { id: 'archives_objective', label: '联邦史学档案 · 客观编年实录', summary: '以冷峻、抽离的第三人称史家视角，依据解密档案忠实记录胜者新政、六席洗牌与联邦大变局。' },
+      { id: 'protagonist_memoir', label: '当事者余生 · 铁窗或流亡回忆录', summary: '紧密追踪主角退场后的审讯、软禁、异乡漂泊或晚年口述史，写透政治失势者的心理余波与旧部浮沉。' },
+      { id: 'world_aftershock', label: '地缘大震荡 · 联邦分裂与冷战剧变', summary: '将镜头拉向华盛顿之外，重点推演政局失控如何在未来十年里撕裂四大共和国并重塑全球冷战版图。' }
+    ]
+  }
+
+  const EPILOGUE_CHAPTERS = [
+    { index: 0, code: 'CH-01', title: '第一章 · 红木长桌的终局与六席沉浮', subtitle: '主席团政敌下场、核心配角去向与中枢权力交接', targetChars: '2400–2800' },
+    { index: 1, code: 'CH-02', title: '第二章 · 新政纲领与华盛顿体制重组', subtitle: '1975–1982 年执政纲领落地、党政军改革与官僚震荡', defeatSubtitle: '华盛顿中枢洗牌、胜者新政与当事者余生轨迹', targetChars: '2400–2800' },
+    { index: 2, code: 'CH-03', title: '第三章 · 山河回响：四大加盟共和国与联邦众生', subtitle: '五大湖、墨西哥湾、大平原与太平洋的经济转型与民间图景', targetChars: '2300–2700' },
+    { index: 3, code: 'CH-04', title: '第四章 · 冷战棋盘与世界史余波（1975–199X）', subtitle: '白令海峡、瓦尔登、西欧博弈与历史学家的世纪总评', targetChars: '2300–2700' }
+  ]
+
+  function normalizeManifesto(g, raw = {}) {
+    const endingTier = g?.ending?.tier || 'C'
+    const isVictory = ['S', 'A', 'B'].includes(endingTier)
+    const customDirective = String(raw?.customDirective || '').replace(/\r/g, '').trim().slice(0, 400)
+    if (isVictory) {
+      const defaults = GOVERNANCE_PLATFORMS.roleDefaults[g?.i] || GOVERNANCE_PLATFORMS.roleDefaults[0]
+      const selections = {}
+      const labels = []
+      for (const axis of GOVERNANCE_PLATFORMS.axes) {
+        const picked = raw?.[axis.id] || raw?.selections?.[axis.id] || defaults[axis.id]
+        const opt = axis.options.find(o => o.id === picked) || axis.options.find(o => o.id === defaults[axis.id]) || axis.options[0]
+        selections[axis.id] = opt.id
+        labels.push({ axisId: axis.id, axisTitle: axis.title, optionId: opt.id, optionLabel: opt.label, summary: opt.summary })
+      }
+      return {
+        isVictory: true,
+        selections,
+        labels,
+        customDirective
+      }
+    }
+    const pRaw = raw?.perspective || raw?.selections?.perspective
+    const pObj = GOVERNANCE_PLATFORMS.defeatPerspectives.find(p => p.id === pRaw) || GOVERNANCE_PLATFORMS.defeatPerspectives[0]
+    return {
+      isVictory: false,
+      perspective: pObj.id,
+      perspectiveLabel: pObj.label,
+      perspectiveSummary: pObj.summary,
+      customDirective
+    }
+  }
+
+  function buildEpilogueDossier(g, names, rawManifesto = null) {
+    if (!g.ending) evaluateEnding(g, names)
+    ensureDepartments(g)
+    syncDepartments(g)
+    const s = g.sd, h = s.主角, w = s.世界状态, m = s.主席团成员, pr = h.政治资源 || {}
+    const ending = g.ending || {}
+    const manifesto = normalizeManifesto(g, rawManifesto || g.epilogueManifesto || {})
+
+    const heldDepartments = []
+    const entrustedDepartments = []
+    const vacantDepartments = []
+    for (const d of Object.values(g.departments || {})) {
+      const sp = DEPT_SPECS[d.id]
+      if (!sp) continue
+      if (d.holder === h.姓名 && (d.mode === 'native' || d.mode === 'concurrent')) {
+        heldDepartments.push({ name: sp.name, mode: d.mode === 'native' ? '本职' : '兼任夺权', originalOwner: d.originalOwner, perk: sp.perkLabel })
+      } else if (d.mode === 'ally' && d.holder) {
+        entrustedDepartments.push({ name: sp.name, holder: d.holder, originalOwner: d.originalOwner })
+      } else if (d.mode === 'vacant') {
+        vacantDepartments.push({ name: sp.name, originalOwner: d.originalOwner })
+      }
+    }
+
+    const baseEpiMap = Object.fromEntries((ending.epilogues || []).map(e => [e.name, e]))
+    const rivals = Object.entries(m).map(([n, a]) => {
+      const epi = baseEpiMap[n] || {}
+      const priv = (g.privateChats?.[n] || []).slice(-4).map(x => (x.role === 'user' ? '主角' : n.split('·').at(-1)) + '：' + String(x.text || '').slice(0, 55))
+      return {
+        name: n,
+        short: n.split('·').at(-1),
+        dept: DEPT_SPECS[Object.keys(DEPT_SPECS).find(k => DEPT_SPECS[k].owner === n)]?.name || '主席团',
+        status: a.状态,
+        fate: epi.fate || '留任观望',
+        fateDetail: epi.detail || '',
+        attitude: a.对玩家态度,
+        prestige: a.威信,
+        scheme: a.阴谋进度,
+        allied: !!g.pacts?.[n],
+        pactClause: g.pacts?.[n]?.clause || '',
+        restraint: g.restraints?.[n]?.title || '',
+        lastLocation: g.locations?.[n] || '华盛顿',
+        wasCoupLeader: g.endgameCoup?.leader === n,
+        coupOutcome: g.endgameCoup?.leader === n ? (g.endgameCoup?.result || '') : '',
+        privateTrace: priv
+      }
+    })
+
+    const pawns = Object.keys(g.recruitedPawns || {}).map(pn => ({
+      name: pn,
+      role: PAWN_SPECS?.[pn]?.role || '中枢干才',
+      domain: PAWN_SPECS?.[pn]?.domain || '',
+      passive: PAWN_SPECS?.[pn]?.passive || ''
+    }))
+
+    const provinces = (g.provinces || []).map(p => ({
+      name: p.name,
+      score: p.score,
+      loyalty: p.loyalty,
+      rail: p.rail,
+      labor: p.labor,
+      crisis: p.crisis || '平稳',
+      stanceDesc: p.score >= 25 ? '坚决拥护新中枢' : p.score >= 0 ? '总体稳定配合' : p.score >= -25 ? '存在离心摩擦' : '严重抗命与工潮梗阻'
+    }))
+
+    let totalPlenumSeats = 0, estPlenumYes = 0
+    const blocs = Object.entries(s.地方与部门票仓 || {}).map(([k, v]) => {
+      const seats = Number(v?.席位) || 0
+      const tend = Number(v?.倾向) || 0
+      const yes = Math.round(seats * Math.max(0.05, Math.min(0.95, (tend + 50) / 100)))
+      totalPlenumSeats += seats
+      estPlenumYes += yes
+      return { name: k === local ? '四大共和国地方代表团' : k, seats, tend, estYes: yes }
+    })
+
+    const warNodes = ['灰楼', '联邦大厦', '广播塔', '电话总局', '三号桥'].map(name => ({
+      name,
+      owner: s.战区?.[name]?.归属 || '守备部队'
+    }))
+
+    const files = Object.entries(h.机密档案库 || {})
+      .filter(([, v]) => v && !v.已销毁)
+      .map(([title, v]) => ({ title, target: v.目标 || '', verified: !!v.已核验, used: !!v.已使用 }))
+
+    return {
+      protagonist: {
+        name: h.姓名,
+        role: h.职务,
+        faction: h.派系 || '',
+        replacedOriginal: s.替位原名 || '',
+        status: h.身份状态,
+        legality: pr.合法性 ?? 0,
+        capital: pr.政治资本 ?? 0,
+        security: pr.军警控制 ?? 0,
+        funds: pr.秘密资金 ?? 0,
+        stats: h.属性 || {},
+        heldDepartments,
+        entrustedDepartments,
+        vacantDepartments
+      },
+      ending: {
+        id: ending.id || '',
+        tier: ending.tier || 'C',
+        badge: ending.badge || '终局档案',
+        title: ending.title || g.end || '',
+        subtitle: ending.subtitle || '',
+        summary: ending.summary || '',
+        legacyTags: ending.legacyTags || [],
+        isVictory: manifesto.isVictory,
+        daysElapsed: w.天数 || 1,
+        finalTime: w.时刻 || '',
+        turnsPlayed: g.turn || 0,
+        tension: w.局势紧张度 ?? 0,
+        auth: !!g.auth,
+        ratified: !!g.ratified,
+        coup: g.endgameCoup ? { leader: g.endgameCoup.leader, result: g.endgameCoup.result || '' } : null
+      },
+      manifesto,
+      rivals,
+      recruitedPawns: pawns,
+      provinces,
+      blocs: { estYes: estPlenumYes, totalSeats: totalPlenumSeats || 120, breakdown: blocs },
+      foreign: {
+        roslaviaAlert: s.境外态势?.罗斯拉维亚战备 ?? 0,
+        waldenLabor: s.境外态势?.瓦尔登工潮 ?? 0,
+        westEuropeFinance: s.境外态势?.西欧金融渗透 ?? 0,
+        treasonTrace: s.境外态势?.通敌留痕 ?? 0,
+        capitalControl: warNodes
+      },
+      milestones: {
+        resolutions: (g.resolutions || []).slice(-10).map(r => r.title + (r.summary ? '（' + r.summary + '）' : '')),
+        dispatches: (g.dispatchArchive || []).slice(-10).map(d => '第' + d.day + '天 《' + d.title + '》→ 批示：' + d.choice),
+        files: files.slice(0, 12),
+        chronicle: (g.chronicle || []).slice(-24)
+      },
+      narrativeMemory: String(g.memory || '').slice(-1400)
+    }
+  }
+
   return {
     ensure, prepare, sync, privateView, finish, brief, relation, stance, publicStance,
     contact, voices, getSchedule, dossierChains, createInvestigationDossier, tickProvinces, ensureDossiers,
@@ -5185,6 +5436,7 @@
     BROADCAST_ROUTES, ensureBroadcast, computeBroadcastPower, resolveBroadcast,
     previewPlenum, MEDAL_SPECS, computeEarnedMedals, execFundOperation, markProvinceStabilized,
     PROVINCE_CRISIS_POOLS, maybeTriggerMilestoneCrisis, checkCoverupBombs,
-    isArmedSeat, triggerArmedMidgameGrab, findDesperateArmedRival, syncMidgameGrabs, runRivalCounterPvp
+    isArmedSeat, triggerArmedMidgameGrab, findDesperateArmedRival, syncMidgameGrabs, runRivalCounterPvp,
+    GOVERNANCE_PLATFORMS, EPILOGUE_CHAPTERS, normalizeManifesto, buildEpilogueDossier
   }
 })
