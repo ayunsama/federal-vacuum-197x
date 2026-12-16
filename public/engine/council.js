@@ -135,7 +135,7 @@
     return g.locations
   }
 
-  function updateLocations(g, names, decisions, kind, tick) {
+  function updateLocations(g, names, decisions, kind, tick, remote = false) {
     ensureLocations(g, names)
     const w = g.sd.世界状态, m = g.sd.主席团成员
     const alerts = []
@@ -144,10 +144,10 @@
     const isCongressAction = kind === '全会表决'
     const meetingVenue = isCongressAction ? '联邦大厦' : (['一号官邸', '联邦大厦', '治丧大厅'].includes(curLoc) ? curLoc : '联邦大厦')
 
-    if (isCongressAction && w.地点 !== '联邦大厦') {
+    if (!remote && isCongressAction && w.地点 !== '联邦大厦') {
       w.地点 = '联邦大厦'
       alerts.push('会场转移 · 中央全会在联邦大厦召开，你与在华盛顿的委员齐聚大会堂')
-    } else if (isCouncilVenueAction && w.地点 !== meetingVenue) {
+    } else if (!remote && isCouncilVenueAction && w.地点 !== meetingVenue) {
       w.地点 = meetingVenue
       alerts.push('会场转移 · 主席团紧急会议改至「' + meetingVenue + '」召开')
     }

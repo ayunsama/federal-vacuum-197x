@@ -131,7 +131,7 @@ try {
   if (fs.existsSync(cfgFile)) {
     const saved = JSON.parse(fs.readFileSync(cfgFile, 'utf8'));
     if (saved && typeof saved === 'object') {
-      for (const k of ['url', 'model', 'agent', 'key', 'mode', 'style', 'difficulty', 'pov', 'tone']) {
+      for (const k of ['url', 'model', 'agent', 'key', 'mode', 'style', 'difficulty', 'pov', 'tone', 'storyLimit', 'judgeLimit', 'storyTemp', 'timeoutSec', 'retryCount', 'effort']) {
         if (typeof saved[k] === 'string' && (saved[k] || k === 'key' || k === 'agent')) cfg[k] = saved[k];
       }
       if (Array.isArray(saved.seatModels)) cfg.seatModels = rt.normalizeSeatModels(saved.seatModels, cfg.seatModels);
@@ -175,7 +175,7 @@ const readSummary = (i) => {
 };
 const pickConfig = (raw) => {
   const out = {};
-  for (const k of ['url', 'model', 'agent', 'mode', 'style', 'difficulty', 'pov', 'tone']) {
+  for (const k of ['url', 'model', 'agent', 'mode', 'style', 'difficulty', 'pov', 'tone', 'storyLimit', 'judgeLimit', 'storyTemp', 'timeoutSec', 'retryCount', 'effort']) {
     if (typeof raw?.[k] === 'string') out[k] = raw[k];
   }
   return out;

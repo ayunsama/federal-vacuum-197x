@@ -23,7 +23,7 @@
   try {
     const savedCfg = JSON.parse(localStorage.getItem(CFG_STORAGE_KEY) || 'null')
     if (savedCfg && typeof savedCfg === 'object') {
-      for (const k of ['url', 'model', 'agent', 'mode', 'style', 'difficulty', 'pov', 'tone']) {
+      for (const k of ['url', 'model', 'agent', 'mode', 'style', 'difficulty', 'pov', 'tone', 'storyLimit', 'judgeLimit', 'storyTemp', 'timeoutSec', 'retryCount', 'effort']) {
         if (typeof savedCfg[k] === 'string' && savedCfg[k].trim()) cfg[k] = savedCfg[k]
       }
       if (Array.isArray(savedCfg.seatModels)) {
@@ -125,7 +125,7 @@
 
   function pickConfig(raw) {
     const out = {}
-    for (const k of ['url', 'model', 'agent', 'mode', 'style', 'difficulty', 'pov', 'tone']) {
+    for (const k of ['url', 'model', 'agent', 'mode', 'style', 'difficulty', 'pov', 'tone', 'storyLimit', 'judgeLimit', 'storyTemp', 'timeoutSec', 'retryCount', 'effort']) {
       if (typeof raw?.[k] === 'string') out[k] = raw[k]
     }
     return out

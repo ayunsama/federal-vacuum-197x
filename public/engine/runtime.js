@@ -419,7 +419,226 @@
       return { models }
     }
 
-    async function llm(c, system, payload, agent = false) {
+    // The case key stays in the save, never in the public view or director prompt.
+    const caseFiles = [
+      ['自然死亡','22:40 书房签收记录显示主席仍清醒。','23:08 首次呼救；23:10 医务组到场。','原始病历与值班记录一致，复核认定自然死亡。'],
+      ['医疗延误','22:40 医师已记录主席失去意识。','22:42 总机接到呼救，23:20 才转接医务组。','会诊复核确认转接延误导致救治未能及时开始。'],
+      ['内部政治阴谋','22:40 速记稿记录主席仍在口述。','23:00 交接令在主席签发前已被调换。','笔迹与机要室底稿相互印证，有人事先策划了非法权力交接，死亡责任仍待追查。'],
+      ['多方隐瞒','22:40 医师记录主席已昏迷。','23:05 两个部门同时撤回病情通报。','联签副本证实两部门共同隐瞒病情，尚不足以指认个人。'],
+      ['时间遭篡改','22:40 机要员记录主席仍在签字。','23:30 电报已报告死讯，公告却称次日凌晨离世。','校时记录排除了钟差，公告上的死亡时间经过涂改。']
+    ]
+    const sources = ['官邸值班簿','总机与机要记录','联合复核报告']
+    function story(g) {
+      const a = g.story ??= {}
+      a.clues ??= []; a.promises ??= []; a.records ??= []; a.trail ??= []
+      return a
+    }
+    function collect(g, speaker, raw, confidential=false, source={}) {
+      const a=story(g), w=g.sd.世界状态
+      const text=String(raw||'').trim()
+      if(!text)return
+      const pledge=text.split(/[。！？\n]/).find(s=>/承诺|约定|保证|我会|我同意|我将|答应|我投赞成|我支持|一言为定/.test(s))
+      if(pledge){
+        const item={speaker,day:w.天数,text:pledge.slice(0,140),confidential}
+        if(!a.promises.some(p=>p.speaker===speaker&&p.text===item.text&&p.confidential===confidential))a.promises.push(item)
+        a.promises=a.promises.slice(-36)
+      }
+      if(!/维尔纳|老书记|先主席|死讯|死因|死亡|病历|病情|医师|昏迷|清醒|值班|交班|书房|抢救|交接簿|见到主席|首次呼救|死亡时间|死讯|交接令|撤回病情|记录主席/.test(text))return
+      const quote=text.slice(0,480)
+      if(a.clues.some(x=>x.speaker===speaker&&x.quote===quote))return
+      const clock=quote.match(/(?:[01]?\d|2[0-3])[:：][0-5]\d|[零一二三四五六七八九十两\d]{1,3}点(?:[零一二三四五六七八九十\d]{1,3}分|半)?/)
+      const time=clock?normalizeClock(clock[0]):''
+      const segment=clock?quote.split(/[。！？；]/).find(q=>q.includes(clock[0]))||quote:quote
+      const state=/并未|并非|不能确定|没有昏迷|是否|不清楚/.test(segment)?'':/失去意识|昏迷|不省人事|意识不清|已死亡|已离世/.test(segment)?'昏迷或死亡':/清醒|仍在签字|仍在口述|神志正常/.test(segment)?'清醒':''
+      a.serial=(a.serial||0)+1
+      a.clues.push({id:a.serial,speaker,quote,day:source.day??w.天数,at:source.time??w.时刻,place:source.location||w.地点,time,state,confidential})
+      a.clues=a.clues.slice(-60)
+    }
+    function normalizeClock(s){
+      const num=t=>{
+        if(/^\d+$/.test(t))return Number(t)
+        const n=c=>'零一二三四五六七八九'.indexOf(c==='两'?'二':c)
+        const [a,b]=t.split('十')
+        return b===undefined?n(a.at(-1)):(a?n(a):1)*10+(b?n(b):0)
+      }
+      const [h,m]=s.replace('分','').split(/[点:：]/)
+      return [num(h),m==='半'?30:m?num(m):0].map(x=>String(x).padStart(2,'0')).join(':')
+    }
+    function compareClues(a){
+      for(const x of a.clues){
+        x.conflicts=a.clues.filter(y=>x.time&&x.time===y.time&&x.state&&y.state&&x.state!==y.state).map(y=>y.id)
+        if(x.time==='22:40'&&a.records.length&&x.state)x.finding=(a.records[0].includes('清醒')||/仍在/.test(a.records[0]))===(x.state==='清醒')?'与值班簿相符':'与值班簿冲突'
+      }
+    }
+    function caseAction(g,b){
+      const a=story(g),w=g.sd.世界状态,pr=g.sd.主角.政治资源
+      const snap=snapshotOf(g),x=a.clues.find(v=>v.id===Number(b.clue))
+      const file=caseFiles[g.caseKey]
+      const adjust=(key,n)=>{pr[key]=Math.max(1,Math.min(100,pr[key]+n))}
+      let result
+      if(b.opCase==='协调通行'||b.opCase==='改道'){
+        check(a.hold,'没有待处理的通行限制')
+        const cost=b.opCase==='协调通行'?2:3
+        const resource=b.opCase==='协调通行'?'政治资本':'秘密资金'
+        check(pr[resource]>=cost,resource+'不足')
+        pr[resource]-=cost
+        result=b.opCase+' · '+resource+' −'+cost+'，解除通行限制，当前位置未变。'
+        a.hold=null
+      }else if(b.opCase==='查档'){
+        check(file&&a.records.length<3,'未启用专案或已完成复核')
+        check(a.checkedDay!==w.天数,'今日已调档')
+        a.checkedDay=w.天数
+        const i=a.records.length
+        a.records.push(file[i+1])
+        result=sources[i]+'：'+file[i+1]
+        if(i===2)a.conclusion=file[0]
+      }else if(b.opCase==='公布结论'||b.opCase==='封存结论'){
+        check(a.conclusion&&!a.disposition,'结论尚未形成或已处置')
+        a.disposition=b.opCase
+        if(b.opCase==='公布结论'){
+          adjust('合法性',6)
+          for(const v of Object.values(g.sd.地方与部门票仓))v.倾向=Math.min(100,v.倾向+3)
+          result='公布复核结论，合法性 +6，各票仓倾向 +3（上限内）'
+        }else{adjust('政治资本',8);result='封存复核结论，政治资本 +8（上限内）'}
+      }else{
+        check(x,'未找到口供')
+        if(b.opCase==='核验'){
+          check(!x.checked,'已核对原话')
+          const matched=x.confidential?(g.privateChats?.[x.speaker]||[]).some(m=>m.role==='rival'&&m.text?.includes(x.quote)):
+            g.log.some(v=>v.blocks?.some(t=>t.type==='speech'&&t.name===x.speaker&&t.text.includes(x.quote)))
+          check(matched,'未找到对应发言原文，无法核验')
+          x.checked=true
+          result='已核对原话与发言人。口供内容仍须独立证据支持。'
+        }else if(b.opCase==='换取支持'){
+          check(x.checked&&x.finding==='与值班簿相符'&&!x.sealed&&!x.published&&!x.traded,'须使用有印证的未处置口供')
+          const member=g.sd.主席团成员[b.partner]
+          check(member?.状态==='在任'&&b.partner!==x.speaker,'请另选一位在任委员')
+          x.traded=b.partner
+          member.对玩家态度=Math.min(100,member.对玩家态度+4)
+          result='向'+b.partner+'出示口供，态度 +4'
+        }else if(b.opCase==='封存'){
+          check(!x.published,'已公开')
+          x.sealed=!x.sealed
+          result=x.sealed?'口供已封存':'已解除封存'
+        }else{
+          check(b.opCase==='公开'&&!x.published&&!x.sealed,'不能公开该口供')
+          check(a.publishedDay!==w.天数,'今日已公开口供')
+          a.publishedDay=w.天数;x.published=true
+          const ok=x.checked&&x.finding==='与值班簿相符'
+          adjust('合法性',ok?2:-4)
+          result=ok?'公开有记录支持的口供，合法性 +2':'公开缺少印证或存在冲突的口供，合法性 −4'
+        }
+      }
+      compareClues(a)
+      a.last=result
+      a.trail=[...a.trail,'第'+w.天数+'天 '+(x?'#'+x.id+' ':'')+result].slice(-20)
+      g._history=[...(g._history||[]),snap].slice(-MAX_HISTORY)
+      return g
+    }
+    function witnessContext(g,who){
+      const a=story(g),file=caseFiles[g.caseKey]
+      const access=/莫罗|格雷戈里/.test(who)?0:/凯恩|克劳斯/.test(who)?1:-1
+      return {
+        来自本职的片段:file&&access>=0?file[access+1]:'无直接档案，不能断言死因',
+        已告知的口供:a.clues.filter(x=>x.published||x.traded===who||x.speaker===who).slice(-4).map(x=>x.quote),
+        已公开结论:a.disposition==='公布结论'?a.conclusion:null
+      }
+    }
+    function obstruction(g){
+      if(g.story?.hold)return g.story.hold.title
+      const d=g.pendingDispatch
+      return d&&/路障|设卡|拦截|封路|阻拦|拒绝放行|道路封锁/.test(d.title)?d.title:''
+    }
+    function recordTurn(g,b){
+      const a=story(g),v=g.log.at(-1)
+      for(const block of v.blocks||[])if(block.type==='speech')collect(g,block.name,block.text)
+      if(b.text&&/我承诺|我保证|我答应/.test(b.text)){
+        a.promises.push({speaker:g.sd.主角.姓名,day:v.day,text:String(b.text).slice(0,140),confidential:false})
+        a.promises=a.promises.slice(-36)
+      }
+      compareClues(a)
+      a.motifs=[...new Set((g.log.slice(-3).map(l=>l.body).join('').match(/电流(?:声|底噪)|钢笔|雪粒|白霜|探照灯|电传机|真空管|敲击桌面|纸带|红机铃声|烟灰缸/g)||[]))].slice(-10)
+      a.moves=[...(a.moves||[]),{turn:g.turn,place:g.sd.世界状态.地点,people:{...g.locations},blocked:obstruction(g)||'',events:(v.receipts||[]).filter(x=>/转移|行踪|改道|远程|委托|缺席|延期/.test(x))}].slice(-8)
+    }
+    function modelSettings(c,agent){
+      const model=(agent&&c.agent)||c.model
+      const hydrogen=/gemini[-_. ]?4[-_. ]?(hydrogen|h\b)/i.test(model)
+      const number=(k,d,min,max)=>c[k]!==''&&Number.isFinite(+c[k])?Math.min(max,Math.max(min,+c[k])):d
+      const effort=['low','medium','high'].includes(c.effort)?c.effort:hydrogen&&c.effort!=='off'?'low':''
+      return {model,effort,tokens:Math.round(agent?number('judgeLimit',hydrogen?3072:1024,256,16384):number('storyLimit',hydrogen?8192:4096,1024,32768)),
+        temperature:agent ? .45 : number('storyTemp',.86,0,2),timeout:Math.round(number('timeoutSec',hydrogen?150:90,10,300)*1000),
+        retries:Math.floor(number('retryCount',2,0,2))}
+    }
+    async function llm(c,system,payload,agent=false){
+      const settings=modelSettings(c,agent)
+      for(let n=0;;n++){
+        const started=Date.now()
+        try{
+          const v=await requestModel(c,system,payload,agent,settings)
+          if(c.narrating&&!agent&&(!v?.body?.trim?.()||!parse(v.body).body))throw Error('叙事为空')
+          return v
+        }catch(e){
+          if(n>=settings.retries||/HTTP (?:40[134]|404|422)|外部接口/.test(e.message))throw e
+          if(/HTTP 400/.test(e.message)){
+            if(!settings.effort)throw e
+            settings.effort=''
+          }else if(/截断|为空|可解析 JSON/.test(e.message)){
+            settings.tokens=Math.min(32768,settings.tokens*2)
+          }
+          if(c.metrics)c.metrics.retries++
+          await new Promise(resolve=>setTimeout(resolve,400*(n+1)))
+        }finally{
+          if(c.metrics){c.metrics.calls++;c.metrics.ms+=Date.now()-started}
+        }
+      }
+    }
+    async function narrate(g,c,system,payload){
+      const a=story(g)
+      const scope=[payload.行动,payload.讨论范围,payload.当前地点,payload.玩家举措,payload.玩家发言,g.sd.主角.姓名].join(' ')
+      const caseFocus=/死因|官邸|病历|老书记|维尔纳|值班|交接|死讯/.test(scope)
+      if(caseFocus&&g.caseKey!=null){
+        const present=names.filter(n=>scope.includes(n)||payload.当前在场委员?.includes(n))
+        payload.证人权限=present.map(n=>[n,witnessContext(g,n).来自本职的片段])
+        system+='证人权限仅供对应人物按自身立场回忆，可拒答或隐瞒。口供不等于查证结果。'
+      }
+      if(Array.isArray(payload.背景)){
+        const relevant=[],other=[]
+        for(const item of payload.背景){
+          const name=String(item).split('\n')[0]
+          const hit=names.some(n=>name.includes(n.split('·').at(-1))&&scope.includes(n.split('·').at(-1)))
+          ;(hit||/规则|阶段|世界观/.test(name)?relevant:other).push(String(item).slice(0,1400))
+        }
+        payload.背景=[...relevant,...other].join('\n').slice(0,6200)
+      }
+      const chronology=payload.客观事件编年_不可篡改
+      if(Array.isArray(chronology))payload.客观事件编年_不可篡改=chronology.slice(-10)
+      const w=g.sd.世界状态
+      payload.连续性={
+        最新交通批示:a.trail.filter(x=>/路障|设卡|通行|改道/.test(x)).at(-1),
+        地点:w.地点,上次行踪:a.moves?.at(-1),会议方式:c.meeting,
+        待签批:g.pendingDispatch?.title,道路受阻:obstruction(g),避免重复:a.motifs,
+        公开承诺:a.promises.filter(x=>!x.confidential).slice(-6),
+        已公布证词非事实:a.clues.filter(x=>x.published).slice(-4),
+        专案:a.disposition==='公布结论'?a.conclusion:g.caseKey!=null?'调查中，禁止揭示或编造死因':'按已有剧情',
+        近期决定:a.trail.filter(x=>/公布复核|公开有记录/.test(x)).slice(-3)
+      }
+      system+='\n以连续性记录和回执为准。地点由规则确定，不自行移动任何人。异地使用电话；受阻时不得抵达目的地。延续待办公文，不自动解决。只兑现已有承诺，不能代替他人表态。不要重复近期意象或强制追加来电急件，允许安静结束。'
+      const v=await llm({...c,narrating:true},system,payload)
+      if(!Array.isArray(v.options))v.options=[]
+      v.options=v.options.filter(x=>typeof x==='string'&&x.trim())
+      if(!g.end&&!g.pendingMotion&&!g.sd.待处理事件){
+        const choices=v.options
+        if(!choices.length&&!parse(v.body).options.length){
+          try{
+            const extra=await llm({...c,retryCount:'0'},'仅为已结算剧情提供四条具体且不同的下一步建议，返回 {"options":["..."]}，禁止修改正文。',{剧情:v.body.slice(-1100),地点:w.地点},true)
+            if(Array.isArray(extra.options))v.options=extra.options.filter(x=>typeof x==='string'&&x.trim()).slice(0,4)
+          }catch{}
+          if(!v.options?.length)v.options=['询问在场委员的立场','核对现有卷宗','查看地方代表团的诉求','休整并等待下一阶段']
+        }
+      }
+      return v
+    }
+    async function requestModel(c, system, payload, agent, settings) {
       const url = new URL(c.url.replace(/\/+$/, '') + '/chat/completions')
       check(url.protocol === 'https:' || ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname), '外部接口请使用 HTTPS')
       let res
@@ -427,13 +646,13 @@
         res = await fetchFn(url, {
           method: 'POST',
           redirect: 'error',
-          signal: AbortSignal.timeout(90000),
+          signal: AbortSignal.timeout(settings.timeout),
           headers: { 'Content-Type': 'application/json', ...(c.key ? { Authorization: 'Bearer ' + c.key } : {}) },
           body: JSON.stringify({
-            model: agent && c.agent || c.model,
+            model: settings.model, ...(settings.effort ? {reasoning_effort:settings.effort} : {}),
             stream: false,
-            temperature: agent ? .45 : .86,
-            max_tokens: agent ? 1024 : 4096,
+            temperature: settings.temperature,
+            max_tokens: settings.tokens,
             messages: [
               { role: 'system', content: system + '\n严格要求：只输出一个合法 JSON 对象，使用中文内容，不要在 JSON 前后附加说明或思考过程；字符串内换行必须转义为 \\n，对话一律使用中文引号“”或「」，严禁在 body 内使用未转义的英文双引号 " 或带属性引号的 XML 标签（直接写正文与 {角色全名}：<头像代号|神态>台词</头像代号>）。' },
               { role: 'user', content: JSON.stringify(payload) }
@@ -447,6 +666,8 @@
       let data
       try { data = await res.json() } catch { throw Error('模型接口未返回合法 JSON 响应（可能返回了网关错误页）') }
       if (data?.error?.message) throw Error('模型接口返回错误：' + String(data.error.message).slice(0, 180))
+      if(c.metrics)c.metrics.tokens+=Number(data?.usage?.total_tokens)||0
+      if(data?.choices?.[0]?.finish_reason==='length')throw Error('模型输出截断，请提高输出上限')
       const msgObj = data?.choices?.[0]?.message || {}
       const rawContent = msgObj.content ?? msgObj.reasoning_content ?? data?.choices?.[0]?.text ?? ''
       const text = Array.isArray(rawContent)
@@ -519,7 +740,7 @@
       if (b.hard) for (const m of Object.values(sd.主席团成员)) m.阴谋进度 += 10
       const opening = text.replaceAll('CUSTOMNAME', () => h.姓名).replaceAll('CUSTOMBIO', () => h.简介)
       const cg = opening.match(/cg="(\w+)"/)?.[1] || (b.late ? 'federal_hall' : ['werner_death', 'werner_death', 'guards_base', 'werner_death', 'broadcast_tower', 'guards_base', 'federal_hall'][b.i])
-      return { sd, i: b.i, turn: 0, auth: false, ratified: false, minds: {}, memory: '', log: [{ title: '入局 · ' + h.姓名, time: sd.世界状态.时刻, cg, ...parse(opening) }] }
+      return { sd, ...(b.mystery===true?{caseKey:rand(caseFiles.length)}:{}), i: b.i, turn: 0, auth: false, ratified: false, minds: {}, memory: '', log: [{ title: '入局 · ' + h.姓名, time: sd.世界状态.时刻, cg, ...parse(opening) }] }
     }
 
     function view(g) {
@@ -549,7 +770,7 @@
       }
       council.sanitizeArchiveTitles(g)
       return {
-        ...g,
+        ...g, blockedRoute:obstruction(g), caseKey: undefined, caseEnabled: g.caseKey!=null,
         links: factions.publicLinks(g),
         seats,
         schedule: council.getSchedule(g),
@@ -682,7 +903,31 @@
       return { 合法性: pr.合法性, 政治资本: pr.政治资本, 军警控制: pr.军警控制, 秘密资金: pr.秘密资金, 紧张度: w.局势紧张度 }
     }
 
-    async function turn(g, b, c) {
+    async function turn(g,b,c){
+      check(!g.end,'本局已结束')
+      if(b.kind==='专案操作')return caseAction(g,b)
+      const metrics={calls:0,tokens:0,retries:0,ms:0}
+      const blocked=obstruction(g)
+      const meeting=['议场发言','主席团表决','全会表决'].includes(b.kind)
+      const mode=blocked&&meeting?b.attendance||'远程':''
+      if(mode){
+        check(['远程','委托','延期','缺席'].includes(mode),'参会方式无效')
+        if(mode==='委托')check(b.kind==='议场发言'&&g.pacts?.[b.who],'仅可委托同盟代读发言')
+        if(mode==='延期'||mode==='缺席'){
+          b={...b,kind:'休整',text:mode+'参会，等待通行。'}
+        }
+      }
+      const result=await resolveTurn(g,b,{...c,metrics,meeting:mode==='委托'?'委托'+b.who+'代读':mode})
+      const v=result.log.at(-1)
+      if(result.story?.hold&&result.sd.世界状态.治丧倒计时小时<=result.story.hold.until){
+        v.receipts.push('交通协调结束，原路恢复通行。')
+        result.story.hold=null
+      }
+      if(metrics.calls)v.modelUsage=metrics
+      recordTurn(result,b)
+      return result
+    }
+    async function resolveTurn(g, b, c) {
       check(!g.end, '本局已结束')
       const s = g.sd, h = s.主角, w = s.世界状态, m = s.主席团成员, pr = h.政治资源
       council.ensure(g, names)
@@ -724,7 +969,8 @@
         events.push(...a.events); return a.events.at(-1)
       }
       const NO_CHOICE_ENDING = '严禁在正文或 NPC 台词结尾让角色转向玩家发问“你打算先做A还是先做B / 接下来怎么办 / 怎么选”；行动建议只放在 options 数组里，正文必须以冷峻的场景留白、物理细节、沉默对峙或人物单方表态收尾。'
-      const LOCATION_IRON_RULE = '【空间与在场铁律】严格遵守「当前在场委员」与「不在场委员与真实所在地点」：绝对严禁让身处异地或尚未抵达华盛顿（如匹兹堡/赴首都专列）的委员闪现进入当前房间！若玩家点名与不在场委员交谈，必须描写为红色加密专线电话、电报或转述；若已在华盛顿的同僚在剧情中驱车抵达或离开，可在可选字段 seatLocations（如{"玛格丽特·霍恩":"一号官邸"}）中同步其新位置。' + ERA_SPEECH_IRON_RULE
+      const LOCATION_IRON_RULE = '【位置约束】人物行踪仅由本轮规则回执更新。异地角色只可通过电话、电报、委托或转述参与；不得自行安排抵达、离席、通行或改址，不返回 seatLocations。'
+
       const RESOLUTION_IRON_RULE = '【主席团决议效力铁律】「已生效的主席团决议」与「受程序约束的委员与禁令」是经主席团法定多数通过的硬性决议，剧情与各人行为必须正视并体现其约束力（遵守、借此施压或冒着违宪曝光的风险绕开，绝不可无视）。'
       const MEMORY_RULE = 'memory 为 800 至 1200 字结构化长摘要，严禁随意删去前文关键事件、私下承诺、人物行踪与未回收伏笔；请按【重大节点】【各人态度与密约】【已露线索与伏笔】【当下焦点】四段增量更新。'
       const pushChronicle = (label, detail) => {
@@ -781,9 +1027,9 @@
             公开口风: g.seats?.[n]?.publicStance || a.状态,
             核心诉求: g.seats?.[n]?.pressure || ''
           }]))
-          const v = await llm(c, '你是联邦真空叙事导演。当前为【' + (isCrisisTruce || isCrisisPoison ? '主席团紧急提案' : isAllyMotion ? '同盟联名提案' : '政敌提案') + '即时表决（0 AP）】，' + res.motion.sponsor + '向主席团提出了《' + res.motion.title + '》，并已完成逐席唱票。严格按唱票结果与回执写出 450 至 800 字的红木长桌交锋，不修改变量、不推进时钟。' +
+          const v = await narrate(g,c, '你是联邦真空叙事导演。当前为【' + (isCrisisTruce || isCrisisPoison ? '主席团紧急提案' : isAllyMotion ? '同盟联名提案' : '政敌提案') + '即时表决（0 AP）】，' + res.motion.sponsor + '向主席团提出了《' + res.motion.title + '》，并已完成逐席唱票。严格按唱票结果与回执写出 450 至 800 字的红木长桌交锋，不修改变量、不推进时钟。' +
             '【唱票表态原创铁律】各席的「赞成 / 反对 / 弃权」票型已锁定，但**每位委员的发言与表态理由必须由你结合其人设、派系利益、与主角关系以及本案具体条款完全原创**，严禁使用「此议符合稳定大局」「此事争议过大」「这项联名提案过于激进」「既然条件谈妥」等机械模板套话！并在 JSON 中返回 voteReasons 对象（键为在任委员全名，值为该委员 18 至 50 字贴合人设与本案条款的真实唱票表态原话，将直接录入会议唱票档案）。' +
-            LOCATION_IRON_RULE + RESOLUTION_IRON_RULE + NPC_SPEECH_RULE + NO_CHOICE_ENDING + MEMORY_RULE + '输出 {title,body,options,voteReasons,proactiveCall,cg,location,seatLocations,memory,mood,dispatch}。其中 proactiveCall 为纯可选项（常规轮次填 null，绝不硬塞；仅当你从本轮刚结束的唱票变局与各委员利益判断，确实有某位在任委员此刻按捺不住、极有必要散会后暗中主动拨通主角红机求结盟、串联倒敌或密室交易时，才填写 {who:"在任委员全名",intent:"pact"|"coalition"|"deal",message:"90至220字第一人称纯对白来电（严禁动作旁白括号引号）",terms:"20至55字具体盟约或交易条款",mood:"2至4字神态"}）。' + styles.join('\n'), {
+            LOCATION_IRON_RULE + RESOLUTION_IRON_RULE + NPC_SPEECH_RULE + NO_CHOICE_ENDING + MEMORY_RULE + '输出 {title,body,options,voteReasons,proactiveCall,cg,location,memory,mood,dispatch}。其中 proactiveCall 为纯可选项（常规轮次填 null，绝不硬塞；仅当你从本轮刚结束的唱票变局与各委员利益判断，确实有某位在任委员此刻按捺不住、极有必要散会后暗中主动拨通主角红机求结盟、串联倒敌或密室交易时，才填写 {who:"在任委员全名",intent:"pact"|"coalition"|"deal",message:"90至220字第一人称纯对白来电（严禁动作旁白括号引号）",terms:"20至55字具体盟约或交易条款",mood:"2至4字神态"}）。' + styles.join('\n'), {
             当前地点: w.地点, 当前在场委员: presence.here, 不在场委员与真实所在地点: presence.away,
             当前提案: res.motion, 是否为同盟联名提案: isAllyMotion, 玩家表态: res.choice, 玩家发言: t || '', 紧急拉票对象: res.lobbied || null,
             唱票结果: { 通过: res.passed, 赞成: res.yes, 反对: res.no, 弃权: res.abstain, 各席票型与背景: voteContext },
@@ -792,7 +1038,6 @@
             客观事件编年_不可篡改: g.chronicle || [], 近期: compactRecent(g.log.slice(-3)), 摘要: g.memory, 场景键: scenes
           })
           check(typeof v.body === 'string' && v.body.length, '叙事为空')
-          council.applyDirectorLocations(g, names, v.seatLocations)
           // 用 AI 原创的贴合人设唱票表态覆盖规则引擎预设模板，写入唱票档案与会议厅台词
           if (v.voteReasons && typeof v.voteReasons === 'object') {
             const lastSes = g.sessions?.at(-1)
@@ -878,7 +1123,7 @@
           const lore = card.character_book.entries.filter(a => a.enabled && ![3, 4, 5, 6, 7, 8, 30, 32, 33].includes(a.id) && (!s.替位原名 || !a.comment.includes(s.替位原名)) && (a.constant || a.id >= 901 || a.keys.some(k => scope.includes(k)))).map(a => a.comment + '\n' + strip(a.content))
           const styles = bridge.styles(c, rand)
           const presence = council.presenceMap(g, names)
-          const v = await llm(c, '你是联邦真空叙事导演。当前为【突发危机反应轮（0 AP）】，玩家正在紧急应对突发审查或政敌突袭，时间不会推进。严格按检定回执的成功/失败结果写出 400 至 800 字紧张交锋，不修改变量、不额外推进时钟。' + LOCATION_IRON_RULE + RESOLUTION_IRON_RULE + NPC_SPEECH_RULE + NO_CHOICE_ENDING + MEMORY_RULE + '输出 {title,body,options,cg,location,seatLocations,memory,mood,dispatch}。角色对白格式为{角色全名}：<头像代号|神态>台词</头像代号>。' + styles.join('\n'), {
+          const v = await narrate(g,c, '你是联邦真空叙事导演。当前为【突发危机反应轮（0 AP）】，玩家正在紧急应对突发审查或政敌突袭，时间不会推进。严格按检定回执的成功/失败结果写出 400 至 800 字紧张交锋，不修改变量、不额外推进时钟。' + LOCATION_IRON_RULE + RESOLUTION_IRON_RULE + NPC_SPEECH_RULE + NO_CHOICE_ENDING + MEMORY_RULE + '输出 {title,body,options,cg,location,memory,mood,dispatch}。角色对白格式为{角色全名}：<头像代号|神态>台词</头像代号>。' + styles.join('\n'), {
             当前地点: w.地点, 当前在场委员: presence.here, 不在场委员与真实所在地点: presence.away,
             已生效的主席团决议: g.resolutions || [], 受程序约束的委员与禁令: g.restraints || {},
             突发危机: crisisText, 应对方式: stat, 玩家举措: t || '沉着反制', 检定结果: ok ? '成功化解' : '处置失利', 回执: receipts,
@@ -886,7 +1131,6 @@
             客观事件编年_不可篡改: g.chronicle || [], 近期: compactRecent(g.log.slice(-3)), 摘要: g.memory, 场景键: scenes
           })
           check(typeof v.body === 'string' && v.body.length, '叙事为空')
-          council.applyDirectorLocations(g, names, v.seatLocations)
           g.memory = String(v.memory || g.memory).slice(0, 1800)
           const parsed = parse(v.body)
           check(parsed.body, '未返回可见剧情，危机应对未保存')
@@ -912,6 +1156,7 @@
         if (!isGroupDiscuss) check(active.includes(who), '请选在任讨论对象')
         const receipts = []
         if (moved) {
+          check(!obstruction(g),'道路受阻，请先处理通行限制，或留在原地远程联系。')
           w.地点 = place
           receipts.push('【动身前往】已抵达「' + place + '」。')
         }
@@ -965,7 +1210,7 @@
             : targetAway
               ? '当前为【跨地红机通话轮（0 AP）】，玩家在「' + w.地点 + '」，对方「' + who + '」身处「' + targetLoc + '」，双方必须通过红色加密专线电话或电报交谈，严禁写成面对面同处一室。'
               : '当前为【场景与交谈轮（0 AP）】，玩家与「' + who + '」同处「' + w.地点 + '」面对面交谈，同场其余委员也可自然呼应。'
-          const v = await llm(c, '你是联邦真空叙事导演。' + discussRule + (moved ? '玩家本轮刚动身前往「' + place + '」。' : '') + '本轮时间不会推进、不消耗 AP。请根据当前地点、在场角色人设、公开口风、私下关系与近期剧情，写出 400 至 750 字的细腻场景与对话交锋。严格不编造已发生的表决/抓捕/时间推进结果、不泄露未被发现的绝密；若玩家发言切实切中某位在场委员的利益或激怒对方，可在 attitudeShifts 中给出该委员 -3 到 +3 的小幅态度变化。' + LOCATION_IRON_RULE + RESOLUTION_IRON_RULE + NPC_SPEECH_RULE + NO_CHOICE_ENDING + MEMORY_RULE + '输出 {title,body,options,cg,location,seatLocations,attitudeShifts,memory,mood,dispatch}。角色对白格式为{角色全名}：<头像代号|神态>台词</头像代号>；options 为 4 条可继续追问或转入正式行动的建议。' + styles.join('\n'), {
+          const v = await narrate(g,c, '你是联邦真空叙事导演。' + discussRule + (moved ? '玩家本轮刚动身前往「' + place + '」。' : '') + '本轮时间不会推进、不消耗 AP。请根据当前地点、在场角色人设、公开口风、私下关系与近期剧情，写出 400 至 750 字的细腻场景与对话交锋。严格不编造已发生的表决/抓捕/时间推进结果、不泄露未被发现的绝密；若玩家发言切实切中某位在场委员的利益或激怒对方，可在 attitudeShifts 中给出该委员 -3 到 +3 的小幅态度变化。' + LOCATION_IRON_RULE + RESOLUTION_IRON_RULE + NPC_SPEECH_RULE + NO_CHOICE_ENDING + MEMORY_RULE + '输出 {title,body,options,cg,location,attitudeShifts,memory,mood,dispatch}。角色对白格式为{角色全名}：<头像代号|神态>台词</头像代号>；options 为 4 条可继续追问或转入正式行动的建议。' + styles.join('\n'), {
             当前地点: w.地点, 本轮是否移动: moved, 讨论范围: isGroupDiscuss ? '全体在场委员（多人议事）' : who + (targetAway ? '（异地红机通话）' : '（同场面谈）'),
             当前在场委员: presence.here, 不在场委员与真实所在地点: presence.away,
             已生效的主席团决议: g.resolutions || [], 受程序约束的委员与禁令: g.restraints || {},
@@ -976,7 +1221,6 @@
             客观事件编年_不可篡改: g.chronicle || [], 近期: compactRecent(g.log.slice(-4)), 摘要: g.memory, 场景键: scenes
           })
           check(typeof v.body === 'string' && v.body.length, '叙事为空')
-          council.applyDirectorLocations(g, names, v.seatLocations)
           // 现场议事可产生小幅实时态度松动（每 6 小时时段每位委员累计上限 ±4，避免零作用又防刷分）
           if (v.attitudeShifts && typeof v.attitudeShifts === 'object') {
             g.discussQuota ??= {}
@@ -1842,7 +2086,7 @@
               ? '【多模型对称对抗模式已启用】你此刻拥有与主角对等的 3 点 AP、独立合法性、政治资本、军警控制、秘密资金与机密卷宗库！除常规字段外，还可额外返回可选字段：symAction（从"调查挖料"|"公开卷宗"|"暗中军推"|"资金运作"|"拉拢票仓"|""中选填，代表你本轮动用对称特权的高级行动）、target（目标委员全名或主角全名）、node（若选暗中军推则选"灰楼"|"联邦大厦"|"广播塔"|"电话总局"|"三号桥"）、whisperTo（可选向另一位在任委员发送的加密私信对象全名）、whisperMsg（30至80字加密私信内容，用于AI之间秘密串联、换票或联手倒敌）。'
               : ''
             try {
-              const out = await llm(seatCfg, '扮演单一政敌，依据自己立场和有限情报作独立决定。结合个人记忆、与主角的单独密谈记忆与已生效主席团决议修正判断。本剧为 1974 年北美「新大陆联邦（首都华盛顿）」现代党政军背景，speech 与 judgment 严禁使用「诸侯」「进京」「入京」「京城」「朝堂」「藩镇」等中国古代封建词汇，请称「地方第一书记/地方代表/华盛顿/首都/赴首都」。' + symExtraRule + (canFirefight ? '当前爆发国家紧急危机「' + activeCrisis.label + '」，你可结合自身性格与利益自主权衡：选择「对口救火」亲自消耗 1 AP 出手压危机并立功赚威信（失手会背责），或继续选择常规政斗行动坐观局势/趁火打劫。' : '') + '返回 {action,bloc,intent,judgment,speech,partner,move,location,proactiveCall' + (isMultiSym ? ',symAction,target,node,whisperTo,whisperMsg' : '') + '}，partner选同僚关系中的一人，move从结盟、交易、密谋、背叛中选择，背叛需盟约，结盟需信任至少20，judgment是私下对玩家的评价，speech是30字内的本轮公开发言，不得泄露私下情报，location为本轮你在华盛顿的去向（若你尚在匹兹堡未抵华盛顿则保持原地），行动和票仓必须从候选选取，意图限50字。proactiveCall为纯可选项（绝大多数轮次请填 null 保持沉默，绝不硬塞；仅当你结合自身利益与局势，确实想主动拨通主角红机求结盟、串联倒敌或密室交易时，才填 {intent:"pact"|"coalition"|"deal",message:"80至200字第一人称纯对白来电（禁旁白括号引号）",terms:"20至50字拟定条件或盟约条款",mood:"2至4字神态"}）。', { 姓名: n, 当前地点: g.locations?.[n] || '联邦大厦', 合法地点: council.CAPITAL_LOCATIONS, 当前国家紧急危机: canFirefight ? { 危机: activeCrisis.label, 严重度: activeCrisis.level } : null, 已生效的主席团决议: g.resolutions || [], 我方所受程序约束: g.restraints?.[n] || null, 与主角是否已结盟: !!g.pacts?.[n], 同僚关系: factions.own(g, n), 独立记忆: profile, 与主角的单独密谈记忆_仅你我二人知情: g.privateMemories?.[n] || '', 本人: strip(W[901 + seatIdx]), 状态: a, 对称实权资源: symSeat ? { 剩余AP: symSeat.ap, 合法性: symSeat.legality, 政治资本: symSeat.capital, 军警控制: symSeat.security, 秘密资金: symSeat.funds, 已核验卷宗: (symSeat.dossiers || []).filter(d => !d.used).map(d => d.title + '(目标:' + d.target + ')') } : null, 公开局势: forecast(g, kind === '议场发言' ? action : '未披露'), 上轮意图: g.minds[n], 候选: candidatePlots, 票仓: blocs }, true)
+              const out = await llm(seatCfg, '扮演单一政敌，依据自己立场和有限情报作独立决定。结合个人记忆、与主角的单独密谈记忆与已生效主席团决议修正判断。本剧为 1974 年北美「新大陆联邦（首都华盛顿）」现代党政军背景，speech 与 judgment 严禁使用「诸侯」「进京」「入京」「京城」「朝堂」「藩镇」等中国古代封建词汇，请称「地方第一书记/地方代表/华盛顿/首都/赴首都」。' + symExtraRule + (canFirefight ? '当前爆发国家紧急危机「' + activeCrisis.label + '」，你可结合自身性格与利益自主权衡：选择「对口救火」亲自消耗 1 AP 出手压危机并立功赚威信（失手会背责），或继续选择常规政斗行动坐观局势/趁火打劫。' : '') + '返回 {action,bloc,intent,judgment,speech,partner,move,location,proactiveCall' + (isMultiSym ? ',symAction,target,node,whisperTo,whisperMsg' : '') + '}，partner选同僚关系中的一人，move从结盟、交易、密谋、背叛中选择，背叛需盟约，结盟需信任至少20，judgment是私下对玩家的评价，speech是30字内的本轮公开发言，不得泄露私下情报，location为本轮你在华盛顿的去向（若你尚在匹兹堡未抵华盛顿则保持原地），行动和票仓必须从候选选取，意图限50字。proactiveCall为纯可选项（绝大多数轮次请填 null 保持沉默，绝不硬塞；仅当你结合自身利益与局势，确实想主动拨通主角红机求结盟、串联倒敌或密室交易时，才填 {intent:"pact"|"coalition"|"deal",message:"80至200字第一人称纯对白来电（禁旁白括号引号）",terms:"20至50字拟定条件或盟约条款",mood:"2至4字神态"}）。', { 姓名: n, 当前地点: g.locations?.[n] || '联邦大厦', 合法地点: council.CAPITAL_LOCATIONS, 当前国家紧急危机: canFirefight ? { 危机: activeCrisis.label, 严重度: activeCrisis.level } : null, 已生效的主席团决议: g.resolutions || [], 我方所受程序约束: g.restraints?.[n] || null, 与主角是否已结盟: !!g.pacts?.[n], 本人可知的调查线索:witnessContext(g,n), 同僚关系: factions.own(g, n), 独立记忆: profile, 与主角的单独密谈记忆_仅你我二人知情: g.privateMemories?.[n] || '', 本人: strip(W[901 + seatIdx]), 状态: a, 对称实权资源: symSeat ? { 剩余AP: symSeat.ap, 合法性: symSeat.legality, 政治资本: symSeat.capital, 军警控制: symSeat.security, 秘密资金: symSeat.funds, 已核验卷宗: (symSeat.dossiers || []).filter(d => !d.used).map(d => d.title + '(目标:' + d.target + ')') } : null, 公开局势: forecast(g, kind === '议场发言' ? action : '未披露'), 上轮意图: g.minds[n], 候选: candidatePlots, 票仓: blocs }, true)
               if (out && candidatePlots.includes(out.action) && blocs.includes(out.bloc)) v = out
             } catch {
               // 单个政敌接口触发限流/超时/JSON 异常时静默降级为本地规则决策，避免整轮雪崩
@@ -1950,7 +2194,11 @@
       }
       const contacts = factions.settle(g, decisions, rand)
       for (const x of contacts.filter(x => x.known)) receipts.push('主席团动态 · ' + x.n + ' → ' + x.b + ' · ' + x.action + ' · ' + x.detail)
-      const locAlerts = council.updateLocations(g, names, decisions, kind, tick)
+      const locAlerts = council.updateLocations(g, names, decisions, kind, tick, !!obstruction(g))
+      if(c.meeting){
+        if(c.meeting==='缺席')pr.政治资本=Math.max(0,pr.政治资本-2)
+        receipts.push('通行受阻 · '+c.meeting+(c.meeting.startsWith('委托')?'':c.meeting==='缺席'?'（政治资本 −2）':c.meeting==='延期'?'申请已记录，未召开会议':'参会')+' · 仍在'+w.地点)
+      }
       for (const aText of locAlerts) receipts.push(aText)
       guard(s); g.turn++; g.actionTurn = (g.actionTurn ?? 0) + 1; council.sync(g); council.finish(g, names, decisions, kind, who, t); council.syncWorldNarrativeState(g, names)
       const rivalMotion = council.maybeProposeRivalMotion(g, names, decisions, rand, contacts)
@@ -2017,16 +2265,13 @@
           当前状态: (p.stableTicks || 0) > 0 ? (p.crisis + '（刚稳控冷却中，禁止再写成堵塞/谣言）') : p.crisis,
           专列线路: (p.stableTicks || 0) > 0 ? '已恢复通行（稳控期内勿再写受阻）' : p.routeStatus
         }))
-        const v = await llm(c, '你是联邦真空叙事导演，仅负责小说叙事。以已结算回执为准，不修改变量，不打印数值、幕后推演或宏，不泄漏未被发现的密谋。不要代玩家决定。' + LOCATION_IRON_RULE + RESOLUTION_IRON_RULE + NPC_SPEECH_RULE + NO_CHOICE_ENDING + MEMORY_RULE + '输出 {title,body,options,proactiveCall,cg,location,seatLocations,memory,mood,dispatch}。mood为场景氛围。dispatch是可选数组，最多两条“地点|同步发生的公开事件”，不可泄露秘密；【播报去重铁律】若“近期已播报快讯”已出现过“部队调动/兵变谣言”或“铁路堵塞/专列受阻”，或地方局势标注“已恢复通行/刚稳控冷却中”，严禁再次重复编造同质谣言或堵车，必须写本轮真正推进的新事件或设为 []。proactiveCall为纯可选项（绝大多数常规轮次请填 null，绝不硬塞；仅当你从本轮局势与各委员利益判断，确实有某位在任委员此刻按捺不住、极有必要暗中主动拨通主角红机求结盟、串联倒敌或密室交易时，才填 {who:"在任委员全名",intent:"pact"|"coalition"|"deal",message:"90至220字第一人称纯对白来电（禁旁白括号引号）",terms:"20至55字具体盟约或交易条款",mood:"2至4字神态"}）。body 600至1200字，分段，角色对白格式为{角色全名}：<头像代号|神态>台词</头像代号>，未执行的意图不能写成事实。只在证据充分后揭露死亡真相；options 为4条可点击的具体行动字符串；cg 只能从场景键选或留空，location为本轮落点。' + styles.join('\n'), {
+        const v = await narrate(g,c, '你是联邦真空叙事导演，仅负责小说叙事。以已结算回执为准，不修改变量，不打印数值、幕后推演或宏，不泄漏未被发现的密谋。不要代玩家决定。' + LOCATION_IRON_RULE + RESOLUTION_IRON_RULE + NPC_SPEECH_RULE + NO_CHOICE_ENDING + MEMORY_RULE + '输出 {title,body,options,proactiveCall,cg,location,memory,mood,dispatch}。mood为场景氛围。dispatch是可选数组，最多两条“地点|同步发生的公开事件”，不可泄露秘密；【播报去重铁律】若“近期已播报快讯”已出现过“部队调动/兵变谣言”或“铁路堵塞/专列受阻”，或地方局势标注“已恢复通行/刚稳控冷却中”，严禁再次重复编造同质谣言或堵车，必须写本轮真正推进的新事件或设为 []。proactiveCall为纯可选项（绝大多数常规轮次请填 null，绝不硬塞；仅当你从本轮局势与各委员利益判断，确实有某位在任委员此刻按捺不住、极有必要暗中主动拨通主角红机求结盟、串联倒敌或密室交易时，才填 {who:"在任委员全名",intent:"pact"|"coalition"|"deal",message:"90至220字第一人称纯对白来电（禁旁白括号引号）",terms:"20至55字具体盟约或交易条款",mood:"2至4字神态"}）。body 600至1200字，分段，角色对白格式为{角色全名}：<头像代号|神态>台词</头像代号>，未执行的意图不能写成事实。只在证据充分后揭露死亡真相；options 为4条可点击的具体行动字符串；cg 只能从场景键选或留空，location为本轮落点。' + styles.join('\n'), {
           当前地点: w.地点, 当前在场委员: presence.here, 不在场委员与真实所在地点: presence.away,
           已生效的主席团决议: g.resolutions || [], 受程序约束的委员与禁令: g.restraints || {},
           终局午夜政变状态: g.endgameCoup || null, 中局武装抢点状态: g.midgameGrabs || null, 白鹰乔装干涉军隐藏线: g.whiteEagle?.unlocked ? g.whiteEagle : null, 近期近身PVP交锋: g.combat || null, 结构化结局档案: g.ending || null, 近期已签批的部门公文: (g.dispatchArchive || []).slice(-3),
-          政敌间往来仅导演可见_只有known为真才可公开: contacts, 各委员与主角的独立私聊记忆_仅对应当事委员知情_其余人不可得知: g.privateMemories || {}, 每日日程: council.getSchedule(g), 当前议案: g.motion, 证据链进度: council.dossierChains(g), 地方局势: dirProvinces, 近期已播报快讯_严禁复读同质谣言或堵塞: recentDispatches, 议场发言: g.speeches, 同盟: g.pacts, 本日简报: g.bulletins.at(-1), 主角与先主席最后一面: codex?.LAST_AUDIENCES?.[g.i] || null, 人物与副手代号: actorDirectory, 背景: lore, 身份: h, 实际局势: forecast(g, action), 境外: s.境外态势, 战区: s.战区, 配角: kind === '接触配角' ? (npc.find(v => v.name === other)?.raw || null) : null, 已替位: s.替位原名, 幕后情报仅供导演: decisions.map(v => ({ 角色: v.n, 所在地点: g.locations?.[v.n] || '联邦大厦', 受约束: !!g.restraints?.[v.n], 意图: g.minds[v.n], 行动: v.action, 票仓: v.bloc, 执行: !!v.executed, 成功: v.success, 暴露: v.leaked })), 客观事件编年_不可篡改: g.chronicle || [], 近期: compactRecent(g.log.slice(-3)), 摘要: g.memory, 行动: action, 回执: receipts, 时段事件候选: tick ? crisis : null, 待处理: s.待处理事件, 结局: g.end, 场景键: scenes
+          政敌间往来仅导演可见_只有known为真才可公开: contacts, 每日日程: council.getSchedule(g), 当前议案: g.motion, 证据链进度: council.dossierChains(g), 地方局势: dirProvinces, 近期已播报快讯_严禁复读同质谣言或堵塞: recentDispatches, 议场发言: g.speeches, 同盟: g.pacts, 本日简报: g.bulletins.at(-1), 主角与先主席最后一面: codex?.LAST_AUDIENCES?.[g.i] || null, 人物与副手代号: actorDirectory, 背景: lore, 身份: h, 实际局势: forecast(g, action), 境外: s.境外态势, 战区: s.战区, 配角: kind === '接触配角' ? (npc.find(v => v.name === other)?.raw || null) : null, 已替位: s.替位原名, 幕后情报仅供导演: decisions.map(v => ({ 角色: v.n, 所在地点: g.locations?.[v.n] || '联邦大厦', 受约束: !!g.restraints?.[v.n], 意图: g.minds[v.n], 行动: v.action, 票仓: v.bloc, 执行: !!v.executed, 成功: v.success, 暴露: v.leaked })), 客观事件编年_不可篡改: g.chronicle || [], 近期: compactRecent(g.log.slice(-3)), 摘要: g.memory, 行动: action, 回执: receipts, 时段事件候选: tick ? crisis : null, 待处理: s.待处理事件, 结局: g.end, 场景键: scenes
         })
         check(typeof v.body === 'string' && v.body.length, '叙事为空')
-        const locations = { werner_death: '一号官邸', federal_hall: '联邦大厦', gray_house: '灰楼', red_star_square: '红星广场', guards_base: '近卫军基地', october_works: '十月工厂', broadcast_tower: '中央广播塔', werner_memorial: '治丧大厅', cold_sea_strait: '白令海峡' }
-        if (Object.hasOwn(locations, v.cg) && typeof v.location === 'string' && v.location.includes(locations[v.cg])) w.地点 = locations[v.cg]
-        council.applyDirectorLocations(g, names, v.seatLocations)
         g.memory = String(v.memory || g.memory).slice(0, 1800)
         if (!multiCallApplied && v.proactiveCall) {
           applyAiProactiveCall(g, v.proactiveCall, receipts)
@@ -2061,7 +2306,7 @@
       for (const [k, v] of Object.entries(s.地方与部门票仓)) if (v.倾向 !== beforeBlocs[k]) deltas.push({ label: k + '倾向', from: beforeBlocs[k], to: v.倾向, delta: v.倾向 - beforeBlocs[k], reason, category: 'bloc' })
       for (const p of g.provinces || []) if (p.score !== beforeProvs[p.name]) deltas.push({ label: p.name + '倾向', from: beforeProvs[p.name], to: p.score, delta: p.score - beforeProvs[p.name], reason, category: 'province' })
       pushChronicle(kind, (receipts.filter(r => !/^AP -1/.test(r)).slice(0, 2).join('；') || action))
-      g.log.push({ ...next, kind, action, location: next.location || w.地点, receipts, events, day: w.天数, time: w.时刻, changes, deltas: deltas.slice(0, 12) })
+      g.log.push({ ...next, kind, action, location: w.地点, receipts, events, day: w.天数, time: w.时刻, changes, deltas: deltas.slice(0, 12) })
       g._history = [...prevHistory, preTurnSnapshot].slice(-MAX_HISTORY)
       return g
     }
@@ -2583,6 +2828,8 @@
           '严格输出 JSON：{ "reply": "100至280字纯对白回应（只写说出口的话，绝不写任何动作/神态/心理/旁白，不用括号或外层引号，不加角色名前缀或XML标签）", "mood": "2至4字神态词", "privateMemory": "更新后的仅属于你我两人的200至450字私人密谈记忆摘要（保留既往关键承诺、交换条件、威胁与试探结果，供后续私聊和主线决策延续）", "attitudeDelta": -5到+5的整数（普通试探填0；说到痛点/给出实质诚意可+2至+5；冒犯威胁则-2至-5）, "stanceHint": "可选15字内私下口风备注"' + (canSponsorAllyMotion ? ', "proposeAllyMotion": null或上述联名提案对象' : '') + (canOfferPact ? ', "offerPact": null或{"terms":"同盟条款"}' : '') + ' }。',
           {
             你扮演的委员: who,
+            本人承诺:story(g).promises.filter(p=>p.speaker===who||p.audience===who).slice(-6),
+            本人可知的调查线索:witnessContext(g,who),
             你的专属人物档案: personaText,
             通信方式: via,
             你的当前地点: targetLoc,
@@ -2644,6 +2891,9 @@
             ? h.姓名.split('·').at(-1) + '同志，既然你把话挑明了，我也不藏着掖着。只要你肯签下「' + offeredPactTerms + '」这份政治默契，我现在就能在这条红机上与你正式结盟，接下来主席团唱票我们共进退。'
             : h.姓名.split('·').at(-1) + '同志，私下说话就不必绕弯子了。你提到的意思我听明白了，但我的底线很清楚——' +
               (seat.pressure || '先拿出看得见的政治诚意') + '。把条件落到修正案或实际筹码上，主席团表决时我自然知道该怎么举手。'
+        if(g.caseKey!=null&&!proposedMotion&&!offeredPactTerms&&/病历|死因|维尔纳|老书记|值班|交接|死讯|书房|病情/.test(msg)){
+          replyText='关于老书记，我只能确认我经手的部分。'+witnessContext(g,who).来自本职的片段
+        }
         nextMem = (prevMem ? prevMem + '；' : '') + '第' + w.天数 + '天' + w.时刻 + '私聊：玩家提及「' + msg.slice(0, 40) + '」，' + (proposedMotion ? '我方已发起联名议案《' + proposedMotion.title + '》' : offeredPactTerms ? '我方发出正式结盟邀约「' + offeredPactTerms.slice(0, 40) + '」' : '我方重申底线「' + (seat.pressure || '要求实质筹码') + '」')
         nextMem = nextMem.slice(-560)
       }
@@ -2661,6 +2911,12 @@
         delta = actualDelta
       }
 
+      collect(g,who,replyText,true)
+      if(/承诺|我保证|我答应|我会/.test(msg)){
+        const a=story(g)
+        a.promises=[...a.promises,{speaker:h.姓名,audience:who,text:msg.slice(0,140),day:w.天数,confidential:true}].slice(-36)
+      }
+      compareClues(story(g))
       g.privateMemories[who] = nextMem
       g.privateChats[who] = [
         ...prevMsgs,
@@ -2759,6 +3015,14 @@
 
     function normalizeSave(g) {
       if (!g) return null
+      if(!g.story && Array.isArray(g.log) && g.sd?.世界状态){
+        story(g)
+        for(const row of g.log.slice(-40)){
+          if(!Array.isArray(row?.blocks))continue
+          for(const block of row.blocks)if(block?.type==='speech')collect(g,block.name,block.text,false,row)
+        }
+        compareClues(g.story)
+      }
       if (g.worldVersion === 3) return compactHistory(validateSave(atlas.restore(g)))
       if (g.worldVersion) return compactHistory(validateSave(g))
       const updated = atlas.adapt(g, g.sd?.替位原名 ? g.sd.主角.姓名 : '')
@@ -2933,7 +3197,15 @@
         }
       }
 
+      const wasBlocked=obstruction(g)
       const res = council.resolveDispatch(g, names, choiceId, customNote, customFx, customSummary)
+      if(wasBlocked===doc.title){
+        const a=story(g)
+        const decision=selectedText.split('（原预判')[0]
+        const wait=/待命|等待|暂缓|索要|按兵不动|暂停/.test(decision)&&!/绕道|改道|已放行|撤除/.test(decision)
+        if(wait)a.hold={title:doc.title,until:w.治丧倒计时小时-6}
+        a.trail=[...a.trail,'第'+w.天数+'天 '+doc.title+' · '+selectedText.slice(0,110)].slice(-20)
+      }
       guard(s)
       const dispCollapse = council.checkCrisisEscalation(g, names, res.notes, false)
       if (dispCollapse || pr.合法性 <= 0 || h.身份状态 !== '在任') council.evaluateEnding(g, names)
