@@ -1940,12 +1940,9 @@
           effects.push('联合维稳落地：紧张度 −12、合法性 +8、军警控制 +6' + extNote)
         } else if (motion.type === 'ally_redbox_probe') {
           markMotionCooldown(g, 'ally_redbox_probe', '', 12, 2)
-          const rb = ensureRedBox(g)
-          const lockedKey = rb?.keys ? Object.values(rb.keys).find(k => !k.owned) : null
+          const lockedKey = unlockRedBoxKey(g, motion.sponsor.split('·').at(-1) + '联名决议移交')
           let keyNote = ''
           if (lockedKey) {
-            lockedKey.owned = true
-            lockedKey.source = motion.sponsor.split('·').at(-1) + '联名决议移交'
             keyNote = '解锁红匣子「' + lockedKey.name + '」、'
           } else {
             money.合法性 = Math.min(100, money.合法性 + 6)
@@ -4871,12 +4868,14 @@
           military:  { id: 'military',  name: '第二钥 · 总参战备铁钥',   holder: '总参谋长曼宁 / 军委 / 克劳斯', owned: false, source: '' },
           security:  { id: 'security',  name: '第三钥 · 保卫部机要金钥', holder: '国家保卫部 / 凯恩 / 内卫旅克鲁格', owned: false, source: '' }
         },
+        unlocked: {},
         status: 'sealed', // 'sealed' | 'opened_original' | 'forged_success' | 'forged_exposed'
         openedDay: 0,
         forged: false,
         note: ''
       }
     }
+    g.redBox.unlocked ??= {}
     return g.redBox
   }
 
@@ -4886,36 +4885,54 @@
     const h = g.sd.主角, m = g.sd.主席团成员 || {}, depts = g.departments || {}, pawns = g.recruitedPawns || {}
     const heroName = h?.姓名 || ''
     const ownsDept = id => depts[id]?.holder === heroName && (depts[id]?.mode === 'native' || depts[id]?.mode === 'concurrent')
+    const unlocked = rb.unlocked || {}
 
-    // 第一钥：主席团授权 / 执掌书记处 / 收编一号官邸总管韦伯 / 格雷戈里同盟
+    // 第一钥：主席团授权 / 执掌书记处 / 收编一号官邸总管韦伯 / 格雷戈里同盟 / 暗线解锁记录
     const k1 = rb.keys.presidium
     if (g.auth) { k1.owned = true; k1.source = '主席团多数授权移交' }
     else if (ownsDept('secretariat')) { k1.owned = true; k1.source = '中央书记处本职/兼任掌管' }
     else if (pawns['奥托·韦伯']) { k1.owned = true; k1.source = '一号官邸总管韦伯暗交' }
     else if (g.pacts?.['亚历山德拉·格雷戈里']) { k1.owned = true; k1.source = '格雷戈里同盟协办' }
+    else if (unlocked.presidium) { k1.owned = true; k1.source = unlocked.presidium.source || '暗线截获口令密件' }
     else if (rb.status === 'sealed') { k1.owned = false; k1.source = '尚未掌握（需主席团授权 / 书记处 / 收编韦伯）' }
 
-    // 第二钥：收编总参谋长曼宁 / 执掌军委或近卫集群 / 与克劳斯同盟或态度>=45
+    // 第二钥：收编总参谋长曼宁 / 执掌军委或近卫集群 / 与克劳斯同盟或态度>=45 / 暗线解锁记录
     const k2 = rb.keys.military
     const klaus = m['海因里希·克劳斯']
     if (pawns['理查德·曼宁']) { k2.owned = true; k2.source = '总参谋长曼宁核验交付' }
     else if (ownsDept('military') || ownsDept('guards')) { k2.owned = true; k2.source = '军方系统实权掌管' }
     else if (klaus && klaus.状态 === '在任' && (g.pacts?.['海因里希·克劳斯'] || (klaus.对玩家态度 || 0) >= 45)) { k2.owned = true; k2.source = '克劳斯元帅副署核验' }
+    else if (unlocked.military) { k2.owned = true; k2.source = unlocked.military.source || '暗线截获战备密钥' }
     else if (rb.status === 'sealed') { k2.owned = false; k2.source = '尚未掌握（需收编曼宁 / 执掌军系 / 克劳斯≥45）' }
 
-    // 第三钥：凯恩遭隔离审查收缴 / 执掌保卫部 / 收编内卫旅克鲁格 / 与凯恩同盟
+    // 第三钥：凯恩遭隔离审查收缴 / 执掌保卫部 / 收编内卫旅克鲁格 / 与凯恩同盟 / 暗线解锁记录
     const k3 = rb.keys.security
     const kane = m['露西娅·凯恩']
     if (ownsDept('security')) { k3.owned = true; k3.source = '国家保卫部实权掌管' }
     else if (kane && kane.状态 !== '在任') { k3.owned = true; k3.source = '保卫部审查收缴入库' }
     else if (pawns['马丁·克鲁格']) { k3.owned = true; k3.source = '内卫旅团长克鲁格暗取' }
     else if (g.pacts?.['露西娅·凯恩']) { k3.owned = true; k3.source = '凯恩同盟移交副本' }
+    else if (unlocked.security) { k3.owned = true; k3.source = unlocked.security.source || '暗线截获机要密钥' }
     else if (rb.status === 'sealed') { k3.owned = false; k3.source = '尚未掌握（需执掌保卫部 / 双规凯恩 / 收编克鲁格）' }
 
     rb.ownedCount = [k1, k2, k3].filter(k => k.owned).length
     rb.canOpenOfficial = rb.status === 'sealed' && rb.ownedCount >= 3
     rb.canForge = rb.status === 'sealed' && rb.ownedCount >= 2 && (ownsDept('secretariat') || ownsDept('propaganda') || !!pawns['克莱尔·温斯顿'] || !!pawns['奥托·韦伯'])
     return rb
+  }
+
+  /**
+   * 持久化解锁下一把尚未掌握的红匣子密钥，供自由行动奇谋或主席团联名核验调用
+   */
+  function unlockRedBoxKey(g, sourceText = '自由奇谋暗中截获口令密件') {
+    const rb = syncRedBox(g)
+    if (!rb?.keys) return null
+    const locked = Object.values(rb.keys).find(k => !k.owned)
+    if (!locked) return null
+    rb.unlocked ??= {}
+    rb.unlocked[locked.id] = { source: sourceText }
+    syncRedBox(g)
+    return rb.keys[locked.id] || locked
   }
 
   function resolveRedBoxAction(g, mode, roll, receipts = []) {
@@ -5672,7 +5689,7 @@
     PAWN_SPECS, GREEDY_PAWNS, activatePawn, computeWargamePawnBonus, applyPawnTickAuras,
     PRESIDIUM_DOMAIN_PREFS, findAssistants, runCoAssist,
     DEPT_SPECS, ensureDepartments, syncDepartments, getDeptCheckBonus, resolveDeptAppointment,
-    ensureRedBox, syncRedBox, resolveRedBoxAction,
+    ensureRedBox, syncRedBox, unlockRedBoxKey, resolveRedBoxAction,
     BROADCAST_ROUTES, ensureBroadcast, computeBroadcastPower, resolveBroadcast,
     previewPlenum, MEDAL_SPECS, computeEarnedMedals, execFundOperation, markProvinceStabilized,
     PROVINCE_CRISIS_POOLS, maybeTriggerMilestoneCrisis, checkCoverupBombs,
