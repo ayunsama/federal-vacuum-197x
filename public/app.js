@@ -922,11 +922,15 @@ function stampSvg(kind){
  const f=map[kind]||'stamp_secret'
  return `<img class="official-stamp" src="art197x/ui/${f}.svg" alt="${esc(kind)}">`
 }
+function clientVersion(){
+ const host={'web-static':'网页端','exe-standalone':'单文件 EXE','node-local':'本地 Node.js 服务'}
+ return 'UI 2026.12.17-D · '+(host[data.hostMode]||'未知运行方式')
+}
 function renderTitleMenu(){
  document.body.classList.add('title-menu')
  const firstSlot=data.slots.findIndex(n=>n&&n!=='空白')
  const hasSave=firstSlot>=0
- const activeSlot=hasSave?firstSlot+1:slot
+ const activeSlot=hasSave&&data.slots[slot-1]==='空白'?firstSlot+1:slot
  $('main').innerHTML=`<section class="title-stage" aria-label="联邦真空 197X 标题菜单">
   <div class="title-col">
    <img class="title-crest" src="img/ui/crest_emblem.jpg" alt="新大陆社会主义联邦国徽">
@@ -936,11 +940,15 @@ function renderTitleMenu(){
    <div class="title-nav">
     ${hasSave?`<button type="button" class="title-btn primary" id="tmContinue">继续执政<small>档案 0${activeSlot} · ${esc(data.slots[activeSlot-1])}</small></button>`:''}
     <button type="button" class="title-btn ${hasSave?'':'primary'}" id="tmNew">开始新局<small>进入中枢档案室 · 七席选角与入局签署</small></button>
-    <button type="button" class="title-btn" id="tmArena">AI 政治局锦标赛<small>七位独立 AI 模型对称博弈 · 第八导演上帝观战台</small></button>
     <button type="button" class="title-btn" id="tmBook">世界设定<small>1974 联邦政体、六席谱系与历史档案</small></button>
-    <button type="button" class="title-btn" id="tmArtifacts">3D 实物室<small>检视中枢案头七件绝密器物</small></button>
     <button type="button" class="title-btn" id="tmSettings">系统设置<small>模型接口、离线演示与语音配乐</small></button>
    </div>
+   <div class="title-extras" role="group" aria-label="扩展功能">
+    <button type="button" id="tmArena">AI 锦标赛</button>
+    <button type="button" id="tmArtifacts">3D 实物室</button>
+    <button type="button" id="tmLab">酒馆试算</button>
+   </div>
+   <small class="client-version">${esc(clientVersion())}</small>
   </div>
  </section>`
  if($('#tmContinue'))$('#tmContinue').onclick=()=>{slot=activeSlot;titleDismissed=true;document.body.classList.remove('title-menu');task(async()=>{g=await api('load');play()})}
@@ -948,6 +956,12 @@ function renderTitleMenu(){
  if($('#tmArena'))$('#tmArena').onclick=()=>{titleDismissed=true;document.body.classList.remove('title-menu');openArenaView()}
  $('#tmBook').onclick=()=>$('#book')?.click()
  $('#tmArtifacts').onclick=()=>window.FedGlbViewer?.openModal?.('red_box')
+ $('#tmLab').onclick=async()=>{
+  slot=activeSlot
+  let ready=false
+  await task(async()=>{g=hasSave?await api('load'):null;ready=true})
+  if(ready)openLab()
+ }
  $('#tmSettings').onclick=()=>$('#models')?.click()
 }
 async function home(skipTitle=false){
@@ -959,12 +973,13 @@ async function home(skipTitle=false){
  window.FedGlbViewer?.closeFocus?.()
  leaveDesk()
  if(!skipTitle&&!titleDismissed){renderTitleMenu();return}
- const hostBadge=data.hostMode==='web-static'?'网页直链引擎 · 浏览器存档':'本机服务 · 本地文件存档'
- $('main').innerHTML=`<div class="between top"><div><div class="meta">中央书记处　/　机密人事卷宗 · ${hostBadge}</div><h1>七日国丧 <i>谁将接掌联邦？</i></h1></div><div class="row tight">${sel('slot',data.slots.map((n,i)=>[i+1,'档案 0'+(i+1)+'　'+n]),slot)}<button id="load">继续本局 →</button><button id="exportSave" title="导出当前槽位存档 JSON">导出</button><button id="importSave" title="从 JSON 文件导入到当前槽位">导入</button><input id="importFile" type="file" accept=".json" hidden></div></div>
+ const hostBadge=clientVersion()+(data.hostMode==='web-static'?' · 浏览器存档':' · 本地文件存档')
+ $('main').innerHTML=`<div class="between top"><div><div class="meta">中央书记处　/　机密人事卷宗 · ${hostBadge}</div><h1>七日国丧 <i>谁将接掌联邦？</i></h1></div><div class="row tight"><button type="button" id="backToTitle">返回主标题</button>${sel('slot',data.slots.map((n,i)=>[i+1,'档案 0'+(i+1)+'　'+n]),slot)}<button id="load">继续本局 →</button><button id="exportSave" title="导出当前槽位存档 JSON">导出</button><button id="importSave" title="从 JSON 文件导入到当前槽位">导入</button><input id="importFile" type="file" accept=".json" hidden></div></div>
  <div class="desk"><section id="person"></section><section class="sign"><div class="meta">入局授权书　/　03 · 17</div><h2>签署任命</h2><p>1974 年，华盛顿。卡尔·维尔纳猝逝，遗嘱下落不明。争取主席团四票，在第七天赢得全会过半支持。</p>
  <div class="home-tut-row"><button type="button" id="homeTut">第一次玩？打开完整玩法与全界面指南 →</button></div>
  ${field('切入时间',sel('late',[['0','第一夜 · 死讯封锁'],['1','第三天 · 讣告公开']]))}${field('身份',sel('role',[['preset','原角色'],['inherit','自创 · 沿用能力'],['bureaucrat','自创 · 文官'],['officer','自创 · 军人'],['agent','自创 · 特工'],['worker','自创 · 工人']]))}<div hidden id="custom"><input id="name" placeholder="自创姓名"><input id="bio" placeholder="人物履历"></div><label><input id="hard" type="checkbox"> 政敌初始阴谋 +10</label><button class="red" id="launch">签署入局密令　 →</button></section></div>
  <div class="between roster"><h3>选择主席团席位</h3><small>07 名委员　/　120 席中央全会</small></div><div class="seats">${data.people.map((a,i)=>`<button data-i="${i}">${img(a.id,'')}<span>0${i+1}</span><b>${a.姓名.split('·')[1]}</b></button>`).join('')}</div>`
+ $('#backToTitle').onclick=()=>{titleDismissed=false;task(()=>home(false))}
  function slots(){slot=+val('slot');const empty=data.slots[slot-1]==='空白';$('#load').disabled=empty;$('#exportSave').disabled=empty}
  $('#slot').onchange=slots;slots()
  $('#load').onclick=()=>task(async()=>{g=await api('load');play()})
@@ -1659,12 +1674,11 @@ const LAB_PRESETS={
  }
 }
 
-if($('#artifacts3d'))$('#artifacts3d').onclick=()=>window.FedGlbViewer?.openModal('red_box')
 if($('#chronicleBtn'))$('#chronicleBtn').onclick=()=>window.FedMeta?.openChronicleModal()
 window.FedAppBridge={getG:()=>g,setG:v=>(g=v),getData:()=>data,api,play,modal,task,showDeltaToasts,flashTransition}
 
-$('#lab').onclick=()=>{
- modal(`<div class="office"><h2>酒馆原文试算 · 规则与战报审查页</h2><small>使用档案 0${slot} 的副本独立掷骰，不调用模型、不改存档。点击下方预设可一键预览战斗轮、首都军推与唱票可视化卡片。</small><div class="lab-presets">${Object.entries(LAB_PRESETS).map(([k,p])=>`<button type="button" data-preset="${k}">${p.label}</button>`).join('')}</div><textarea id="raw" rows="8" maxlength="8000"></textarea><div class="between"><small>支持 @roll / @init / @skill / @dmg / @heal / @purge / @wargame / @vote 等全部规则宏</small><button class="red" id="preview">预览与试算 →</button></div><div id="out"></div></div>`)
+function openLab(){
+ modal(`<div class="office"><h2>酒馆原文试算 · 规则与战报审查页</h2><small>${g?'使用档案 0'+slot+' 的副本':'使用初始角色数据'}独立掷骰，不调用模型、不改存档。点击下方预设可一键预览战斗轮、首都军推与唱票可视化卡片。</small><div class="lab-presets">${Object.entries(LAB_PRESETS).map(([k,p])=>`<button type="button" data-preset="${k}">${p.label}</button>`).join('')}</div><textarea id="raw" rows="8" maxlength="8000"></textarea><div class="between"><small>支持 @roll / @init / @skill / @dmg / @heal / @purge / @wargame / @vote 等全部规则宏</small><button class="red" id="preview">预览与试算 →</button></div><div id="out"></div></div>`)
  const runPreview=()=>task(async()=>{
   const v=await api('preview',{text:val('raw')})
   $('#out').innerHTML=report(v)+v.options.map(x=>'<p>◇ '+esc(x)+'</p>').join('')
@@ -2687,7 +2701,6 @@ function play(i=g.log.length-1){
  })
 }
 $('#home').onclick=()=>task(()=>home(true));task(()=>home(false))
-if($('#arenaBtn'))$('#arenaBtn').onclick=()=>openArenaView()
 
 $('#book').insertAdjacentHTML('beforebegin','<button id="map">联邦地图</button>')
 $('#map').onclick=()=>{

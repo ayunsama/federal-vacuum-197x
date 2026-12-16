@@ -41,3 +41,11 @@ for(const html of [context.renderEventCards([healing,defense]),FedCombatFx.rende
  assert.match(html,/防御 \+2/)
  assert.doesNotMatch(html,/VS|−7 HP/)
 }
+const entry=fs.readFileSync(__dirname+'/public/index.html','utf8')
+const nav=entry.match(/<nav>([\s\S]*?)<\/nav>/)[1]
+assert.doesNotMatch(nav,/AI 锦标赛|3D 实物室|酒馆试算/)
+for(const id of ['tmArena','tmArtifacts','tmLab']){
+ assert.ok(source.includes('id="'+id+'"'))
+ assert.ok(source.includes("$('#"+id+"').onclick"))
+}
+console.log('Title-only tools passed')

@@ -1089,3 +1089,7 @@ body.title-menu main{width:100%;max-width:none;margin:0;padding:0}
 
 .rail-btns{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
 .rail-btns .fv-show{display:inline-flex;align-items:center;position:static;color:#f0cf92;border-color:#ae8852;white-space:nowrap}
+.title-extras{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;width:100%;margin-top:16px;padding-top:14px;border-top:1px solid #c5a36a52}
+.title-extras button{padding:10px 3px;font-size:clamp(12px,3vw,14px);letter-spacing:0;color:#e3cdab;background:#141618cc;border-color:#b493614d}
+.title-extras button:hover,.title-extras button:focus-visible{background:#332618;border-color:#dbb874}
+.client-version{margin-top:14px;font:12px/1.5 var(--sans);color:#cabca5}
