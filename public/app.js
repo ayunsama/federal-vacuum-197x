@@ -919,6 +919,32 @@ function renderDeptDrawer(){
   const cls=isConc?'conc':isAlly?'ally':isVac?'vacant':'native'
   const badge=isNative?'本职':isConc?'兼任':isAlly?'盟友代管':'职位空缺'
   const holderLine=isAlly?`托管人：${d.holder.split('·').at(-1)}`:isVac?`原主管：${d.originalOwner.split('·').at(-1)}`:`执掌：${heroName.split('·').at(-1)}`
+  const statsStr=fmtStats(sp),resStr=fmtRes(sp,isAlly)
+  let perkHtml=''
+  if(isNative){
+   perkHtml=`<div class="dc-perk-list">
+    ${statsStr?`<div class="dc-perk-row base">初始属性底盘：${esc(statsStr)}</div>`:''}
+    ${resStr?`<div class="dc-perk-row base">部门权力底盘：${esc(resStr)}</div>`:''}
+    <div class="dc-perk-row good">本职专精生效：${esc((sp.actions||[]).join(' / '))} 检定 +1</div>
+   </div>`
+  }else if(isConc){
+   perkHtml=`<div class="dc-perk-list">
+    ${statsStr?`<div class="dc-perk-row good">兼任属性：${esc(statsStr)}</div>`:''}
+    ${resStr?`<div class="dc-perk-row good">接管资源：${esc(resStr)}</div>`:''}
+    <div class="dc-perk-row good">兼任特权：${esc(sp.perkLabel)}</div>
+   </div>`
+  }else if(isAlly){
+   perkHtml=`<div class="dc-perk-list">
+    ${resStr?`<div class="dc-perk-row good">托管收益：${esc(resStr)}</div>`:''}
+    <div class="dc-perk-row good">盟友协办：${esc((sp.actions||[]).join(' / '))} 检定 +1</div>
+   </div>`
+  }else{
+   perkHtml=`<div class="dc-perk-list">
+    ${statsStr?`<div class="dc-perk-row">兼任可得：${esc(statsStr)}</div>`:''}
+    ${resStr?`<div class="dc-perk-row">部门资源：${esc(resStr)}</div>`:''}
+    <div class="dc-perk-row">专项加值：${esc(sp.perkLabel)}</div>
+   </div>`
+  }
   return `<div class="dept-card ${cls}" title="${esc(sp.flavor)}">
    <div class="dc-art">
     <img src="${esc(sp.art)}" alt="${esc(sp.name)}" onerror="this.remove()">
@@ -928,7 +954,7 @@ function renderDeptDrawer(){
    <div class="dc-body">
     <b>${esc(sp.name)}</b>
     <small class="dc-holder">${esc(holderLine)}</small>
-    ${isNative?'<div class="dc-perk">基础本职权责（已计入初始面板）</div>':isAlly?`<div class="dc-perk good">${fmtRes(sp,true)?esc(fmtRes(sp,true))+'<br>':''}相关检定协助 +1 · 盟友协同生效</div>`:`<div class="dc-perk ${isConc?'good':''}">${esc(fmtStats(sp))}${fmtRes(sp)?'<br>'+esc(fmtRes(sp)):''}<br>${esc(sp.perkLabel)}</div>`}
+    ${perkHtml}
     ${isVac&&!g.end?`<button type="button" class="dc-act-btn" onclick="openDeptAppointCard('${esc(d.id)}')">发起人事任命 →</button>`:''}
    </div>
   </div>`
@@ -942,6 +968,80 @@ window.openDeptAppointCard=(deptId)=>{
  window._focusDeptId=deptId
  play()
  setTimeout(()=>$('#deptAppointCard')?.scrollIntoView({behavior:'smooth',block:'center'}),60)
+}
+window._pinnedHeroSkill=''
+function buildSkillInspectorHtml(name){
+ const h=g?.sd?.主角,sk=h?.技能?.[name]
+ if(!sk)return ''
+ const kind=sk.类型||'攻击'
+ const stat=sk.属性||(kind==='恢复'?'体质':'力量')
+ const rawVal=Number(h.六维?.[stat]??h.属性?.[stat]??10)
+ const mod=Math.floor((rawVal-10)/2)
+ const modTxt=`${stat} ${rawVal} (${mod>=0?'+':''}${mod})`
+ const spCost=Number(sk.体力消耗||0)
+ const tags=[`<span class="hsi-tag">类型：${esc(kind)}</span>`,spCost>0?`<span class="hsi-tag">消耗体力 ${spCost}</span>`:'<span class="hsi-tag">0 体力消耗</span>']
+ let effectTip=''
+ if(kind==='攻击'){
+  tags.push(`<span class="hsi-tag">判定：${esc(modTxt)}</span>`)
+  if(sk.骰式)tags.push(`<span class="hsi-tag">伤害：${esc(sk.骰式)}${stat==='力量'||stat==='敏捷'?(mod>=0?'+'+mod:mod):''}</span>`)
+  effectTip='命中后直接削减目标 HP（d20 掷出 20 触发双倍骰暴击）。'
+ }else if(kind==='控制'){
+  tags.push(`<span class="hsi-tag">判定：${esc(modTxt)} vs 感知</span>`)
+  effectTip=`命中效果：${sk.效果||'压制目标，使其下次行动失准 (−2)'}。`
+ }else if(kind==='战术'){
+  const defAdd=Number(sk.防御加成||2)
+  tags.push(`<span class="hsi-tag">本场防御 +${defAdd}</span>`)
+  effectTip=`无需对抗直接生效，本场对决防御 +${defAdd}（可提高敌方反扑命中门槛）。`
+ }else if(kind==='恢复'){
+  tags.push(`<span class="hsi-tag">恢复：${esc(sk.骰式||'1d6')} HP</span>`)
+  effectTip='立即回复自身生命值，关键时刻保命防重伤。'
+ }
+ return `<div class="hsi-head"><b>${esc(name)}</b><small style="color:#b8aa90">${window._pinnedHeroSkill===name?'已锁定（再点收起）':'悬停预览 · 点击锁定'}</small></div>
+  <div class="hsi-tags">${tags.join('')}</div>
+  ${sk.说明?`<p class="hsi-desc">${esc(sk.说明)}</p>`:''}
+  <div class="hsi-tip">${esc(effectTip)}</div>`
+}
+window.previewHeroSkill=(name,mode='hover')=>{
+ const box=$('#heroSkillInspector')
+ if(!box)return
+ if(mode==='click'){
+  window._pinnedHeroSkill=window._pinnedHeroSkill===name?'':name
+ }else if(mode==='leave'){
+  name=window._pinnedHeroSkill
+ }
+ document.querySelectorAll('.hero-skill-card').forEach(el=>{
+  el.classList.toggle('active',Boolean(name&&el.dataset.skill===name))
+ })
+ if(!name){box.hidden=true;box.innerHTML='';return}
+ box.innerHTML=buildSkillInspectorHtml(name)
+ box.hidden=false
+}
+function renderHeroSkillCards(h){
+ const entries=Object.entries(h?.技能||{})
+ if(!entries.length)return ''
+ const kindCls=k=>k==='控制'?'sk-ctrl':k==='战术'?'sk-tac':k==='恢复'?'sk-heal':'sk-atk'
+ const quickSpec=(sk)=>{
+  const k=sk.类型||'攻击'
+  if(k==='攻击')return `${sk.属性||'力量'} · ${sk.骰式||'1d6'}`
+  if(k==='控制')return `${sk.属性||'感知'} · 控场压制`
+  if(k==='战术')return `防御 +${sk.防御加成||2}`
+  if(k==='恢复')return `回复 ${sk.骰式||'1d6'} HP`
+  return sk.属性||'特技'
+ }
+ const cards=entries.map(([name,sk])=>{
+  const k=sk.类型||'攻击'
+  const sp=Number(sk.体力消耗||0)
+  const pinned=window._pinnedHeroSkill===name
+  return `<button type="button" class="hero-skill-card ${kindCls(k)} ${pinned?'active':''}" data-skill="${esc(name)}" onmouseenter="previewHeroSkill('${esc(name)}','hover')" onmouseleave="previewHeroSkill('','leave')" onclick="previewHeroSkill('${esc(name)}','click')">
+   <div class="hsc-top">
+    <div class="hsc-title"><span class="hsc-type">${esc(k)}</span><b>${esc(name)}</b></div>
+    <span class="hsc-sp">${sp>0?'SP '+sp:'0 SP'}</span>
+   </div>
+   <div class="hsc-quick"><span>${esc(quickSpec(sk))}</span><span>悬停/点击详览 ▸</span></div>
+  </button>`
+ }).join('')
+ const initHtml=window._pinnedHeroSkill&&h.技能[window._pinnedHeroSkill]?buildSkillInspectorHtml(window._pinnedHeroSkill):''
+ return `<div class="hero-skills-box"><div class="hero-skills-head"><span>专属战术技能卡（${entries.length}）</span><small>移入浮起预览 · 点击锁定</small></div><div class="hero-skill-deck">${cards}</div><div id="heroSkillInspector" class="hsc-inspector" ${initHtml?'':'hidden'}>${initHtml}</div></div>`
 }
 function status(){
  const s=g.sd,h=s.主角,p=h.政治资源,w=s.世界状态
@@ -960,7 +1060,7 @@ function status(){
  const traceVal=Number(s.境外态势?.通敌留痕||0)
  const canWipeTrace=!g.end&&traceVal>0&&(Number(p.秘密资金)||0)>=12
  return `<aside class="status"><div class="box clock"><div class="days">${Array.from({length:7},(_,j)=>'<span class="'+(j+1===w.天数?'now':j<w.天数?'done':'')+'">0'+(j+1)+'</span>').join('')}</div><div class="between"><div class="meta">DAY 0${esc(w.天数)} · ${esc(w.时刻)} · ${esc(w.治丧倒计时小时)}H</div>${alertTag}</div><div class="chair">${img(data.people[g.i]?.id||'gregory')}<div><h3>${esc(h.姓名)}</h3><em>行动点　${'◆ '.repeat(apCur)}${'◇ '.repeat(Math.max(0,3-apCur))}</em></div></div><div class="funds">${Object.entries(p).filter(([k])=>k!=='AP').map(([k,v])=>'<span>'+esc(k)+'<b>'+esc(v)+'</b></span>').join('')}</div><div class="fund-ops"><button type="button" class="fund-op-btn" data-fund-op="hire_agents" ${canHireAgents?'':'disabled'} title="消耗 10 秘密资金雇佣外围暗桩：军警控制 +7、紧张度 +2（0 AP，每日限 1 次）">${ico('relations')}<span>${hireDoneToday?'暗桩已招募':'雇佣暗桩 · 军警+7'}</span><em>${hireDoneToday?'今日已用':'-10秘资'}</em></button><button type="button" class="fund-op-btn ${traceVal>=35?'warn':''}" data-fund-op="wipe_traces" ${canWipeTrace?'':'disabled'} title="消耗 12 秘密资金销毁跨境密电：通敌留痕 −20、西欧渗透 −5（0 AP）">${ico('dossier')}<span>${traceVal>0?'暗线销电 · 留痕−20':'无通敌留痕'}</span><em>${traceVal>0?'-12秘资':'0留痕'}</em></button></div>${bar('局势紧张度',w.局势紧张度)}<small>主席团${g.auth?'已授权':'需4票'} · 全会${g.ratified?'已追认':'第7天需61票'}</small><details><summary>如何接班</summary>按每日日程推进：清晨读简报、上午批文核验、午后议场谈判并起草修正案、傍晚稳控地方票仓、深夜处理密谋与证据链。每次行动用 1 AP，用尽或休整推进 6 小时并回满。</details><div class="warn">${esc(s.待处理事件)}</div><button class="mobile" onclick="this.closest('aside').classList.toggle('show')">展开 / 收起政务侧栏</button></div>
- ${info('我方资源 · 个人能力',Object.entries(p).slice(1).map(([k,v])=>bar(k,v)).join('')+Object.entries(h.基础状态).map(([k,v])=>bar(k,v.当前,v.最大)).join('')+statChips+'<p>技能 · '+esc(Object.keys(h.技能).join('、'))+'</p>')}
+ ${info('我方资源 · 个人能力',Object.entries(p).slice(1).map(([k,v])=>bar(k,v)).join('')+Object.entries(h.基础状态).map(([k,v])=>bar(k,v.当前,v.最大)).join('')+statChips+renderHeroSkillCards(h))}
  ${renderDeptDrawer()}
  ${window.FedMeta?FedMeta.renderSidebarHub(g):''}
  <div class="rivals"><div class="meta between"><span>主席团席位　/　地点 · AP · 态度 · 阴谋 · 私聊</span>${helpBtn('rivals_panel')}</div>${Object.entries(s.主席团成员).map(([k,m])=>{const seat=g.seats?.[k];const loc=seat?.location||'联邦大厦';const same=m.状态==='在任'&&loc===(w.地点||'一号官邸');const res=g.restraints?.[k];const rap=seat?.ap??2,rapMax=seat?.apMax??2;const pid=data.people.find(a=>a.姓名===k)?.id||'gregory';const pCnt=(g.privateChats?.[k]||[]).length;const canChat=m.状态==='在任'&&!g.end;const seatAvatar=window.FedMeta?FedMeta.renderExprPortrait(pid,seat?.publicStance||m.状态,k,k):img(pid);return `<div class="line" title="所在地点：${esc(loc)}｜政敌剩余行动点：${esc(rap)}/${esc(rapMax)}${res?'｜受决议约束：'+esc(res.title):''}｜政治压力：${esc(seat?.pressure||'')}">${seatAvatar}<div>${esc(k.split('·').at(-1))} <span class="loc-tag ${same?'here':/匹兹堡|途中|未抵京|未抵华盛顿|未抵首都/.test(loc)?'far':''}">${same?'同场·':''}${esc(loc)}</span><span class="loc-tag ${rap>0?'rap':'rap-zero'}" title="本 6 小时时段政敌剩余行动点">AP ${esc(rap)}/${esc(rapMax)}</span>${res?'<span class="loc-tag bound">受约束</span>':''}${canChat?`<button type="button" class="pc-mini-btn ${pCnt?'has-msg':''}" onclick="openPrivateChat('${esc(k)}')" title="打开与 ${esc(k)} 的一对一独立私聊小窗（0 AP，独立记忆）">${same?'密谈':'红机'}${pCnt?'·'+Math.ceil(pCnt/2):''}</button>`:''}<small>${esc(seat?.publicStance||m.状态)}${seat?.conditionMet?' · 已允条件':''}</small></div><em>${esc(m.对玩家态度)}</em><span class="bar" title="阴谋 ${esc(m.阴谋进度)}%"><i style="width:${pct(m.阴谋进度)}%"></i></span></div>`}).join('')}</div>
