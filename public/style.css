@@ -800,6 +800,96 @@ body.title-menu main{width:100%;max-width:none;margin:0;padding:0}
 .fund-op-btn span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .fund-op-btn em{font-style:normal;font:700 10px Consolas,monospace;color:#dfb872;white-space:nowrap}
 .fund-op-btn:disabled{opacity:.42;cursor:not-allowed}
+
+/* ===== 认知减负重构：图标化工具栏、防截断建议选项卡、极简新手胶囊、手游化顶栏与侧栏抽屉 ===== */
+.nav-toggle-btn{display:none;padding:6px 11px;font-size:13px;border:1px solid #d4b27466;background:#171d22;color:#f1d79d;border-radius:3px}
+.mobile-hud,.status-drawer-head,.status-backdrop{display:none}
+.compact-guide{padding:8px 12px!important;margin:6px 0 10px!important;background:linear-gradient(90deg,#1c1914,#13191d)!important;border:1px solid #c5a36a55!important;border-left:3px solid #e5bc7f!important}
+.gb-compact-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.gb-pills{display:flex;gap:5px;flex-shrink:0}
+.gb-dot{font:700 11px/1.3 var(--sans);padding:2px 7px;border-radius:999px;background:#101518;border:1px solid #ffffff1c;color:#9b9487}
+.gb-dot.done{background:#183728;border-color:#5eb88a88;color:#9ef0c5}
+.gb-dot.now{background:#3a2716;border-color:#e5bc7f;color:#ffebc4}
+.gb-msg{flex:1;min-width:180px;font-size:12.5px;color:#eadcc3;line-height:1.45}
+.gb-ico-btn{padding:3px 9px!important;font-size:11.5px!important;background:#161d22!important;border-color:#c5a36a44!important;color:#dfd1b6!important}
+.icon-toolrow{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;margin:8px 0 10px}
+.icon-toolrow button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:7px 4px!important;background:linear-gradient(180deg,#1a2126,#12171b)!important;border:1px solid #b5925844!important;border-radius:4px;min-width:0}
+.icon-toolrow button:hover{border-color:#e5bc7f!important;transform:translateY(-2px)}
+.icon-toolrow .tr-ico{font-size:16px;color:#e5bc7f;line-height:1}
+.icon-toolrow .tr-ico .ico{margin-right:0}
+.icon-toolrow b{font:600 12px/1.2 var(--serif);color:#f3e5ca}
+.icon-toolrow em{font:700 10.5px/1.2 Consolas,monospace;color:#b8ad99}
+.icon-toolrow em.good{color:#7ee6b1}
+.icon-toolrow em.warn{color:#ff9486}
+/* 建议选项：强制完整换行，绝不在手机端截断只露前几个字 */
+.opt-list{display:flex;flex-direction:column;gap:7px;margin:10px 0 12px}
+.opt.opt-card{display:flex;align-items:flex-start;gap:10px;width:100%;padding:11px 13px!important;margin:0!important;text-align:left;white-space:normal!important;word-break:break-word!important;overflow:visible!important;line-height:1.55!important;background:linear-gradient(135deg,#182025,#12181c)!important;border:1px solid #b592583d!important;border-left:3px solid #b5925888!important;border-radius:4px;transition:transform .16s ease,border-color .16s ease,background .16s ease}
+.opt.opt-card:hover{transform:translateX(3px);border-color:#e5bc7f!important;border-left-color:#e5bc7f!important;background:linear-gradient(135deg,#251d15,#161d21)!important}
+.opt-num{flex:none;font:700 11px/1 Consolas,monospace;padding:4px 6px;border-radius:3px;background:#261e14;border:1px solid #c5a36a55;color:#f0cf90;margin-top:2px}
+.opt-body{flex:1;min-width:0;font-size:14px;color:#f2e7d3;white-space:normal;word-break:break-word}
+.opt-ap{flex:none;font:700 10.5px/1.2 Consolas,sans-serif;padding:3px 7px;border-radius:999px;background:#2c1916;border:1px solid #d9534477;color:#ffbdb4;white-space:nowrap;margin-top:2px}
+.opt-ap.free{background:#153124;border-color:#5eb88a77;color:#a0f0c6}
+/* 炉石式图标核心指令卡 */
+.icon-core-grid{grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
+.icon-qa-pill{position:relative;display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;gap:4px;padding:9px 6px!important;text-align:center!important;border-radius:5px!important;background:linear-gradient(180deg,#1a2126,#12171b)!important;border:1px solid #b5925842!important;transition:transform .18s ease,border-color .18s ease,box-shadow .18s ease}
+.icon-qa-pill:hover{transform:translateY(-3px);border-color:#e8c179!important;box-shadow:0 8px 18px #0006}
+.icon-qa-pill.active{background:linear-gradient(180deg,#352417,#1e1712)!important;border-color:#e8c179!important;box-shadow:0 0 0 1px #e8c17966,0 6px 16px #0006}
+.icon-qa-pill .qa-ico{font-size:18px;color:#ebd098;line-height:1}
+.icon-qa-pill .qa-ico .ico{margin-right:0}
+.icon-qa-pill .qa-txt{display:flex;flex-direction:column;align-items:center;gap:1px}
+.icon-qa-pill .qa-txt b{font:700 12.5px/1.2 var(--serif);color:#f5e6c8}
+.icon-qa-pill .qa-txt small{font:700 10px/1.2 Consolas,monospace;color:#b8aa91}
+.icon-qa-pill .qa-q{position:absolute;top:4px;right:4px}
+@media(max-width:1050px){
+ .icon-core-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media(max-width:900px){
+ .nav-toggle-btn{display:inline-flex;align-items:center;gap:4px}
+ header{position:sticky;top:0;z-index:35;padding:9px 12px}
+ header nav{display:none;width:100%;padding-top:8px;margin-top:6px;border-top:1px solid #ffffff1a;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+ header nav.open{display:grid}
+ header nav button{padding:7px 4px;font-size:12px;text-align:center;background:#161d22;border:1px solid #ffffff18;border-radius:3px}
+ /* 手机端用极简 HUD 顶条取代整块前置侧栏，点按钮滑出局势抽屉 */
+ .mobile-hud{display:flex;align-items:center;justify-content:space-between;gap:6px;position:sticky;top:56px;z-index:22;padding:7px 10px;margin:0 0 8px;background:#0f1519f5;border:1px solid #c5a36a55;border-radius:4px;backdrop-filter:blur(8px);box-shadow:0 6px 18px #0008}
+ .mh-left{display:flex;align-items:center;gap:7px;flex-wrap:wrap;min-width:0;font:700 11.5px Consolas,sans-serif;color:#ecd9b3}
+ .mh-day{padding:2px 6px;background:#9c2e23;color:#fff4e2;border-radius:2px}
+ .mh-ap{color:#f2c978;letter-spacing:1px}
+ .mh-stat{display:inline-flex;align-items:center;gap:2px;color:#dfd4c0}
+ .mh-stat .ico{width:12px;height:12px;margin-right:1px;color:#d6b372}
+ .mh-stat.warn{color:#ff8f82}
+ .mh-drawer-btn{flex:none;padding:5px 9px!important;font-size:11.5px!important;background:#261d14!important;border-color:#dfb67077!important;color:#fae0ab!important;white-space:nowrap}
+ /* 手机端把 .status 变为丝滑侧滑全屏抽屉，彻底不占首屏空间 */
+ .status{display:none!important}
+ .status.drawer-open{display:block!important;position:fixed!important;inset:0 0 0 auto;width:min(92vw,390px);max-width:92vw;height:100dvh;max-height:100dvh;overflow-y:auto!important;z-index:1210!important;background:#11171b;border-left:1px solid #d4b27477;padding:12px 12px 90px!important;box-shadow:-12px 0 40px #000c;margin:0!important}
+ .status.drawer-open details,.status.drawer-open .rivals,.status.drawer-open .funds{display:block!important}
+ .status.drawer-open .funds{display:grid!important}
+ .status-drawer-head{display:flex;align-items:center;justify-content:space-between;padding:4px 2px 10px;margin-bottom:8px;border-bottom:1px solid #c5a36a44;position:sticky;top:0;background:#11171b;z-index:5}
+ .status-drawer-head b{font:700 15px var(--serif);color:#f4dfa9}
+ .status-drawer-head button{padding:5px 12px;font-size:12.5px}
+ .status-backdrop{display:block;position:fixed;inset:0;background:#000000aa;z-index:1200!important;backdrop-filter:blur(3px)}
+ body.drawer-lock{overflow:hidden}
+ body.drawer-lock header,body.drawer-lock .mobile-hud{z-index:5!important;pointer-events:none}
+ /* 手机端隐藏顶部重复的 7 机关条（已进底部图标 Dock）并精简 rail */
+ .toolrow.icon-toolrow{display:none!important}
+ .rail{gap:6px;margin-bottom:8px}
+ .rail-btns{display:flex;gap:5px;flex-wrap:wrap;width:100%}
+ .rail-btns button{flex:1 1 auto;padding:6px 8px;font-size:12px}
+ /* 底部 5 键大图标 Dock */
+ .mobile-dock.icon-dock{grid-template-columns:repeat(5,1fr);gap:4px;padding:6px 6px calc(6px + env(safe-area-inset-bottom))}
+ .mobile-dock.icon-dock button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:6px 2px!important;font-size:11px!important;line-height:1.15;letter-spacing:0!important;border-radius:4px}
+ .mobile-dock.icon-dock .ico{margin-right:0;width:15px;height:15px}
+ .fv-small .fv-show{bottom:72px!important;padding:7px 11px!important;font-size:12.5px!important;min-height:36px!important}
+}
+@media(max-width:600px){
+ .opt.opt-card{padding:11px 11px!important;gap:8px;flex-wrap:wrap}
+ .opt-body{font-size:14.5px;line-height:1.55}
+ .opt-ap{margin-left:auto}
+ .icon-core-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+ .icon-qa-pill{padding:8px 4px!important}
+ .icon-qa-pill .qa-txt b{font-size:12px}
+ .gb-pills{width:100%}
+ header nav.open{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
 .fund-op-btn:disabled em{color:#8e8679}
 .ev-bonus-tags{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
 .ev-bonus-tags span{font:10.5px Consolas,monospace;padding:1px 6px;background:#261f12;border:1px solid #d4a24c55;border-radius:2px;color:#f1cf88}
