@@ -178,7 +178,7 @@ async function api(b) {
       g = rt.execFunds(old, b)
     } else if (b.op === 'epilogue') {
       check(old && old.id === b.id, '存档已切换，请刷新页面后重试')
-      g = await rt.generateEpilogueChapter(old, b, c)
+      g = await rt.generateEpilogueChapter(old, b, cfg)
     } else {
       check(old && old.turn === b.turn && old.id === b.id, '进度已变，请重新读档')
       g = await rt.turn(old, b, cfg)
