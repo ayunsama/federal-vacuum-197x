@@ -1065,11 +1065,11 @@ body.title-menu main{width:100%;max-width:none;margin:0;padding:0}
 .ar-tab-empty{padding:20px;text-align:center;background:#141920;border:1px dashed #ffffff22;border-radius:4px;font-size:12.5px;color:#a89e8c}
 @media(max-width:960px){.arena-grid{grid-template-columns:1fr}.arena-roster-row{grid-template-columns:1fr}.ar-row-top,.ar-row-adv{grid-template-columns:1fr 1fr}.seat-cfg-row{grid-template-columns:1fr}.seat-cfg-top,.seat-cfg-adv{grid-template-columns:1fr 1fr}.ar-act-row{grid-template-columns:1fr}}
 /* Narrow desk sidebar */
-.status .fund-ops{grid-template-columns:repeat(auto-fit,minmax(min(100%,144px),1fr))}
+.status .fund-ops{grid-template-columns:minmax(0,1fr)}
 .status .fund-op-btn{min-width:0;width:100%;min-height:34px;transform:none}
 .status .fund-op-btn span{white-space:normal;overflow-wrap:anywhere}
-.status .hero-skill-card{display:grid;grid-template-columns:31% minmax(0,1fr);gap:3px 7px;padding:5px!important;transform:none;min-width:0;white-space:normal}
-.hero-skill-card .fv-plate{grid-row:span 2;width:100%;height:62px;object-fit:cover;object-position:center 30%;border-radius:2px;align-self:center}
+.status .hero-skill-card{display:grid;grid-template-columns:40% minmax(0,1fr);align-items:center;gap:3px 7px;padding:5px!important;transform:none;min-width:0;white-space:normal}
+.hero-skill-card .fv-plate{grid-row:span 2;width:100%;height:92px;object-fit:cover;object-position:center 30%;border-radius:2px;align-self:center}
 .status .hsc-top{flex-wrap:wrap;gap:3px}
 .status .hsc-title b{white-space:normal;overflow-wrap:anywhere}
 .status .hsc-title,.status .hsc-quick{gap:3px;margin:0}
@@ -1077,3 +1077,6 @@ body.title-menu main{width:100%;max-width:none;margin:0;padding:0}
 .hsc-inspector .fv-plate,.ev-skill .fv-plate{display:block;width:100%;max-height:250px;object-fit:contain;background:#101518;margin-bottom:7px}
 .hsc-inspector .hsi-head,.talk .talk-head,.ev-skill .ev-head{flex-wrap:wrap;overflow-wrap:anywhere}
 .talk .talk-body,.ev-skill .ev-body{min-width:0;overflow-wrap:anywhere}
+#guideBanner .gb-pills{flex:1 1 auto;flex-wrap:wrap;min-width:0}
+#guideBanner .gb-btns{margin-left:auto}
+#guideBanner .gb-dot{border-radius:3px;font-size:12px;padding:5px 8px}

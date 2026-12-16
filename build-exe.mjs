@@ -428,6 +428,7 @@ http.createServer(async (req, res) => {
     const f = pathname === '/' ? 'index.html' : pathname.slice(1);
     const assetKey = 'public/' + f;
     check(/^(index\\.html|app\\.js|council\\.js|combat-fx\\.js|tts\\.js|bgm\\.js|council\\.css|style\\.css|combat-fx\\.css|web-host\\.js|engine\\/[A-Za-z0-9_-]+\\.js|vendor\\/[A-Za-z0-9._-]+\\.js|models\\/[A-Za-z0-9_.-]+\\.glb|img\\/[A-Za-z0-9_\\/-]+\\.(png|jpg|jpeg|webp)|art197x\\/[A-Za-z0-9_\\/-]+\\.(png|jpg|jpeg|webp|svg|glb|hdr)|desk-v3\\/[A-Za-z0-9_\\/-]+\\.(css|js|webp|png|svg)|presidium\\/[A-Za-z0-9_\\/-]+\\.(webp|mp4|wav|png|jpg)|audio\\/[A-Za-z0-9_-]+\\.(mp3|ogg|wav))$/.test(f) && !f.includes('..') && ASSET_KEYS.has(assetKey), '未找到');
+    if (/[.](html|js|css)$/.test(f)) res.setHeader('Cache-Control', 'no-store');
     const ext = f.split('.').pop();
     res.setHeader('Content-Type', MIME[ext] || 'application/octet-stream');
     res.end(readBin(assetKey));
@@ -451,8 +452,16 @@ http.createServer(async (req, res) => {
   openBrowser(url);
 }).on('error', (err) => {
   if (err.code === 'EADDRINUSE') {
-    console.log('端口已占用，正在直接打开游戏页面: ' + url);
-    openBrowser(url);
+    fetch(url, { signal: AbortSignal.timeout(3000), redirect: 'error' })
+      .then(r => r.text())
+      .then(html => {
+        if (html !== readText('public/index.html')) throw new Error('版本不一致');
+        openBrowser(url);
+      })
+      .catch(() => {
+        console.error('端口已被其他版本或程序占用，请关闭旧服务后重新启动。');
+        process.exitCode = 1;
+      });
   } else {
     console.error(err.message);
     process.exitCode = 1;

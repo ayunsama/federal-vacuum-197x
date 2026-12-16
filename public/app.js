@@ -603,38 +603,18 @@ function renderKindSelect(selected='自由行动'){
  return `<select id="kind">${groupsHtml}${restHtml}</select>`
 }
 
-function nextStepHint(){
- const w=g.sd.世界状态,h=g.sd.主角
- const hasUnverified=Object.values(h.机密档案库||{}).some(f=>!f.已使用&&!f.已销毁&&!f.已核验)
- const crisis=(g.provinces||[]).find(p=>p.crisis&&p.crisis!=='局势暂稳'&&!/见效|恢复/.test(p.crisis))
- const highPlot=Object.entries(g.sd.主席团成员).find(([,m])=>m.状态==='在任'&&m.阴谋进度>=65)
- if(g.auth&&w.天数===7)return '决战窗口已开：确认 120 席预计 ≥ 61 票后，直接点「召开全会表决」！'
- if(g.turn===0)return '直接点下方 01–04 任一建议选项开局，或点「议事 / 拉拢」摸清口风。'
- if(highPlot)return '警报：'+highPlot[0].split('·').at(-1)+' 阴谋已达 '+highPlot[1].阴谋进度+'%，建议立刻点「调查」压制。'
- if(hasUnverified)return '手头有未核验卷宗，建议进「卷宗」先核验防伪造反噬。'
- if(crisis)return crisis.name+'出现「'+crisis.crisis+'」，可在「地图」点地方稳控。'
- if(!g.auth){
-  const allies=Object.values(g.sd.主席团成员).filter(m=>m.状态==='在任'&&m.对玩家态度>=15).length
-  if(allies>=3)return '已有 '+allies+' 位同僚倾向我方，可点「表决」冲击主席团授权。'
-  return '目标：拉拢同僚态度，攒够主席团过半授权。'
- }
- return '已获授权！多争取地方与票仓，第 7 天拿 61 票完成接班。'
-}
-
 function guideBanner(){
  if(g.end)return ''
  let hidden=false
  try{hidden=localStorage.getItem('fed197x_guide_hide')==='1'}catch{}
  if(hidden)return ''
- const s1=g.turn>0,s2=!!g.auth,s3=!!g.ratified
  return `<section class="guide-banner compact-guide" id="guideBanner">
   <div class="gb-compact-row">
-   <div class="gb-pills">
-    <span class="gb-dot ${s1?'done':'now'}">${s1?'✓':'1'} 摸底</span>
-    <span class="gb-dot ${s2?'done':s1?'now':''}">${s2?'✓':'2'} 拿授权</span>
-    <span class="gb-dot ${s3?'done':s2?'now':''}">${s3?'✓':'3'} 赢61票</span>
+   <div class="gb-pills" aria-label="主要目标">
+    <span class="gb-dot ${!g.auth?'now':''}">1 调查老书记之死</span>
+    <span class="gb-dot ${g.auth?'done':''}">${g.auth?'✓':'2'} 获得主席团授权</span>
+    <span class="gb-dot ${g.ratified?'done':g.auth?'now':''}">${g.ratified?'✓':'3'} 获得61票过半上位</span>
    </div>
-   <div class="gb-msg">${esc(nextStepHint())}</div>
    <div class="gb-btns">
     <button type="button" class="gb-ico-btn" onclick="openTutorial(0)" title="打开图解新手指南">？指南</button>
     <button type="button" class="gb-ico-btn" id="hideGuide" title="收起顶部向导">×</button>
@@ -1167,7 +1147,7 @@ function buildSkillInspectorHtml(name){
   tags.push(`<span class="hsi-tag">恢复：${esc(sk.骰式||'1d6')} HP</span>`)
   effectTip='立即回复自身生命值，关键时刻保命防重伤。'
  }
- return `${window.FedCombatFx?.art(name,kind)||''}<div class="hsi-head"><b>${esc(name)}</b><small style="color:#b8aa90">${window._pinnedHeroSkill===name?'已锁定（再点收起）':'悬停预览 · 点击锁定'}</small></div>
+ return `${window.FedCombatFx?.art(name,kind)||''}<div class="hsi-head"><b>${esc(name)}</b><small style="color:#b8aa90">${window._pinnedHeroSkill===name?'已锁定':'预览'}</small></div>
   <div class="hsi-tags">${tags.join('')}</div>
   ${sk.说明?`<p class="hsi-desc">${esc(sk.说明)}</p>`:''}
   <div class="hsi-tip">${esc(effectTip)}</div>`
@@ -1177,6 +1157,7 @@ window.previewHeroSkill=(name,mode='hover')=>{
  if(!box)return
  if(mode==='click'){
   window._pinnedHeroSkill=window._pinnedHeroSkill===name?'':name
+  name=window._pinnedHeroSkill
  }else if(mode==='leave'){
   name=window._pinnedHeroSkill
  }
@@ -1203,7 +1184,7 @@ function renderHeroSkillCards(h){
   const k=sk.类型||'攻击'
   const sp=Number(sk.体力消耗||0)
   const pinned=window._pinnedHeroSkill===name
-  return `<button type="button" class="hero-skill-card ${kindCls(k)} ${pinned?'active':''}" data-skill="${esc(name)}" onmouseenter="previewHeroSkill('${esc(name)}','hover')" onmouseleave="previewHeroSkill('','leave')" onclick="previewHeroSkill('${esc(name)}','click')">
+  return `<button type="button" class="hero-skill-card ${kindCls(k)} ${pinned?'active':''}" data-skill="${esc(name)}" onclick="previewHeroSkill(this.dataset.skill,'click')">
    ${window.FedCombatFx?.art(name,k)||''}
    <div class="hsc-top">
     <div class="hsc-title"><span class="hsc-type">${esc(k)}</span><b>${esc(name)}</b></div>
@@ -1213,7 +1194,7 @@ function renderHeroSkillCards(h){
   </button>`
  }).join('')
  const initHtml=window._pinnedHeroSkill&&h.技能[window._pinnedHeroSkill]?buildSkillInspectorHtml(window._pinnedHeroSkill):''
- return `<div class="hero-skills-box"><div class="hero-skills-head"><span>专属战术技能卡（${entries.length}）</span><small>点击锁定</small></div><div class="hero-skill-deck">${cards}</div><div id="heroSkillInspector" class="hsc-inspector" ${initHtml?'':'hidden'}>${initHtml}</div></div>`
+ return `<div class="hero-skills-box"><div class="hero-skills-head"><span>战术卡（${entries.length}）</span><small>点击查看详情</small></div><div class="hero-skill-deck">${cards}</div><div id="heroSkillInspector" class="hsc-inspector" ${initHtml?'':'hidden'}>${initHtml}</div></div>`
 }
 function status(){
  const s=g.sd,h=s.主角,p=h.政治资源,w=s.世界状态
