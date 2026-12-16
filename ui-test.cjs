@@ -49,3 +49,8 @@ for(const id of ['tmArena','tmArtifacts','tmLab']){
  assert.ok(source.includes("$('#"+id+"').onclick"))
 }
 console.log('Title-only tools passed')
+context.g.sd.地方与部门票仓={甲:{席位:120,倾向:0}}
+assert.match(context.guideBanner(),/aria-valuenow="60"[\s\S]*还差 1 票/)
+context.g.sd.地方与部门票仓.甲.倾向=1
+assert.match(context.guideBanner(),/aria-valuenow="61"[\s\S]*预计过半/)
+assert.doesNotMatch(context.guideBanner(),/表决通过/)

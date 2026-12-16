@@ -652,19 +652,6 @@ dialog:has(.tut-shell) section{height:100%;display:flex;flex-direction:column}
 @keyframes pulseDot{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(1.35);opacity:.65}}
 .pc-whisper-note{margin:6px 0;padding:7px 10px;background:#231b13;border:1px solid #d4a24c66;border-left:3px solid #e0a94f;border-radius:3px;font-size:12px;line-height:1.55;color:#eddcb8}
 .pc-whisper-note span{display:inline-block;padding:1px 6px;margin-right:6px;background:#3a2712;color:#f3cb7a;border-radius:2px;font:700 10.5px var(--serif)}
-.whisper-strip,.map-alert-strip,.bridge-strip{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:7px 0;padding:8px 12px;border-radius:3px;font-size:12.5px;line-height:1.5}
-.whisper-strip{background:linear-gradient(135deg,#211c14,#14171a);border:1px solid #d4a24c55;border-left:3px solid #e0ad53;color:#e7d9bc}
-.whisper-strip b{color:#f6d99a}
-.ws-tag,.ma-tag{display:inline-block;padding:1px 6px;margin-right:6px;border-radius:2px;font:700 10.5px/1.35 Consolas,monospace;letter-spacing:.04em}
-.ws-tag{background:#342712;color:#f5cd78;border:1px solid #d4a24c66}
-.map-alert-strip{background:linear-gradient(135deg,#241615,#14181b);border:1px solid #c94c4055;border-left:3px solid #d95244;color:#e6d4cb}
-.map-alert-strip b{color:#ffd8cc}
-.map-alert-strip small{display:block;color:#b8aba0;font-size:11.5px;margin-top:2px}
-.ma-tag{background:#3a1614;color:#ff9c92;border:1px solid #d9524477}
-.bridge-strip{background:#121a1e;border:1px solid #59858d55;border-left:3px solid #75b4bf;color:#cfe2e6}
-.bridge-btns{display:flex;gap:6px;flex-wrap:wrap}
-.bridge-btns button{padding:4px 9px;font-size:11.8px;background:#19262c;border-color:#689ea866;color:#def0f4}
-.bridge-btns button:hover{background:#233740;border-color:#88c5d0}
 .dossier-quick-bar{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin:6px 0 8px;padding:7px 10px;background:#15181a;border:1px dashed #d4a24c48;border-radius:3px;font-size:12px;color:#cbbda3}
 .dq-btn{display:inline-flex;align-items:center;gap:6px;padding:4px 9px!important;background:#201b14!important;border:1px solid #d4a24c66!important;border-radius:3px!important;color:#f3e2be!important;font-size:12px!important}
 .dq-btn:hover{background:#2e2418!important;border-color:#e8be6c!important}
@@ -1193,3 +1180,56 @@ body.title-menu main{width:100%;max-width:none;margin:0;padding:0}
 .attribute-grid>div{display:flex;align-items:center;gap:3px;flex-wrap:wrap;padding:5px 7px;background:#11181cb3;border:1px solid #b9c8d018;border-radius:3px;font-size:12px;line-height:1.3;color:#c6cacc}
 .attribute-grid b{margin-left:auto;color:#f3d9a7;font:700 14px/1.2 Consolas,monospace}
 .attribute-grid .stat-plus{font-size:11px;margin-left:auto}
+
+/* Plenum forecast and executive brief */
+#guideBanner .gb-compact-row{gap:10px 20px}
+.mandate{flex:1 1 400px;min-width:0;max-width:640px}
+.mandate-goals{display:flex;justify-content:space-between;gap:10px;color:#d9d5c9;font:12px/1.5 var(--sans)}
+.mandate-goals span+span{text-align:center}
+.mandate-goals span:last-child{text-align:right}
+.mandate-track{position:relative;height:7px;margin-top:7px;border-radius:4px;background:#373b3b;box-shadow:inset 0 1px 3px #0006;overflow:hidden}
+.mandate-track i{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,#987044,#e9bd77 80%,#ffe4a7);box-shadow:0 0 8px #e2b77588}
+.mandate-track:after{content:'';position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 calc(10% - 1px),#17191b70 calc(10% - 1px) 10%)}
+.mandate-count{font-size:12px;color:#cbc9bf;white-space:nowrap}
+.mandate-count b{font:700 20px/1.2 Consolas,monospace;color:#f0cd90;vertical-align:middle}
+.mandate-count span{margin-left:8px;color:#d8b880}
+#choice>.between:first-child{gap:8px;flex-wrap:wrap}
+#choice .ap-pill-badge{background:none;border:none;padding:0;font-size:13px;color:#e9c78d}
+.order-brief{margin:10px 0 14px;border-block:1px solid #bfa97945;background:#10141659;color:#dedbd1}
+.order-row{display:grid;grid-template-columns:5em minmax(0,1fr) 7em;gap:12px;align-items:center;padding:12px;font:13px/1.55 var(--sans)}
+.order-row+.order-row{border-top:1px solid #ffffff16}
+.order-label{color:#d6b77e;font-size:12px;letter-spacing:.06em}
+.order-text{min-width:0;overflow-wrap:anywhere}
+.order-text b{font-weight:600;color:#ede8da}
+.order-text p,.brief-full summary{margin:2px 0 0;font:13px/1.55 var(--sans);color:#b7beba}
+.order-text .brief-full{margin:0;padding:0;background:none;border:none;box-shadow:none}
+.brief-full summary{display:flex;gap:6px;align-items:center;list-style:none}
+.brief-full summary span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.brief-full summary em{font:12px var(--sans);color:#d7b783;flex:none}
+.brief-full[open] summary span,.brief-full[open] summary em{display:none}
+.brief-full[open] summary:after{content:'收起全文';color:#d7b783;font-size:12px}
+.order-options{display:flex;flex-wrap:wrap;gap:6px}
+.order-brief button{background:#23292b;border:1px solid #ffffff26;box-shadow:none;color:#e0ddd3;padding:7px 10px;font:12px/1.5 var(--sans);border-radius:3px;white-space:normal}
+.order-brief button:hover,.order-brief button:focus-visible{border-color:#dbb77a;background:#322d24;color:#fff0cc}
+.order-brief small{font:11px/1.4 var(--sans);color:#b9b8ad;text-align:center}
+.order-options small{margin-left:5px}
+@media(max-width:760px){
+ #guideBanner .gb-compact-row{gap:7px}
+ .mandate{flex-basis:100%;max-width:none}
+ .mandate-goals{font-size:11px;gap:6px;align-items:end}
+ .mandate-goals span{flex:1;text-wrap:balance}
+ .order-row{grid-template-columns:1fr auto;gap:5px 10px;padding:10px}
+ .order-row>button,.order-row>small{grid-area:1/2}
+ .order-text,.order-options{grid-column:1/-1;grid-row:2}
+ .order-options button{flex:1;padding:7px 3px}
+ .order-options small{display:block;margin:0}
+}
+.mandate-track:before{content:'';position:absolute;z-index:1;inset:0 auto 0 calc(61 / 120 * 100%);width:2px;background:#fff1cb;box-shadow:0 0 0 1px #4b3923}
+.order-subject{display:inline-block;max-width:100%}
+@media(max-width:480px){
+ #guideBanner{padding:9px 8px}
+ #guideBanner .gb-ico-btn{padding:4px 6px}
+ .mandate-count{font-size:11px}
+ .mandate-count span{margin-left:3px}
+ .mandate-count b{font-size:16px}
+}

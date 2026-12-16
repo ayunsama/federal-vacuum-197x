@@ -885,19 +885,27 @@ function guideBanner(){
  let hidden=false
  try{hidden=localStorage.getItem('fed197x_guide_hide')==='1'}catch{}
  if(hidden)return ''
+ const estimate=Object.values(g.sd.地方与部门票仓||{}).reduce((sum,v)=>sum+blocSupport(v),0)
  return `<section class="guide-banner compact-guide" id="guideBanner">
   <div class="gb-compact-row">
-   <div class="gb-pills" aria-label="主要目标">
-    <span class="gb-dot ${!g.auth?'now':''}">1 调查老书记之死</span>
-    <span class="gb-dot ${g.auth?'done':''}">${g.auth?'✓':'2'} 获得主席团授权</span>
-    <span class="gb-dot ${g.ratified?'done':g.auth?'now':''}">${g.ratified?'✓':'3'} 获得61票过半上位</span>
+   <div class="mandate">
+    <div class="mandate-goals"><span>调查老书记之死</span><span>${g.auth?'已获得主席团授权':'待获得主席团授权'}</span><span>获得61票过半上位</span></div>
+    <div class="mandate-track" role="progressbar" aria-label="全会预计赞成票，61 票过半" aria-valuemin="0" aria-valuemax="120" aria-valuenow="${Math.min(120,estimate)}">
+     <i style="width:${Math.min(100,estimate/120*100)}%"></i>
+    </div>
    </div>
+   <div class="mandate-count">预计赞成 <b>${estimate}</b> / 120 席 <span>${g.ratified?'表决通过':estimate>=61?'预计过半':'还差 '+(61-estimate)+' 票'}</span></div>
    <div class="gb-btns">
     <button type="button" class="gb-ico-btn" onclick="openTutorial(0)" title="打开图解新手指南">？指南</button>
     <button type="button" class="gb-ico-btn" id="hideGuide" title="收起顶部向导">×</button>
    </div>
   </div>
  </section>`
+}
+
+function blocSupport(v){
+ const seats=Number(v.席位)||0,tend=Number(v.倾向)||0
+ return Math.round(seats*Math.max(.05,Math.min(.95,(tend+50)/100)))
 }
 
 function formatArchiveBody(item){
@@ -1201,7 +1209,7 @@ function stampSvg(kind){
 }
 function clientVersion(){
  const host={'web-static':'网页端','exe-standalone':'单文件 EXE','node-local':'本地 Node.js 服务'}
- return 'UI 2026.12.17-F · '+(host[data.hostMode]||'未知运行方式')
+ return 'UI 2026.12.17-G · '+(host[data.hostMode]||'未知运行方式')
 }
 function renderTitleMenu(){
  document.body.classList.add('title-menu')
@@ -1299,7 +1307,7 @@ function renderBlocsPanel(blocs){
  const rows=entries.map(([k,v])=>{
   const seats=Number(v.席位)||0,tend=Number(v.倾向)||0
   total+=seats
-  const py=Math.round(seats*Math.max(.05,Math.min(.95,(tend+50)/100)))
+  const py=blocSupport(v)
   est+=py
   const cls=tend>=15?'good':tend<=-15?'bad':'warn'
   const w=Math.min(50,Math.abs(tend)/2)
@@ -2521,19 +2529,41 @@ function play(i=g.log.length-1){
  const storyArt=!past?detectStoryArtifact(v,g):null
  const storyArtStrip=storyArt?`<div class="story-artifact-strip"><div><span class="sa-tag">3D 现场实物</span><b>${esc(storyArt.label)}</b><small>${esc(storyArt.hint)}</small></div><button type="button" id="openStoryArtBtn">3D 拆封与互动 →</button></div>`:''
  const topCall=!past&&!g.end&&unreadCalls.length?unreadCalls[0]:null
- const topCallObj=topCall?(data.people.find(p=>p.姓名===topCall.who)||{id:'gregory'}):null
  const topWhisper=!past&&!g.end&&!topCall&&whispers.length?whispers[0]:null
- const whisperStrip=topCall
-  ?`<div class="incoming-call-strip"><div class="ic-left">${img(topCallObj.id)}<div><div><span class="ic-tag">${ico('phone')}红机加密来电 · ${esc(topCall.tag||'主动联络')}</span><b>${esc(topCall.who)}</b><small> · ${esc(topCall.via||'红机专线')}</small></div><p>“${esc(topCall.preview||'有要事需私下商议，请立刻接听加密红机。')}”</p></div></div><button type="button" class="red" id="openWhisperBtn" data-who="${esc(topCall.who)}">接听密电（0 AP）→</button></div>`
-  :topWhisper
-   ?`<div class="whisper-strip"><div><span class="ws-tag">${esc(topWhisper.tag)}</span><b>${esc(topWhisper.short)}私下传话：</b><span>${esc(topWhisper.text)}</span></div><button type="button" id="openWhisperBtn" data-who="${esc(topWhisper.who)}">密室接听 →</button></div>`
-   :''
- const mapAlerts=!past&&!g.end?(g.mapAlerts||[]):[]
- const topMapAlert=mapAlerts.length?mapAlerts[0]:null
- const mapAlertStrip=topMapAlert?`<div class="map-alert-strip"><div><span class="ma-tag">地方急电</span><b>${esc(topMapAlert.name)}（${topMapAlert.seats}席）· ${esc(topMapAlert.crisis)}</b><small>工人 ${topMapAlert.labor} / 铁路 ${topMapAlert.rail} · ${esc(topMapAlert.routeStatus||'')}</small></div><button type="button" id="openMapAlertBtn">查看联邦地图 →</button></div>`:''
- // 讨论轮→正式裁定桥接条：将刚结束的 0 AP 嘴炮博弈一键转为正式主席团决议或审查行动
+ const whisperStrip=(()=>{
+  const contact=topCall||topWhisper
+  if(!contact)return ''
+  const message=String(topCall?topCall.preview||'收到加密通话请求。':topWhisper.text||'')
+  const label=topCall?'红机来电':topWhisper.tag||'密信'
+  const sender=topCall?[topCall.who,topCall.tag,topCall.via].filter(Boolean).join(' · '):topWhisper.short
+  const body=message.length>64
+   ?`<details class="brief-full"><summary><span>${esc(message.slice(0,50))}…</span><em>全文</em></summary><p>${esc(message)}</p></details>`
+   :`<p>${esc(message)}</p>`
+  return `<div class="order-row">
+   <span class="order-label">${esc(label)}</span>
+   <div class="order-text"><b>${esc(sender)}</b>${body}</div>
+   <button type="button" id="openWhisperBtn" data-who="${esc(contact.who)}">${topCall?'接听 · 0 AP':'查看密信'}</button>
+  </div>`
+ })()
+ const regionAlert=!past&&!g.end?g.mapAlerts?.[0]:null
+ const mapAlertStrip=regionAlert?`<div class="order-row">
+  <span class="order-label">地方急电</span>
+  <div class="order-text"><b>${esc(regionAlert.name)}（${esc(regionAlert.seats)}席） <span class="order-subject">${esc(regionAlert.crisis)}</span></b>
+   <p>工人 ${esc(regionAlert.labor)}　铁路 ${esc(regionAlert.rail)}${regionAlert.routeStatus?'　'+esc(regionAlert.routeStatus):''}</p></div>
+  <button type="button" id="openMapAlertBtn">查看地图</button>
+ </div>`:''
  const lastDiscussText=v?.isDiscuss?String(v.action||'').replace(/^(?:前往[^\s]+\s*·\s*)?自由讨论\s+\S+\s*/,'').trim():''
- const bridgeStrip=!past&&!g.end&&v?.isDiscuss&&!pm&&!hasCrisis?`<div class="bridge-strip"><span>${ico('seal')}刚结束一轮现场议事（0 AP），可直接将当前交锋落地为正式规则裁定：</span><div class="bridge-btns"><button type="button" id="bridgeVoteBtn">提请主席团正式表决(1AP)</button><button type="button" id="bridgePurgeBtn">凭授权启动隔离审查(1AP)</button><button type="button" id="bridgeLobbyBtn">转正式游说/结盟(1AP)</button></div></div>`:''
+ const bridgeStrip=!past&&!g.end&&v?.isDiscuss&&!pm&&!hasCrisis?`<div class="order-row order-next">
+  <span class="order-label">议事结束</span>
+  <div class="order-options">
+   <button type="button" id="bridgeVoteBtn">主席团表决</button>
+   <button type="button" id="bridgePurgeBtn">隔离审查<small>${g.auth?'已授权':'需授权'}</small></button>
+   <button type="button" id="bridgeLobbyBtn">游说或结盟</button>
+  </div>
+  <small>每项 1 AP</small>
+ </div>`:''
+ const orderBrief=whisperStrip+mapAlertStrip+bridgeStrip
+
  // 议场快捷亮证按钮：在库未公开卷宗指向当前在任委员时直接亮出快捷徽章
  const curLoc=w.地点||'联邦大厦'
  const readyDossiers=!past&&!g.end?Object.entries(h.机密档案库||{}).filter(([,f])=>f&&!f.已使用&&!f.已销毁&&s.主席团成员[f.目标]?.状态==='在任').sort((a,b)=>((g.seats?.[b[1].目标]?.location===curLoc?1:0)-(g.seats?.[a[1].目标]?.location===curLoc?1:0))||((b[1].已核验?1:0)-(a[1].已核验?1:0))).slice(0,2):[]
@@ -2600,7 +2630,7 @@ function play(i=g.log.length-1){
   return `<button type="button" class="opt opt-card" data-k="${k}"><span class="opt-num">0${k+1}</span><span class="opt-body">${esc(bodyTxt)}</span><span class="opt-ap ${isZero?'free':''}">${esc(tagTxt)}</span></button>`
  }
  $('main').innerHTML=`${mobileHud}<div class="between rail"><div class="meta">档案 0${slot}　/　${esc(w.当前阶段)}　/　${past?'回看第 '+i+' 轮':'第 '+esc(g.turn)+' 轮'}</div><div class="rail-btns"><button onclick="play()">最新 · 第${esc(g.turn)}轮</button> ${undoBtn} ${privBtn} ${dirBtn} ${past||g.end?'':'<button class="red" onclick="document.getElementById(\'choice\').scrollIntoView({behavior:\'smooth\'})">下达指令 ↓</button>'}</div></div>${past?'':guideBanner()}${politicalTools()}<div class="two"><div>${report(v,past?null:g.wargameNodes)}
- ${past?'<button onclick="play()">返回最新进度</button>':g.end?renderEndingCard():`<section id="choice" class="box"><div class="between"><h2 class="inline-title">拟定${esc(deptLabel(h))}指令 ${helpBtn('turn_flow')}</h2><span class="ap-pill-badge">剩余 ${h.政治资源.AP.当前}/3 AP</span></div>${pdStrip}${vacBox}${storyArtStrip}${coupBox}${pmBox}${crisisBox}${whisperStrip}${mapAlertStrip}${bridgeStrip}<div class="opt-list">${v.options.map(renderOptBtn).join('')}</div><div class="core-grid icon-core-grid">${specialBtns}${CORE_QUICK_ACTIONS.map(([k,label,sub,tip,icon])=>`<button type="button" class="qa-pill icon-qa-pill" data-kind="${esc(k)}" title="${esc(tip)}">${HELP_TOPICS['action_'+k]?helpBtn('action_'+k,'qa-q'):''}<span class="qa-ico">${ico(icon)}</span><span class="qa-txt"><b>${esc(label)}</b><small>${esc(sub)}</small></span></button>`).join('')}</div>${dossierBar}<div class="text-wrap"><textarea id="text" rows="2" maxlength="1500" placeholder="点选上方建议选项，或直接手写指令…"></textarea><div class="text-counter" id="textCounter">0 / 1500 字</div></div><div class="row" id="args"></div><details id="advActions" class="adv-drawer"><summary>更多指令</summary><div class="adv-inner">${field('全部 28 项指令（已分组）',renderKindSelect(defaultKind))}</div></details><div id="actionPreview"></div><div class="between"><small>${data.config.mode==='demo'?'离线演示':'实时推演'} · 自动存档</small><button class="red" id="send">发起讨论（0 AP）→</button></div></section>`}</div>${status()}</div>
+ ${past?'<button onclick="play()">返回最新进度</button>':g.end?renderEndingCard():`<section id="choice" class="box"><div class="between"><h2 class="inline-title">拟定${esc(deptLabel(h))}指令 ${helpBtn('turn_flow')}</h2><span class="ap-pill-badge">剩余 ${h.政治资源.AP.当前} / ${h.政治资源.AP.上限||3} AP</span></div>${pdStrip}${vacBox}${storyArtStrip}${coupBox}${pmBox}${crisisBox}${orderBrief?`<div class="order-brief">${orderBrief}</div>`:''}<div class="opt-list">${v.options.map(renderOptBtn).join('')}</div><div class="core-grid icon-core-grid">${specialBtns}${CORE_QUICK_ACTIONS.map(([k,label,sub,tip,icon])=>`<button type="button" class="qa-pill icon-qa-pill" data-kind="${esc(k)}" title="${esc(tip)}">${HELP_TOPICS['action_'+k]?helpBtn('action_'+k,'qa-q'):''}<span class="qa-ico">${ico(icon)}</span><span class="qa-txt"><b>${esc(label)}</b><small>${esc(sub)}</small></span></button>`).join('')}</div>${dossierBar}<div class="text-wrap"><textarea id="text" rows="2" maxlength="1500" placeholder="点选上方建议选项，或直接手写指令…"></textarea><div class="text-counter" id="textCounter">0 / 1500 字</div></div><div class="row" id="args"></div><details id="advActions" class="adv-drawer"><summary>更多指令</summary><div class="adv-inner">${field('全部 28 项指令（已分组）',renderKindSelect(defaultKind))}</div></details><div id="actionPreview"></div><div class="between"><small>${data.config.mode==='demo'?'离线演示':'实时推演'} · 自动存档</small><button class="red" id="send">发起讨论（0 AP）→</button></div></section>`}</div>${status()}</div>
  <div id="statusBackdrop" class="status-backdrop" hidden onclick="toggleMobileStatusDrawer(false)"></div>
  ${past||g.end?'':`<div class="mobile-dock icon-dock"><button onclick="meeting()">${ico('council')}<span>会议</span></button><button onclick="$('#map').click()">${ico('map')}<span>地图</span></button><button onclick="network()">${ico('relations')}<span>关系</span></button><button onclick="vault()">${ico('dossier')}<span>卷宗</span></button><button class="red" onclick="toggleMobileStatusDrawer(true)">${ico('eye')}<span>局势</span></button></div>`}`
  window.toggleMobileStatusDrawer=(open)=>{
