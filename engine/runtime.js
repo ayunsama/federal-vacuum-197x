@@ -1,10 +1,10 @@
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
-    module.exports = factory(require('./atlas.js'), require('./factions.js'), require('./council.js'), require('./bridge.js'), require('./codex.js'))
+    module.exports = factory(require('./atlas.js'), require('./factions.js'), require('./council.js'), require('./bridge.js'), require('./codex.js'), require('./arena.js'))
   } else {
-    root.FedRuntime = factory(root.FedAtlas, root.FedFactions, root.FedCouncil, root.FedBridge, root.FedCodex)
+    root.FedRuntime = factory(root.FedAtlas, root.FedFactions, root.FedCouncil, root.FedBridge, root.FedCodex, root.FedArena)
   }
-})(typeof globalThis !== 'undefined' ? globalThis : this, function (atlas, factions, council, bridgeLib, codex) {
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (atlas, factions, council, bridgeLib, codex, arenaLib) {
   const DEFAULT_SCENES = [
     'broadcast_tower', 'capital_martial_law', 'cold_sea_strait', 'council_clash',
     'ending_exile', 'ending_iron_hand', 'ending_purged', 'ending_reform_pact',
@@ -583,6 +583,7 @@
         deptBonuses: g.deptBonuses || { attr: {}, six: {}, sources: {} },
         redBox: council.syncRedBox(g),
         broadcast: council.ensureBroadcast(g),
+        symView: arenaLib ? arenaLib.publicSymView(g) : null,
         broadcastPower: council.computeBroadcastPower(g),
         broadcastRoutes: council.BROADCAST_ROUTES,
         plenumPreview: council.previewPlenum(g),
@@ -1793,36 +1794,60 @@
       const pmCheckMsg = council.checkPendingMotion(g, tick)
       if (pmCheckMsg) receipts.push(pmCheckMsg)
       council.sync(g)
+      const isMulti = c.mode === 'multi' || c.mode === 'multi_sym'
+      const isMultiSym = c.mode === 'multi_sym'
+      if (isMultiSym && arenaLib) arenaLib.ensureSymSeats(g, names, c)
       const activeRivals = active.filter(n => m[n].状态 === '在任')
       const activeCrisis = !demo ? council.detectActiveCrisis(g) : null
       const decisions = []
-      const batchSize = c.mode === 'multi' ? 3 : activeRivals.length || 1
+      const batchSize = isMulti ? 3 : activeRivals.length || 1
       for (let idx = 0; idx < activeRivals.length; idx += batchSize) {
         const batch = activeRivals.slice(idx, idx + batchSize)
         const settledBatch = await Promise.all(batch.map(async n => {
-          const a = m[n], preferred = [0, 1, 2, 4, 3, 2, 0][names.indexOf(n)]
+          const seatIdx = names.indexOf(n)
+          const a = m[n], preferred = [0, 1, 2, 4, 3, 2, 0][seatIdx]
           const profile = council.privateView(g, n)
-          const fallback = { action: profile.trust < 0 ? '窃听挖料' : rand(3) ? plots[preferred] : pick(plots), bloc: rand(3) ? blocs[[0, 2, 1, 3, 0, 1, 4][names.indexOf(n)]] : pick(blocs), intent: profile.goal }
+          const fallback = { action: profile.trust < 0 ? '窃听挖料' : rand(3) ? plots[preferred] : pick(plots), bloc: rand(3) ? blocs[[0, 2, 1, 3, 0, 1, 4][seatIdx]] : pick(blocs), intent: profile.goal }
           let v = fallback
-          if (c.mode === 'multi') {
+          if (isMulti) {
+            const seatCfg = isMultiSym && arenaLib ? arenaLib.resolveSeatConfig(c, seatIdx, 0) : c
+            const symSeat = isMultiSym ? g.symSeats?.[n] : null
             const canFirefight = !!(activeCrisis && (g.rivalAP?.[n]?.cur ?? 0) > 0 && g.firefightPeriod !== w.治丧倒计时小时)
             const candidatePlots = canFirefight ? [...plots, '对口救火'] : plots
+            const symExtraRule = isMultiSym
+              ? '【多模型对称对抗模式已启用】你此刻拥有与主角对等的 3 点 AP、独立合法性、政治资本、军警控制、秘密资金与机密卷宗库！除常规字段外，还可额外返回可选字段：symAction（从"调查挖料"|"公开卷宗"|"暗中军推"|"资金运作"|"拉拢票仓"|""中选填，代表你本轮动用对称特权的高级行动）、target（目标委员全名或主角全名）、node（若选暗中军推则选"灰楼"|"联邦大厦"|"广播塔"|"电话总局"|"三号桥"）、whisperTo（可选向另一位在任委员发送的加密私信对象全名）、whisperMsg（30至80字加密私信内容，用于AI之间秘密串联、换票或联手倒敌）。'
+              : ''
             try {
-              const out = await llm(c, '扮演单一政敌，依据自己立场和有限情报作独立决定。结合个人记忆、与主角的单独密谈记忆与已生效主席团决议修正判断。本剧为 1974 年北美「新大陆联邦（首都华盛顿）」现代党政军背景，speech 与 judgment 严禁使用「诸侯」「进京」「入京」「京城」「朝堂」「藩镇」等中国古代封建词汇，请称「地方第一书记/地方代表/华盛顿/首都/赴首都」。' + (canFirefight ? '当前爆发国家紧急危机「' + activeCrisis.label + '」，你可结合自身性格与利益自主权衡：选择「对口救火」亲自消耗 1 AP 出手压危机并立功赚威信（失手会背责），或继续选择常规政斗行动坐观局势/趁火打劫。' : '') + '返回 {action,bloc,intent,judgment,speech,partner,move,location,proactiveCall}，partner选同僚关系中的一人，move从结盟、交易、密谋、背叛中选择，背叛需盟约，结盟需信任至少20，judgment是私下对玩家的评价，speech是30字内的本轮公开发言，不得泄露私下情报，location为本轮你在华盛顿的去向（若你尚在匹兹堡未抵华盛顿则保持原地），行动和票仓必须从候选选取，意图限50字。proactiveCall为纯可选项（绝大多数轮次请填 null 保持沉默，绝不硬塞；仅当你结合自身利益与局势，确实想主动拨通主角红机求结盟、串联倒敌或密室交易时，才填 {intent:"pact"|"coalition"|"deal",message:"80至200字第一人称纯对白来电（禁旁白括号引号）",terms:"20至50字拟定条件或盟约条款",mood:"2至4字神态"}）。', { 姓名: n, 当前地点: g.locations?.[n] || '联邦大厦', 合法地点: council.CAPITAL_LOCATIONS, 当前国家紧急危机: canFirefight ? { 危机: activeCrisis.label, 严重度: activeCrisis.level } : null, 已生效的主席团决议: g.resolutions || [], 我方所受程序约束: g.restraints?.[n] || null, 与主角是否已结盟: !!g.pacts?.[n], 同僚关系: factions.own(g, n), 独立记忆: profile, 与主角的单独密谈记忆_仅你我二人知情: g.privateMemories?.[n] || '', 本人: strip(W[901 + names.indexOf(n)]), 状态: a, 公开局势: forecast(g, kind === '议场发言' ? action : '未披露'), 上轮意图: g.minds[n], 候选: candidatePlots, 票仓: blocs }, true)
+              const out = await llm(seatCfg, '扮演单一政敌，依据自己立场和有限情报作独立决定。结合个人记忆、与主角的单独密谈记忆与已生效主席团决议修正判断。本剧为 1974 年北美「新大陆联邦（首都华盛顿）」现代党政军背景，speech 与 judgment 严禁使用「诸侯」「进京」「入京」「京城」「朝堂」「藩镇」等中国古代封建词汇，请称「地方第一书记/地方代表/华盛顿/首都/赴首都」。' + symExtraRule + (canFirefight ? '当前爆发国家紧急危机「' + activeCrisis.label + '」，你可结合自身性格与利益自主权衡：选择「对口救火」亲自消耗 1 AP 出手压危机并立功赚威信（失手会背责），或继续选择常规政斗行动坐观局势/趁火打劫。' : '') + '返回 {action,bloc,intent,judgment,speech,partner,move,location,proactiveCall' + (isMultiSym ? ',symAction,target,node,whisperTo,whisperMsg' : '') + '}，partner选同僚关系中的一人，move从结盟、交易、密谋、背叛中选择，背叛需盟约，结盟需信任至少20，judgment是私下对玩家的评价，speech是30字内的本轮公开发言，不得泄露私下情报，location为本轮你在华盛顿的去向（若你尚在匹兹堡未抵华盛顿则保持原地），行动和票仓必须从候选选取，意图限50字。proactiveCall为纯可选项（绝大多数轮次请填 null 保持沉默，绝不硬塞；仅当你结合自身利益与局势，确实想主动拨通主角红机求结盟、串联倒敌或密室交易时，才填 {intent:"pact"|"coalition"|"deal",message:"80至200字第一人称纯对白来电（禁旁白括号引号）",terms:"20至50字拟定条件或盟约条款",mood:"2至4字神态"}）。', { 姓名: n, 当前地点: g.locations?.[n] || '联邦大厦', 合法地点: council.CAPITAL_LOCATIONS, 当前国家紧急危机: canFirefight ? { 危机: activeCrisis.label, 严重度: activeCrisis.level } : null, 已生效的主席团决议: g.resolutions || [], 我方所受程序约束: g.restraints?.[n] || null, 与主角是否已结盟: !!g.pacts?.[n], 同僚关系: factions.own(g, n), 独立记忆: profile, 与主角的单独密谈记忆_仅你我二人知情: g.privateMemories?.[n] || '', 本人: strip(W[901 + seatIdx]), 状态: a, 对称实权资源: symSeat ? { 剩余AP: symSeat.ap, 合法性: symSeat.legality, 政治资本: symSeat.capital, 军警控制: symSeat.security, 秘密资金: symSeat.funds, 已核验卷宗: (symSeat.dossiers || []).filter(d => !d.used).map(d => d.title + '(目标:' + d.target + ')') } : null, 公开局势: forecast(g, kind === '议场发言' ? action : '未披露'), 上轮意图: g.minds[n], 候选: candidatePlots, 票仓: blocs }, true)
               if (out && candidatePlots.includes(out.action) && blocs.includes(out.bloc)) v = out
             } catch {
               // 单个政敌接口触发限流/超时/JSON 异常时静默降级为本地规则决策，避免整轮雪崩
             }
           }
           g.minds[n] = String(v.intent || '').slice(0, 80)
-          const aiCall = (c.mode === 'multi' && v.proactiveCall && typeof v.proactiveCall === 'object') ? { ...v.proactiveCall, who: n } : null
-          return { n, pair: factions.proposal(g, n, v, rand), speech: typeof v.speech === 'string' ? v.speech.slice(0, 100) : '', judgment: typeof v.judgment === 'string' ? v.judgment.slice(0, 100) : '', action: v.action, bloc: v.bloc, location: typeof v.location === 'string' ? v.location : '', proactiveCall: aiCall, priority: rand(35) - profile.trust / 3 + a.阴谋进度 / 4 - a.对玩家态度 / 3 }
+          const aiCall = (isMulti && v.proactiveCall && typeof v.proactiveCall === 'object') ? { ...v.proactiveCall, who: n } : null
+          return {
+            n,
+            pair: factions.proposal(g, n, v, rand),
+            speech: typeof v.speech === 'string' ? v.speech.slice(0, 100) : '',
+            judgment: typeof v.judgment === 'string' ? v.judgment.slice(0, 100) : '',
+            action: v.action,
+            bloc: v.bloc,
+            location: typeof v.location === 'string' ? v.location : '',
+            proactiveCall: aiCall,
+            symAction: isMultiSym && typeof v.symAction === 'string' ? v.symAction : '',
+            target: isMultiSym && typeof v.target === 'string' ? v.target : '',
+            node: isMultiSym && typeof v.node === 'string' ? v.node : '',
+            whisperTo: isMultiSym && typeof v.whisperTo === 'string' ? v.whisperTo : '',
+            whisperMsg: isMultiSym && typeof v.whisperMsg === 'string' ? v.whisperMsg : '',
+            priority: rand(35) - profile.trust / 3 + a.阴谋进度 / 4 - a.对玩家态度 / 3
+          }
         }))
         decisions.push(...settledBatch)
       }
       decisions.sort((a, b) => b.priority - a.priority)
       // 多代理与单模型模式下，均由 AI 结合人设与上下文自主决定是否出手救火（纯本地演示模式不自动代劳）
-      if (c.mode === 'multi') {
+      if (isMulti) {
         const volunteer = decisions.find(v => v.action === '对口救火' && (g.rivalAP?.[v.n]?.cur ?? 0) > 0)
         if (volunteer) {
           const ff = council.runCrisisFirefighting(g, names, rand, volunteer.n)
@@ -1883,6 +1908,22 @@
         }
         if (v.leaked) m[v.n].当前动向 = '行动暴露 · ' + v.action
       }
+      // 多模型对称对抗模式：结算政敌的对称高级特权（卷宗/军推/资金/票仓与AI间加密私信）
+      if (isMultiSym && arenaLib) {
+        const playerHasMgb = h.姓名 === '露西娅·凯恩' || g.departments?.mgb?.holder === h.姓名 || !!g.recruitedPawns?.['沃尔特·芬奇']
+        for (const v of decisions.slice(0, tick ? 3 : 2)) {
+          if (v.symAction && (g.rivalAP?.[v.n]?.cur ?? 0) > 0) {
+            if (council.spendRivalAP(g, v.n, 1)) {
+              arenaLib.applySymmetricRivalAction(g, v.n, v, rand, receipts)
+            }
+          }
+          if (v.whisperTo && v.whisperMsg && v.whisperTo !== v.n) {
+            const intercepted = playerHasMgb && rand(100) < 42
+            arenaLib.recordSymWhisper(g, v.n, v.whisperTo, v.whisperMsg, intercepted, receipts)
+          }
+        }
+        arenaLib.ensureSymSeats(g, names, c)
+      }
       const contacts = factions.settle(g, decisions, rand)
       for (const x of contacts.filter(x => x.known)) receipts.push('主席团动态 · ' + x.n + ' → ' + x.b + ' · ' + x.action + ' · ' + x.detail)
       const locAlerts = council.updateLocations(g, names, decisions, kind, tick)
@@ -1910,7 +1951,7 @@
       }
       // 多代理模式下，若某位委员 AI 自主决定发起红机来电，则由引擎合规落盘（纯 AI 可选项，规则引擎绝不强制触发）
       let multiCallApplied = false
-      if (c.mode === 'multi') {
+      if (isMulti) {
         const aiCallCand = decisions.find(d => d.proactiveCall && typeof d.proactiveCall === 'object')
         if (aiCallCand) {
           multiCallApplied = !!applyAiProactiveCall(g, aiCallCand.proactiveCall, receipts)
@@ -3065,8 +3106,38 @@
       return g
     }
 
+    function arenaStart(optsArg, c) {
+      check(!!arenaLib, '锦标赛引擎模块未加载')
+      return arenaLib.createArenaMatch(optsArg || {}, c || {}, rand)
+    }
+
+    async function arenaStep(match, c) {
+      check(!!arenaLib, '锦标赛引擎模块未加载')
+      check(match && Array.isArray(match.seats), '当前没有进行中的 AI 锦标赛对局')
+      return await arenaLib.stepArenaTurn(match, c || {}, { llm, rand, eraRule: ERA_SPEECH_IRON_RULE })
+    }
+
+    function arenaInject(match, ev) {
+      check(!!arenaLib, '锦标赛引擎模块未加载')
+      check(match && Array.isArray(match.seats), '当前没有进行中的 AI 锦标赛对局')
+      return arenaLib.injectArenaEvent(match, ev)
+    }
+
+    function arenaStandings(history) {
+      return arenaLib ? arenaLib.computeTournamentStandings(history || []) : []
+    }
+
+    function arenaExportMd(match) {
+      return arenaLib ? arenaLib.exportArenaMarkdown(match) : ''
+    }
+
     return {
       start, view, preview, turn, undo, directorChat, privateChat, signDispatch, execFunds, generateEpilogueChapter, llm, llmProse, listModels, check, normalizeSave, initPayload,
+      arenaStart, arenaStep, arenaInject, arenaStandings, arenaExportMd,
+      arenaSeatMeta: arenaLib?.SEAT_META || [],
+      normalizeSeatModels: (...a) => arenaLib ? arenaLib.normalizeSeatModels(...a) : [],
+      sanitizeSeatModelsPublic: (...a) => arenaLib ? arenaLib.sanitizeSeatModelsPublic(...a) : [],
+      resolveSeatConfig: (...a) => arenaLib ? arenaLib.resolveSeatConfig(...a) : a[0],
       ensureCommit: g => { council.ensure(g, names); g.worldVersion = 4; g.id = uuid(); return g },
       slotSummary: g => g ? g.sd.主角.姓名 + ' · 第' + g.sd.世界状态.天数 + '天 · ' + g.turn + '轮' : '空白'
     }
