@@ -277,7 +277,7 @@
     ]
     const NPC_SPEECH_RULE = '【全员对话气泡铁律】不仅主席团七席，凡是 18 位中枢配角（霍普金斯/芬奇/曼宁/道尔/温斯顿/克鲁格/哈特曼/斯特林/瓦尔德斯/米勒/范德堡/科瓦尔斯基/哈兰/帕克/索科洛夫/布鲁克斯/克罗斯/韦伯）以及任何副手、秘书、警卫军官、保健医生、工人代表开口说话，均必须使用 {角色名}：<头像代号|神态>台词</头像代号> 独立气泡格式（优先使用对应配角代号，临时角色按身份使用 aide/guard/doctor/worker），禁止把重要配角台词混写在普通旁白段里。'
     const ERA_SPEECH_IRON_RULE = '【1974 北美联邦用语铁律】故事背景为 1974 年北美冷战体制的「新大陆联邦（首都华盛顿）」，所有人物对白、公文、发言与叙事必须严格使用现代党政军政治术语：称首都为「华盛顿 / 首都 / 中枢」，称地方首脑为「地方第一书记 / 共和国书记 / 地方大员 / 地方代表 / 工业区负责人」，称赶往首都为「赶赴华盛顿 / 抵达华盛顿 / 进驻首都」。数据结构中的「地方工业诸侯」仅为系统分类代号，严禁任何角色在口头对白、公开发言或决议正文里说出「诸侯」「进京」「入京」「抵京」「京城」「朝堂」「藩镇」「封疆大吏」「本座」「登基」等中国古代宫斗或封建王朝词汇！'
-    const actions = '自由讨论 应对危机 表决政敌议案 人事任命 启封红匣子 全国讲话 自由行动 议场发言 游说委员 起草修正案 拉拢票仓 争取地方 地方稳控 缔结同盟 交易卷宗 核验卷宗 销毁卷宗 调查政敌 接触配角 公开卷宗 主席团表决 全会表决 隔离审查 缓和局势 西欧贷款 安抚工潮 白令海威慑 技能 先攻 恢复 军推 休整'.split(' ')
+    const actions = '自由讨论 应对危机 表决政敌议案 人事任命 启封红匣子 全国讲话 雇佣暗桩 销毁密电 自由行动 议场发言 游说委员 起草修正案 拉拢票仓 争取地方 地方稳控 缔结同盟 交易卷宗 核验卷宗 销毁卷宗 调查政敌 接触配角 公开卷宗 主席团表决 全会表决 隔离审查 缓和局势 西欧贷款 安抚工潮 白令海威慑 技能 先攻 恢复 军推 休整'.split(' ')
     const SCENE_PLACES = {
       '一号官邸': 'werner_death',
       '联邦大厦': 'federal_hall',
@@ -969,7 +969,7 @@
         events.push(...a.events); return a.events.at(-1)
       }
       const NO_CHOICE_ENDING = '严禁在正文或 NPC 台词结尾让角色转向玩家发问“你打算先做A还是先做B / 接下来怎么办 / 怎么选”；行动建议只放在 options 数组里，正文必须以冷峻的场景留白、物理细节、沉默对峙或人物单方表态收尾。'
-      const LOCATION_IRON_RULE = '【位置约束】人物行踪仅由本轮规则回执更新。异地角色只可通过电话、电报、委托或转述参与；不得自行安排抵达、离席、通行或改址，不返回 seatLocations。'
+      const LOCATION_IRON_RULE = '【位置约束】人物行踪仅由本轮规则回执更新。异地角色只可通过电话、电报、委托或转述参与，不得闪现抵达；凡「当前在场委员」中明确在场且同处一地者，必须写成面对面交谈、递送文件或现场眼神交锋，严禁写成通过红机或电话连线！不返回 seatLocations。'
 
       const RESOLUTION_IRON_RULE = '【主席团决议效力铁律】「已生效的主席团决议」与「受程序约束的委员与禁令」是经主席团法定多数通过的硬性决议，剧情与各人行为必须正视并体现其约束力（遵守、借此施压或冒着违宪曝光的风险绕开，绝不可无视）。'
       const MEMORY_RULE = 'memory 为 800 至 1200 字结构化长摘要，严禁随意删去前文关键事件、私下承诺、人物行踪与未回收伏笔；请按【重大节点】【各人态度与密约】【已露线索与伏笔】【当下焦点】四段增量更新。'
@@ -1209,7 +1209,7 @@
             ? '当前为【多人议事讨论轮（0 AP）】，只有「当前在场委员」可直接面对面交谈与互相插话，绝不可让「不在场委员」闪现进屋。'
             : targetAway
               ? '当前为【跨地红机通话轮（0 AP）】，玩家在「' + w.地点 + '」，对方「' + who + '」身处「' + targetLoc + '」，双方必须通过红色加密专线电话或电报交谈，严禁写成面对面同处一室。'
-              : '当前为【场景与交谈轮（0 AP）】，玩家与「' + who + '」同处「' + w.地点 + '」面对面交谈，同场其余委员也可自然呼应。'
+              : '当前为【场景与交谈轮（0 AP）】，玩家与「' + who + '」同处「' + w.地点 + '」面对面交谈，严禁写成使用红机、专线电话或电报联络；同场其余委员也可自然现场插话。'
           const v = await narrate(g,c, '你是联邦真空叙事导演。' + discussRule + (moved ? '玩家本轮刚动身前往「' + place + '」。' : '') + '本轮时间不会推进、不消耗 AP。请根据当前地点、在场角色人设、公开口风、私下关系与近期剧情，写出 400 至 750 字的细腻场景与对话交锋。严格不编造已发生的表决/抓捕/时间推进结果、不泄露未被发现的绝密；若玩家发言切实切中某位在场委员的利益或激怒对方，可在 attitudeShifts 中给出该委员 -3 到 +3 的小幅态度变化。' + LOCATION_IRON_RULE + RESOLUTION_IRON_RULE + NPC_SPEECH_RULE + NO_CHOICE_ENDING + MEMORY_RULE + '输出 {title,body,options,cg,location,attitudeShifts,memory,mood,dispatch}。角色对白格式为{角色全名}：<头像代号|神态>台词</头像代号>；options 为 4 条可继续追问或转入正式行动的建议。' + styles.join('\n'), {
             当前地点: w.地点, 本轮是否移动: moved, 讨论范围: isGroupDiscuss ? '全体在场委员（多人议事）' : who + (targetAway ? '（异地红机通话）' : '（同场面谈）'),
             当前在场委员: presence.here, 不在场委员与真实所在地点: presence.away,
@@ -1256,12 +1256,66 @@
         g._history = [...prevHistory, preTurnSnapshot].slice(-MAX_HISTORY)
         return g
       }
+      if (kind === '雇佣暗桩' || kind === '销毁密电') {
+        const fundOp = kind === '雇佣暗桩' ? 'hire_agents' : 'wipe_traces'
+        const beforeTrace = Number(s.境外态势?.通敌留痕 || 0)
+        const res = council.execFundOperation(g, fundOp)
+        const clockShift = nudgeDiscussClock(w)
+        const receipts = ['【秘密经费调拨 · 0 AP】' + res.title + (clockShift ? ' · 微时钟 ' + clockShift : ''), ...res.notes]
+        guard(s)
+        g.turn++
+        council.sync(g)
+        council.syncWorldNarrativeState(g, names)
+        council.brief(g, kind)
+        const action = kind + (t ? ' ' + t : '')
+        let next = {
+          title: kind === '雇佣暗桩' ? '秘密调拨 · 发展外围暗桩' : '秘密销毁 · 抹除跨境密电',
+          body: '<content>【' + res.title + '】\n\n' + res.summary + (t ? '\n\n你向亲信副手压低声音补了一句具体指令：“' + t + '”' : '') + '\n\n（本次地下暗线调拨未消耗行动点，未推进 6 小时大时段时钟。）</content>',
+          options: kind === '雇佣暗桩' ? [
+            '借新增外围线人暗中调查政敌动向（调查 · 1 AP）',
+            '前往主席团会议厅与同僚面对面交锋（讨论 · 0 AP）',
+            '乘军警控制度上升试探孤立高危对手（行动 · 1 AP）',
+            '打开首都军推或卷宗档案核对后续部署（0 AP）'
+          ] : [
+            '继续在会前拉拢动摇票仓或地方代表团（行动 · 1 AP）',
+            '打开红机私聊试探亲西欧/中间派委员态度（0 AP）',
+            '借干净履历发起主席团议程表决（行动 · 1 AP）',
+            '调查政敌反制外部舆论借题发挥（行动 · 1 AP）'
+          ],
+          cg: pickAntiRepeatCg(g, kind === '雇佣暗桩' ? 'gray_house' : 'secret_dossier', SCENE_PLACES[w.地点])
+        }
+        if (!demo) {
+          const styles = bridge.styles(c, rand)
+          const presence = council.presenceMap(g, names)
+          const v = await narrate(g, c, '你是联邦真空叙事导演。玩家刚刚动用秘密资金在暗中完成了一次 0 AP 专业暗线操作「' + res.title + '」（不消耗行动点、不推进 6 小时大时段，全程绝密，主席团同僚不知晓具体经费流向）。严格按结算回执写出 280 至 520 字的冷峻幕后行动场景与副手回报（禁止编造额外数值变动）。' + LOCATION_IRON_RULE + RESOLUTION_IRON_RULE + NPC_SPEECH_RULE + NO_CHOICE_ENDING + MEMORY_RULE + '输出 {title,body,options,cg,location,memory,mood,dispatch}。role 对白格式为{角色名}：<头像代号|神态>台词</头像代号>。' + styles.join('\n'), {
+            当前地点: w.地点, 操作: res.title, 回执明细: res.notes, 行动摘要: res.summary, 玩家补充要求: t || '按常规绝密预案落实',
+            当前在场委员: presence.here, 人物与副手代号: actorDirectory, 身份: h, 近期: compactRecent(g.log.slice(-3)), 摘要: g.memory, 场景键: scenes
+          })
+          if (v?.body && parse(v.body).body) {
+            const parsed = parse(v.body)
+            g.memory = String(v.memory || g.memory).slice(0, 1800)
+            next = { ...parsed, title: String(v.title || next.title), options: Array.isArray(v.options) && v.options.length ? v.options.slice(0, 4).map(String) : next.options, cg: pickAntiRepeatCg(g, scenes.includes(v.cg) ? v.cg : parsed.cg, next.cg), mood: parsed.mood || String(v.mood || ''), dispatch: (parsed.dispatch.length ? parsed.dispatch : Array.isArray(v.dispatch) ? v.dispatch : []).slice(0, 2).map(String) }
+          }
+        } else {
+          next = { ...next, ...parse(next.body) }
+        }
+        const snapshot = resources(pr, w)
+        const changes = Object.entries(snapshot).filter(([k, v]) => v !== before[k]).map(([k, v]) => [k, v - before[k]])
+        const deltas = []
+        for (const [k, v] of Object.entries(snapshot)) if (v !== before[k]) deltas.push({ label: k, from: before[k], to: v, delta: v - before[k], reason: kind, category: 'resource' })
+        const afterTrace = Number(s.境外态势?.通敌留痕 || 0)
+        if (afterTrace !== beforeTrace) deltas.push({ label: '通敌留痕', from: beforeTrace, to: afterTrace, delta: afterTrace - beforeTrace, reason: kind, category: 'foreign' })
+        pushChronicle(kind, res.notes.join('，'))
+        g.log.push({ ...next, kind, isFundOp: true, action, location: w.地点, receipts, events: [], day: w.天数, time: w.时刻, changes, deltas })
+        g._history = [...prevHistory, preTurnSnapshot].slice(-MAX_HISTORY)
+        return g
+      }
       let classifiedNote = ''
       let resolvedFreeStat = ['意志', '手腕', '威望', '机密'].includes(b.stat) ? b.stat : ''
       let freePlan = null
       if (kind === '自由行动') {
         check(t, '请输入行动')
-        const actionOnlyList = actions.filter(a => !['自由讨论', '应对危机', '表决政敌议案'].includes(a))
+        const actionOnlyList = actions.filter(a => !['自由讨论', '应对危机', '表决政敌议案', '雇佣暗桩', '销毁密电'].includes(a))
         const unusedFiles = Object.keys(h.机密档案库 || {}).filter(x => !h.机密档案库[x].已使用 && !h.机密档案库[x].已销毁)
         const provNames = (g.provinces || []).map(p => p.name)
         const canRouteKind = (candKind, cand) => {
@@ -1324,7 +1378,7 @@
               '当 kind="自由行动" 时，必须填写：\n' +
               '- stat：手腕/威望/机密/意志 中最贴切的一项\n' +
               '- dcOffset：-2 到 +3 的整数难度微调（常规操作0，高风险/高收益奇谋+1至+2）\n' +
-              '- atomsSuccess：成功时执行的 1 至 5 个原子数组，每个原子为 {op, target, delta}，可用 op（共 24 种全沙盘原子）：\n' +
+              '- atomsSuccess：成功时执行的 1 至 5 个原子数组，每个原子为 {op, target, delta}，可用 op（共 26 种全沙盘原子）：\n' +
               '  【政敌与连线】\n' +
               '  * rival_prestige（目标委员威信，target=委员全名，delta -12到+10）\n' +
               '  * rival_scheme（目标委员阴谋进度，target=委员全名，delta -16到+10）\n' +
@@ -1339,6 +1393,8 @@
               '  * player_capital（我方政治资本，delta -8到+9）\n' +
               '  * player_security（我方军警控制，delta -8到+9，如安插暗桩/接管检查点）\n' +
               '  * player_funds（我方秘密资金，delta -10到+10，如暗中筹款或花钱做局）\n' +
+              '  * hire_agents（调动秘密资金雇佣外围暗桩与线人：若资金>=10且今日未用则 −10 秘资、军警控制 +7、紧张度 +2；否则常规渗透军警 +4，delta=1）\n' +
+              '  * wipe_traces（动用秘密资金销毁跨境密电消除通敌留痕：若留痕>0且秘资>=12则 −12 秘资、通敌留痕 −20、西欧渗透 −5；否则按现有资源折算消痕，delta=1）\n' +
               '  * player_hp（主角生命值，delta -6到+7，如紧急包扎/强心用药或冲突负伤）\n' +
               '  * player_stamina（主角体力，delta -6到+10，如咖啡提神休养）\n' +
               '  【卷宗、红匣子、调虎离山与议程】\n' +
@@ -1732,6 +1788,16 @@
                 ? [{ op: 'warzone_sabotage', target: hitNode, delta: -10 }, { op: 'player_security', delta: 5 }, { op: 'tension', delta: 4 }]
                 : [{ op: 'player_security', delta: -4 }, { op: 'tension', delta: 8 }, { op: 'player_legality', delta: -5 }]
             }
+            if (/销毁.*密电|抹除.*留痕|销毁.*电报|消痕|清理.*通敌/.test(t)) {
+              return isOk
+                ? [{ op: 'wipe_traces', delta: 1 }, ...(hitWho ? [{ op: 'rival_scheme', target: hitWho, delta: -6 }] : [])]
+                : [{ op: 'player_funds', delta: -5 }, { op: 'tension', delta: 4 }]
+            }
+            if (/雇佣.*暗桩|雇暗桩|外围.*暗桩|收买.*线人|安插.*眼线/.test(t)) {
+              return isOk
+                ? [{ op: 'hire_agents', delta: 1 }, ...(hitWho ? [{ op: 'rival_fear', target: hitWho, delta: 6 }] : [])]
+                : [{ op: 'player_funds', delta: -4 }, { op: 'tension', delta: 4 }]
+            }
             if (/搞钱|筹资|筹款|资金|经费|回扣|小金库|外汇|黑金|卖/.test(t)) {
               return isOk
                 ? [{ op: 'player_funds', delta: 9 }, { op: 'player_capital', delta: 3 }, { op: 'foreign', target: '西欧金融渗透', delta: 3 }]
@@ -1948,18 +2014,39 @@
                   atomNotes.push('顺带核实《' + fKey + '》（可信度 ' + fObj.可信度 + '%）')
                 }
               }
+            } else if (op === 'hire_agents' && succeeded) {
+              g.fundCooldowns ??= {}
+              if (g.fundCooldowns.hireDay !== w.天数 && (pr.秘密资金 || 0) >= 10) {
+                const fundRes = council.execFundOperation(g, 'hire_agents')
+                atomNotes.push('秘密招募暗桩（' + fundRes.notes.slice(0, 3).join('，') + '）')
+              } else {
+                const gain = g.fundCooldowns.hireDay === w.天数 ? 3 : 4
+                pr.军警控制 = Math.max(0, Math.min(100, (pr.军警控制 || 0) + gain))
+                w.局势紧张度 = Math.max(0, Math.min(100, (w.局势紧张度 || 0) + 1))
+                atomNotes.push((g.fundCooldowns.hireDay === w.天数 ? '今日外围暗桩已成建制，续接安插线人：' : '秘资不足转以常规渗透安插暗桩：') + '军警控制 +' + gain + '，紧张度 +1')
+              }
+            } else if (op === 'wipe_traces' && succeeded) {
+              s.境外态势 ??= {}
+              const curTrace = Number(s.境外态势.通敌留痕 || 0)
+              if (curTrace > 0 && (pr.秘密资金 || 0) >= 12) {
+                const fundRes = council.execFundOperation(g, 'wipe_traces')
+                atomNotes.push('暗线销毁密电（' + fundRes.notes.join('，') + '）')
+              } else if (curTrace > 0) {
+                const drop = Math.min(curTrace, 8)
+                s.境外态势.通敌留痕 = Math.max(0, curTrace - drop)
+                if ((pr.秘密资金 || 0) >= 4) pr.秘密资金 -= 4
+                atomNotes.push('应急抹除局部往来留痕：通敌留痕 −' + drop)
+              } else {
+                pr.合法性 = Math.min(100, (pr.合法性 || 0) + 3)
+                atomNotes.push('核查无线电归档确认清白（无通敌留痕，合法性 +3）')
+              }
             } else if (op === 'redbox_clue' && succeeded) {
-              const rb = council.ensureRedBox(g)
-              if (rb?.keys) {
-                const locked = Object.values(rb.keys).find(k => !k.owned)
-                if (locked) {
-                  locked.owned = true
-                  locked.source = '自由奇谋暗中截获口令密件'
-                  atomNotes.push('红匣子重大突破：掌握「' + locked.name + '」')
-                } else {
-                  pr.合法性 = Math.min(100, pr.合法性 + 5)
-                  atomNotes.push('核实红匣子三钥备妥（合法性 +5）')
-                }
+              const unlockedKey = council.unlockRedBoxKey(g, '自由奇谋暗中截获口令密件')
+              if (unlockedKey) {
+                atomNotes.push('红匣子重大突破：掌握「' + unlockedKey.name + '」')
+              } else {
+                pr.合法性 = Math.min(100, pr.合法性 + 5)
+                atomNotes.push('核实红匣子三钥备妥（合法性 +5）')
               }
             } else if (op === 'move_seat' && succeeded) {
               const [rawWho, rawPlace] = String(atom.target || '').split(/[|｜,，]/)

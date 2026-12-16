@@ -66,6 +66,34 @@ async function main(){
  await rt.llm({...config,model:'test',storyLimit:'5000'},'test',{})
  assert.equal(requests.at(-1).max_tokens,5000)
  assert.equal(requests.at(-1).reasoning_effort,undefined)
+ // 专业指令 0-AP 雇佣暗桩 / 销毁密电 & 原子规则 + 红匣子第一钥持久化回归
+ let kane=rt.start({mode:'preset',i:1})
+ assert.equal(rt.view(kane).redBox.ownedCount,1)
+ const sec0=kane.sd.主角.政治资源.军警控制, funds0=kane.sd.主角.政治资源.秘密资金, ap0=kane.sd.主角.政治资源.AP.当前
+ kane=await rt.turn(kane,{kind:'雇佣暗桩',text:'发展灰楼外围暗桩'},{...config,mode:'demo'})
+ assert.equal(kane.sd.主角.政治资源.AP.当前,ap0)
+ assert.equal(kane.sd.主角.政治资源.秘密资金,funds0-10)
+ assert.equal(kane.sd.主角.政治资源.军警控制,Math.min(100,sec0+7))
+ kane.sd.境外态势.通敌留痕=28
+ kane=await rt.turn(kane,{kind:'销毁密电',text:'焚毁拿骚跨境电报原件'},{...config,mode:'demo'})
+ assert.equal(kane.sd.主角.政治资源.AP.当前,ap0)
+ assert.equal(kane.sd.境外态势.通敌留痕,8)
+ // 自由行动（含 redbox_clue + hire_agents + wipe_traces）后钥匙状态同步持久化，不被 sync 洗回 false
+ kane.fundCooldowns.hireDay=0
+ kane.sd.主角.政治资源.秘密资金=30
+ replies=[
+  {kind:'自由行动',stat:'机密',dcOffset:-2,atomsSuccess:[{op:'redbox_clue',delta:1},{op:'hire_agents',delta:1},{op:'wipe_traces',delta:1}],atomsFail:[{op:'tension',delta:2}]},
+  {body:'克鲁格从老书记遗留密档夹中摸出主席团法统铜钥副本，并顺手清理了电报底单。',options:['一','二','三','四']}
+ ]
+ kane=await rt.turn(kane,{kind:'自由行动',who:'维多利亚·兰伯特',text:'趁乱截获红匣子第一钥线索，并雇暗桩销密电'},config)
+ assert.equal(kane.redBox.keys.presidium.owned,true)
+ assert.equal(kane.redBox.ownedCount,2)
+ const kaneView=rt.view(kane)
+ assert.equal(kaneView.redBox.keys.presidium.owned,true)
+ assert.equal(kaneView.redBox.ownedCount,2)
+ const undone=rt.undo(kane)
+ assert.equal(undone.redBox.keys.presidium.owned,false)
+ assert.equal(undone.redBox.ownedCount,1)
  console.log('PASS story continuity, model retry, privacy, evidence, undo and meeting')
 }
 main().catch(e=>{console.error(e);process.exitCode=1})

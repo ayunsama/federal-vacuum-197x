@@ -54,3 +54,8 @@ assert.match(context.guideBanner(),/aria-valuenow="60"[\s\S]*还差 1 票/)
 context.g.sd.地方与部门票仓.甲.倾向=1
 assert.match(context.guideBanner(),/aria-valuenow="61"[\s\S]*预计过半/)
 assert.doesNotMatch(context.guideBanner(),/表决通过/)
+assert.ok(source.includes("'雇佣暗桩'")&&source.includes("'销毁密电'"))
+assert.doesNotMatch(source,/<div class="fund-ops">/)
+assert.match(source,/全部 30 项专业指令/)
+assert.match(source,/手腕检定失败仍扣 5 政治资本/)
+console.log('Fund ops migration and UI regressions passed')
