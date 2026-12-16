@@ -157,7 +157,7 @@ const HELP_TOPICS={
    '盯紧右侧栏政敌最右边的红色进度条——一旦接近或超过 60%，立刻用「调查挖料」打断他的幕后布局。',
    '调查成功可挖出新卷宗入库，或揭开对手之间私下串联的隐蔽关系。'
   ],
-  tip:'千万别放任高阴谋的军警强硬派不管——就算你赢了中央全会，他们也可能半夜带兵掀桌子！'
+  tip:'军警强硬派的阴谋进度过高时，即使全会表决通过，仍可能发生政变。'
  },
  action_休整:{
   title:'休整（推进 6 小时）',
@@ -397,7 +397,7 @@ const TUTORIAL_STEPS=[
     cards:[
      ['剧情档案纸与平行密电','上方显示当前场景剧照、地点与时刻；正文用不同边框区分主席团七席、中枢配角与副手幕僚的对白；底部可展开「平行密电」读取仅玩家可见的暗线情报。'],
      ['书记处回执（可视化战报 + 通报卡）','右上角显示本轮 AP 消耗与资源变动；主体渲染 d20 检定条、双向先攻条、技能战报、军推拉锯卡与三色唱票条；下方分类呈现越权警报卡、主席团暗流卡及可展开的「原始掷骰与规则明细账本」。'],
-     ['拟定指令台（核心 6 键 + 28 项指令抽屉）','可直接点 01–04 剧情推荐选项自动填字，或点下方 6 个高频快捷按钮；底部「行动预览条」会实时提前告知本次操作的消耗、成功收益与失败/反噬风险；专业与掀桌指令收纳在「展开专业/掀桌指令」抽屉中。']
+     ['拟定指令台（核心 6 键 + 28 项指令抽屉）','可直接点 01–04 剧情推荐选项自动填字，或点下方 6 个高频快捷按钮；底部「行动预览条」会实时提前告知本次操作的消耗、成功收益与失败/反噬风险；其他指令收纳在「更多指令」抽屉中。']
     ]
    },
    {
@@ -429,7 +429,7 @@ const TUTORIAL_STEPS=[
     ]
    },
    {
-    heading:'二、强硬掀桌两大战术机关',
+    heading:'二、强制行动与战术交锋',
     cards:[
      ['6. 战术交锋（1v1 短兵相接面板）','当政治博弈撕破脸或进入近身对抗时打开。顶部可切换任意在任对手，直观对比双方 HP、体力 SP、防御、六维与敌方技能威胁；中央查看当前先攻对抗条，底部直接点击主角技能卡牌出招，或一键发动「抢占先攻」「战地整备」「双规隔离审查」。'],
      ['7. 首都军推（华盛顿 1:25000 平面 2D 作战沙盘）','高精度 2D 首都作战图，含灰楼、联邦大厦、广播塔、电话总局、三号桥五大战略防区、双河水系、北方干线铁路与 NATO 军事兵牌。支持图层开关、放大缩小与拖拽平移；点选防区并悬停「强攻夺点 / 切断补给 / 政治策反」可实时预演进攻/包抄/渗透箭头并一键下令。']
@@ -443,7 +443,7 @@ const TUTORIAL_STEPS=[
   sub:'全指令分类 · 消耗 · 适用时机',
   tag:'第五章 · 05 / 06 · 全部 28 项指令完整分类速查表',
   title:'28 个指令不用死记：按场景现查现用',
-  lead:'下方指令区默认展示最高频的 6 个快捷按钮，其余专业与掀桌指令全部归类收纳在「展开专业 / 掀桌指令」抽屉里。',
+  lead:'下方指令区默认展示最高频的 6 个快捷按钮，其余其他指令全部归类收纳在「更多指令」抽屉里。',
   sections:[
    {
     heading:'一、0 AP 即时反应与日常高频组',
@@ -453,12 +453,12 @@ const TUTORIAL_STEPS=[
     ]
    },
    {
-    heading:'二、议会、卷宗、地方与强硬掀桌组',
+    heading:'二、议会、卷宗、地方与强制行动',
     cards:[
      ['议会与票仓：起草修正案 / 缔结同盟 / 主席团表决 / 拉拢票仓 / 全会表决','修正案（5 政资）满足对方政治压力直接锁票，但可能惹恼其宿敌；缔结同盟（8–10 政资）签订限时盟约；主席团表决留空=主线授权，填字=自拟约束决议；拉拢票仓与全会表决用于决战 120 席。'],
      ['卷宗与暗线：核验卷宗 / 公开卷宗 / 交易卷宗 / 销毁卷宗 / 接触配角','拿到黑料先核验防伪造，真料可公开重创或私下交易换票，危险伪证可直接销毁降紧张度；接触配角可联络记者、医生、副官、警卫长等关键棋子获取暗线助力。'],
      ['地方与外交：争取地方 / 地方稳控 / 缓和局势 / 安抚工潮 / 西欧贷款 / 白令海威慑','争取地方拉代表团票数；地方稳控（5 政资）解除罢工/铁路危机；缓和局势与安抚工潮用于降温防失控；西欧贷款补充资金；白令海威慑可拉升军方倾向但推高紧张度。'],
-     ['强硬掀桌组：隔离审查 / 军推 / 技能 / 先攻 / 恢复','隔离审查：持有主席团授权或已核验实证可合法双规对手，无授权强抓将遭遇合法性 −14、紧张度 +14 反噬；军推：紧张度 ≥60 无反噬夺点，<60 强推触发政变冲击；先攻/技能/恢复用于 1v1 战术交锋。']
+     ['强制行动：隔离审查 / 军推 / 技能 / 先攻 / 恢复','隔离审查：持有主席团授权或已核验实证可合法双规对手，无授权强抓将遭遇合法性 −14、紧张度 +14 反噬；军推：紧张度 ≥60 无反噬夺点，<60 强推触发政变冲击；先攻/技能/恢复用于 1v1 战术交锋。']
     ]
    }
   ]
@@ -603,38 +603,18 @@ function renderKindSelect(selected='自由行动'){
  return `<select id="kind">${groupsHtml}${restHtml}</select>`
 }
 
-function nextStepHint(){
- const w=g.sd.世界状态,h=g.sd.主角
- const hasUnverified=Object.values(h.机密档案库||{}).some(f=>!f.已使用&&!f.已销毁&&!f.已核验)
- const crisis=(g.provinces||[]).find(p=>p.crisis&&p.crisis!=='局势暂稳'&&!/见效|恢复/.test(p.crisis))
- const highPlot=Object.entries(g.sd.主席团成员).find(([,m])=>m.状态==='在任'&&m.阴谋进度>=65)
- if(g.auth&&w.天数===7)return '决战窗口已开：确认 120 席预计 ≥ 61 票后，直接点「召开全会表决」！'
- if(g.turn===0)return '直接点下方 01–04 任一建议选项开局，或点「议事 / 拉拢」摸清口风。'
- if(highPlot)return '警报：'+highPlot[0].split('·').at(-1)+' 阴谋已达 '+highPlot[1].阴谋进度+'%，建议立刻点「调查」压制。'
- if(hasUnverified)return '手头有未核验卷宗，建议进「卷宗」先核验防伪造反噬。'
- if(crisis)return crisis.name+'出现「'+crisis.crisis+'」，可在「地图」点地方稳控。'
- if(!g.auth){
-  const allies=Object.values(g.sd.主席团成员).filter(m=>m.状态==='在任'&&m.对玩家态度>=15).length
-  if(allies>=3)return '已有 '+allies+' 位同僚倾向我方，可点「表决」冲击主席团授权。'
-  return '目标：拉拢同僚态度，攒够主席团过半授权。'
- }
- return '已获授权！多争取地方与票仓，第 7 天拿 61 票完成接班。'
-}
-
 function guideBanner(){
  if(g.end)return ''
  let hidden=false
  try{hidden=localStorage.getItem('fed197x_guide_hide')==='1'}catch{}
  if(hidden)return ''
- const s1=g.turn>0,s2=!!g.auth,s3=!!g.ratified
  return `<section class="guide-banner compact-guide" id="guideBanner">
   <div class="gb-compact-row">
-   <div class="gb-pills">
-    <span class="gb-dot ${s1?'done':'now'}">${s1?'✓':'1'} 摸底</span>
-    <span class="gb-dot ${s2?'done':s1?'now':''}">${s2?'✓':'2'} 拿授权</span>
-    <span class="gb-dot ${s3?'done':s2?'now':''}">${s3?'✓':'3'} 赢61票</span>
+   <div class="gb-pills" aria-label="主要目标">
+    <span class="gb-dot ${!g.auth?'now':''}">1 调查老书记之死</span>
+    <span class="gb-dot ${g.auth?'done':''}">${g.auth?'✓':'2'} 获得主席团授权</span>
+    <span class="gb-dot ${g.ratified?'done':g.auth?'now':''}">${g.ratified?'✓':'3'} 获得61票过半上位</span>
    </div>
-   <div class="gb-msg">${esc(nextStepHint())}</div>
    <div class="gb-btns">
     <button type="button" class="gb-ico-btn" onclick="openTutorial(0)" title="打开图解新手指南">？指南</button>
     <button type="button" class="gb-ico-btn" id="hideGuide" title="收起顶部向导">×</button>
@@ -942,11 +922,15 @@ function stampSvg(kind){
  const f=map[kind]||'stamp_secret'
  return `<img class="official-stamp" src="art197x/ui/${f}.svg" alt="${esc(kind)}">`
 }
+function clientVersion(){
+ const host={'web-static':'网页端','exe-standalone':'单文件 EXE','node-local':'本地 Node.js 服务'}
+ return 'UI 2026.12.17-D · '+(host[data.hostMode]||'未知运行方式')
+}
 function renderTitleMenu(){
  document.body.classList.add('title-menu')
  const firstSlot=data.slots.findIndex(n=>n&&n!=='空白')
  const hasSave=firstSlot>=0
- const activeSlot=hasSave?firstSlot+1:slot
+ const activeSlot=hasSave&&data.slots[slot-1]==='空白'?firstSlot+1:slot
  $('main').innerHTML=`<section class="title-stage" aria-label="联邦真空 197X 标题菜单">
   <div class="title-col">
    <img class="title-crest" src="img/ui/crest_emblem.jpg" alt="新大陆社会主义联邦国徽">
@@ -956,11 +940,15 @@ function renderTitleMenu(){
    <div class="title-nav">
     ${hasSave?`<button type="button" class="title-btn primary" id="tmContinue">继续执政<small>档案 0${activeSlot} · ${esc(data.slots[activeSlot-1])}</small></button>`:''}
     <button type="button" class="title-btn ${hasSave?'':'primary'}" id="tmNew">开始新局<small>进入中枢档案室 · 七席选角与入局签署</small></button>
-    <button type="button" class="title-btn" id="tmArena">AI 政治局锦标赛<small>七位独立 AI 模型对称博弈 · 第八导演上帝观战台</small></button>
     <button type="button" class="title-btn" id="tmBook">世界设定<small>1974 联邦政体、六席谱系与历史档案</small></button>
-    <button type="button" class="title-btn" id="tmArtifacts">3D 实物室<small>检视中枢案头七件绝密器物</small></button>
     <button type="button" class="title-btn" id="tmSettings">系统设置<small>模型接口、离线演示与语音配乐</small></button>
    </div>
+   <div class="title-extras" role="group" aria-label="扩展功能">
+    <button type="button" id="tmArena">AI 锦标赛</button>
+    <button type="button" id="tmArtifacts">3D 实物室</button>
+    <button type="button" id="tmLab">酒馆试算</button>
+   </div>
+   <small class="client-version">${esc(clientVersion())}</small>
   </div>
  </section>`
  if($('#tmContinue'))$('#tmContinue').onclick=()=>{slot=activeSlot;titleDismissed=true;document.body.classList.remove('title-menu');task(async()=>{g=await api('load');play()})}
@@ -968,6 +956,12 @@ function renderTitleMenu(){
  if($('#tmArena'))$('#tmArena').onclick=()=>{titleDismissed=true;document.body.classList.remove('title-menu');openArenaView()}
  $('#tmBook').onclick=()=>$('#book')?.click()
  $('#tmArtifacts').onclick=()=>window.FedGlbViewer?.openModal?.('red_box')
+ $('#tmLab').onclick=async()=>{
+  slot=activeSlot
+  let ready=false
+  await task(async()=>{g=hasSave?await api('load'):null;ready=true})
+  if(ready)openLab()
+ }
  $('#tmSettings').onclick=()=>$('#models')?.click()
 }
 async function home(skipTitle=false){
@@ -979,12 +973,13 @@ async function home(skipTitle=false){
  window.FedGlbViewer?.closeFocus?.()
  leaveDesk()
  if(!skipTitle&&!titleDismissed){renderTitleMenu();return}
- const hostBadge=data.hostMode==='web-static'?'网页直链引擎 · 浏览器存档':'本机服务 · 本地文件存档'
- $('main').innerHTML=`<div class="between top"><div><div class="meta">中央书记处　/　机密人事卷宗 · ${hostBadge}</div><h1>七日国丧 <i>谁将接掌联邦？</i></h1></div><div class="row tight">${sel('slot',data.slots.map((n,i)=>[i+1,'档案 0'+(i+1)+'　'+n]),slot)}<button id="load">继续本局 →</button><button id="exportSave" title="导出当前槽位存档 JSON">导出</button><button id="importSave" title="从 JSON 文件导入到当前槽位">导入</button><input id="importFile" type="file" accept=".json" hidden></div></div>
+ const hostBadge=clientVersion()+(data.hostMode==='web-static'?' · 浏览器存档':' · 本地文件存档')
+ $('main').innerHTML=`<div class="between top"><div><div class="meta">中央书记处　/　机密人事卷宗 · ${hostBadge}</div><h1>七日国丧 <i>谁将接掌联邦？</i></h1></div><div class="row tight"><button type="button" id="backToTitle">返回主标题</button>${sel('slot',data.slots.map((n,i)=>[i+1,'档案 0'+(i+1)+'　'+n]),slot)}<button id="load">继续本局 →</button><button id="exportSave" title="导出当前槽位存档 JSON">导出</button><button id="importSave" title="从 JSON 文件导入到当前槽位">导入</button><input id="importFile" type="file" accept=".json" hidden></div></div>
  <div class="desk"><section id="person"></section><section class="sign"><div class="meta">入局授权书　/　03 · 17</div><h2>签署任命</h2><p>1974 年，华盛顿。卡尔·维尔纳猝逝，遗嘱下落不明。争取主席团四票，在第七天赢得全会过半支持。</p>
  <div class="home-tut-row"><button type="button" id="homeTut">第一次玩？打开完整玩法与全界面指南 →</button></div>
  ${field('切入时间',sel('late',[['0','第一夜 · 死讯封锁'],['1','第三天 · 讣告公开']]))}${field('身份',sel('role',[['preset','原角色'],['inherit','自创 · 沿用能力'],['bureaucrat','自创 · 文官'],['officer','自创 · 军人'],['agent','自创 · 特工'],['worker','自创 · 工人']]))}<div hidden id="custom"><input id="name" placeholder="自创姓名"><input id="bio" placeholder="人物履历"></div><label><input id="hard" type="checkbox"> 政敌初始阴谋 +10</label><button class="red" id="launch">签署入局密令　 →</button></section></div>
  <div class="between roster"><h3>选择主席团席位</h3><small>07 名委员　/　120 席中央全会</small></div><div class="seats">${data.people.map((a,i)=>`<button data-i="${i}">${img(a.id,'')}<span>0${i+1}</span><b>${a.姓名.split('·')[1]}</b></button>`).join('')}</div>`
+ $('#backToTitle').onclick=()=>{titleDismissed=false;task(()=>home(false))}
  function slots(){slot=+val('slot');const empty=data.slots[slot-1]==='空白';$('#load').disabled=empty;$('#exportSave').disabled=empty}
  $('#slot').onchange=slots;slots()
  $('#load').onclick=()=>task(async()=>{g=await api('load');play()})
@@ -1167,7 +1162,7 @@ function buildSkillInspectorHtml(name){
   tags.push(`<span class="hsi-tag">恢复：${esc(sk.骰式||'1d6')} HP</span>`)
   effectTip='立即回复自身生命值，关键时刻保命防重伤。'
  }
- return `<div class="hsi-head"><b>${esc(name)}</b><small style="color:#b8aa90">${window._pinnedHeroSkill===name?'已锁定（再点收起）':'悬停预览 · 点击锁定'}</small></div>
+ return `${window.FedCombatFx?.art(name,kind)||''}<div class="hsi-head"><b>${esc(name)}</b><small style="color:#b8aa90">${window._pinnedHeroSkill===name?'已锁定':'预览'}</small></div>
   <div class="hsi-tags">${tags.join('')}</div>
   ${sk.说明?`<p class="hsi-desc">${esc(sk.说明)}</p>`:''}
   <div class="hsi-tip">${esc(effectTip)}</div>`
@@ -1177,6 +1172,7 @@ window.previewHeroSkill=(name,mode='hover')=>{
  if(!box)return
  if(mode==='click'){
   window._pinnedHeroSkill=window._pinnedHeroSkill===name?'':name
+  name=window._pinnedHeroSkill
  }else if(mode==='leave'){
   name=window._pinnedHeroSkill
  }
@@ -1203,16 +1199,32 @@ function renderHeroSkillCards(h){
   const k=sk.类型||'攻击'
   const sp=Number(sk.体力消耗||0)
   const pinned=window._pinnedHeroSkill===name
-  return `<button type="button" class="hero-skill-card ${kindCls(k)} ${pinned?'active':''}" data-skill="${esc(name)}" onmouseenter="previewHeroSkill('${esc(name)}','hover')" onmouseleave="previewHeroSkill('','leave')" onclick="previewHeroSkill('${esc(name)}','click')">
+  return `<button type="button" class="hero-skill-card ${kindCls(k)} ${pinned?'active':''}" data-skill="${esc(name)}" onclick="previewHeroSkill(this.dataset.skill,'click')">
+   ${window.FedCombatFx?.art(name,k)||''}
    <div class="hsc-top">
     <div class="hsc-title"><span class="hsc-type">${esc(k)}</span><b>${esc(name)}</b></div>
     <span class="hsc-sp">${sp>0?'SP '+sp:'0 SP'}</span>
    </div>
-   <div class="hsc-quick"><span>${esc(quickSpec(sk))}</span><span>悬停/点击详览 ▸</span></div>
+   <div class="hsc-quick"><span>${esc(quickSpec(sk))}</span></div>
   </button>`
  }).join('')
  const initHtml=window._pinnedHeroSkill&&h.技能[window._pinnedHeroSkill]?buildSkillInspectorHtml(window._pinnedHeroSkill):''
- return `<div class="hero-skills-box"><div class="hero-skills-head"><span>专属战术技能卡（${entries.length}）</span><small>移入浮起预览 · 点击锁定</small></div><div class="hero-skill-deck">${cards}</div><div id="heroSkillInspector" class="hsc-inspector" ${initHtml?'':'hidden'}>${initHtml}</div></div>`
+ return `<div class="hero-skills-box"><div class="hero-skills-head"><span>战术卡（${entries.length}）</span><small>点击查看详情</small></div><div class="hero-skill-deck">${cards}</div><div id="heroSkillInspector" class="hsc-inspector" ${initHtml?'':'hidden'}>${initHtml}</div></div>`
+}
+function actionSkillDeck(h){
+ const names=Object.keys(h.技能||{})
+ const selected=names.includes(val('skill'))?val('skill'):names.find(n=>n===window._pinnedHeroSkill)||names[0]
+ return `<div class="action-deck" role="group" aria-label="选择战术卡">
+  <div hidden>${sel('skill',names,selected)}</div>
+  ${names.map(name=>{
+   const sk=h.技能[name],cost=Number(sk.体力消耗)||0
+   const low=cost>Number(h.基础状态?.体力?.当前)
+   return `<button type="button" data-tactic="${esc(name)}" aria-pressed="${name===selected}">
+    ${window.FedCombatFx?.art(name,sk.类型)||''}
+    <b>${esc(name)}</b><span>${esc(sk.类型)} · ${cost} SP${low?' · 体力不足':''}</span>
+   </button>`
+  }).join('')}
+ </div>`
 }
 function status(){
  const s=g.sd,h=s.主角,p=h.政治资源,w=s.世界状态
@@ -1230,7 +1242,7 @@ function status(){
  const hireDoneToday=g.fundCooldowns?.hireDay===w.天数
  const traceVal=Number(s.境外态势?.通敌留痕||0)
  const canWipeTrace=!g.end&&traceVal>0&&(Number(p.秘密资金)||0)>=12
- return `<aside class="status" id="statusAside"><div class="status-drawer-head"><b>政务与局势总览</b><button type="button" onclick="toggleMobileStatusDrawer(false)">收起 ×</button></div><div class="box clock"><div class="days">${Array.from({length:7},(_,j)=>'<span class="'+(j+1===w.天数?'now':j<w.天数?'done':'')+'">0'+(j+1)+'</span>').join('')}</div><div class="between"><div class="meta">DAY 0${esc(w.天数)} · ${esc(w.时刻)} · ${esc(w.治丧倒计时小时)}H</div>${alertTag}</div><div class="chair">${img(data.people[g.i]?.id||'gregory')}<div><h3>${esc(h.姓名)}</h3><em>行动点　${'◆ '.repeat(apCur)}${'◇ '.repeat(Math.max(0,3-apCur))}</em></div></div><div class="funds">${Object.entries(p).filter(([k])=>k!=='AP').map(([k,v])=>'<span>'+esc(k)+'<b>'+esc(v)+'</b></span>').join('')}</div><div class="fund-ops"><button type="button" class="fund-op-btn" data-fund-op="hire_agents" ${canHireAgents?'':'disabled'} title="消耗 10 秘密资金雇佣外围暗桩：军警控制 +7、紧张度 +2（0 AP，每日限 1 次）">${ico('relations')}<span>${hireDoneToday?'暗桩已招募':'雇佣暗桩 · 军警+7'}</span><em>${hireDoneToday?'今日已用':'-10秘资'}</em></button><button type="button" class="fund-op-btn ${traceVal>=35?'warn':''}" data-fund-op="wipe_traces" ${canWipeTrace?'':'disabled'} title="消耗 12 秘密资金销毁跨境密电：通敌留痕 −20、西欧渗透 −5（0 AP）">${ico('dossier')}<span>${traceVal>0?'暗线销电 · 留痕−20':'无通敌留痕'}</span><em>${traceVal>0?'-12秘资':'0留痕'}</em></button></div>${bar('局势紧张度',w.局势紧张度)}<small>主席团${g.auth?'已授权':'需过半'} · 全会${g.ratified?'已追认':'第7天需61票'}</small><details><summary>如何接班</summary>按每日日程推进：清晨读简报、上午批文核验、午后议场谈判并起草修正案、傍晚稳控地方票仓、深夜处理密谋与证据链。每次行动用 1 AP，用尽或休整推进 6 小时并回满。</details><div class="warn">${esc(s.待处理事件)}</div></div>
+ return `<aside class="status" id="statusAside"><div class="status-drawer-head"><b>政务与局势总览</b><button type="button" onclick="toggleMobileStatusDrawer(false)">收起 ×</button></div><div class="box clock"><div class="days">${Array.from({length:7},(_,j)=>'<span class="'+(j+1===w.天数?'now':j<w.天数?'done':'')+'">0'+(j+1)+'</span>').join('')}</div><div class="between"><div class="meta">DAY 0${esc(w.天数)} · ${esc(w.时刻)} · ${esc(w.治丧倒计时小时)}H</div>${alertTag}</div><div class="chair">${img(data.people[g.i]?.id||'gregory')}<div><h3>${esc(h.姓名)}</h3><em>行动点　${'◆ '.repeat(apCur)}${'◇ '.repeat(Math.max(0,3-apCur))}</em></div></div><div class="funds">${Object.entries(p).filter(([k])=>k!=='AP').map(([k,v])=>'<span>'+esc(k)+'<b>'+esc(v)+'</b></span>').join('')}</div><div class="fund-ops"><button type="button" class="fund-op-btn" data-fund-op="hire_agents" ${canHireAgents?'':'disabled'} title="消耗 10 秘密资金雇佣外围暗桩：军警控制 +7、紧张度 +2（0 AP，每日限 1 次）">${ico('relations')}<span>${hireDoneToday?'暗桩':'雇佣暗桩'}</span><em>${hireDoneToday?'今日已用':'-10秘资'}</em></button><button type="button" class="fund-op-btn ${traceVal>=35?'warn':''}" data-fund-op="wipe_traces" ${canWipeTrace?'':'disabled'} title="消耗 12 秘密资金销毁跨境密电：通敌留痕 −20、西欧渗透 −5（0 AP）">${ico('dossier')}<span>${traceVal>0?'销毁密电':'销毁密电'}</span><em>${traceVal>0?'-12秘资':'无留痕'}</em></button></div>${bar('局势紧张度',w.局势紧张度)}<small>主席团${g.auth?'已授权':'需过半'} · 全会${g.ratified?'已追认':'第7天需61票'}</small><details><summary>如何接班</summary>按每日日程推进：清晨读简报、上午批文核验、午后议场谈判并起草修正案、傍晚稳控地方票仓、深夜处理密谋与证据链。每次行动用 1 AP，用尽或休整推进 6 小时并回满。</details><div class="warn">${esc(s.待处理事件)}</div></div>
  ${info('我方资源 · 个人能力',Object.entries(p).slice(1).map(([k,v])=>bar(k,v)).join('')+Object.entries(h.基础状态).map(([k,v])=>bar(k,v.当前,v.最大)).join('')+statChips+renderHeroSkillCards(h))}
  ${renderDeptDrawer()}
  ${window.FedMeta?FedMeta.renderSidebarHub(g):''}
@@ -1344,12 +1356,15 @@ function renderEventCards(events){
    const ok=ev.hit!==false
    const hasDc=ev.dc!=null&&ev.total!=null
    const maxScale=Math.max(25,Number(ev.dc)||14,Number(ev.total)||0)+3
+   const heal=ev.kind==='恢复',defend=ev.kind==='战术'
    const dmgVal=ev.dmg??ev.damage??ev.amount
+   const outcome=!ok?'未能命中':heal?'恢复生效':defend?'战术生效':'命中生效'
    cards.push(`<div class="ev-card ev-skill ${ok?'ok':'fail'}">
     <div class="ev-d20 ${ev.d20===20?'crit':ev.d20===1?'fumble':''}"><small>${ev.d20!=null?'d20':'技'}</small><b>${esc(ev.d20??'★')}</b></div>
     <div class="ev-body">
-     <div class="ev-head"><span class="ev-tag red">技能 · ${esc(ev.kind||'战术')}</span><b>${esc(ev.skill)}</b><span class="ev-stamp ${ok?'good':'bad'}">${ok?'命中生效':'未能命中'}</span></div>
-     <div class="ev-sub">${esc(shortName(ev.actor))} → <b>${esc(shortName(ev.target||'目标'))}</b>${dmgVal!=null?` · <strong class="bad">-${esc(dmgVal)} HP</strong>`:''}</div>
+     ${window.FedCombatFx?.art(ev.skill,ev.kind)||''}
+     <div class="ev-head"><span class="ev-tag red">技能 · ${esc(ev.kind||'战术')}</span><b>${esc(ev.skill)}</b><span class="ev-stamp ${ok?'good':'bad'}">${outcome}</span></div>
+     <div class="ev-sub">${esc(shortName(ev.actor))}${ev.target?` → <b>${esc(shortName(ev.target))}</b>`:''}${ok&&dmgVal!=null?` · <strong class="${heal?'good':'bad'}">${heal?'+':'−'}${esc(dmgVal)} HP</strong>`:''}${ok&&ev.defBonus!=null?` · 防御 +${esc(ev.defBonus)}`:''}</div>
      ${hasDc?`<div class="ev-meter"><div class="ev-meter-fill ${ok?'good':'bad'}" style="width:${pct(Number(ev.total)||0,maxScale)}%"></div><span class="ev-dc-mark" style="left:${pct(Number(ev.dc)||14,maxScale)}%">DC ${esc(ev.dc)}</span></div>`:''}
      ${ev.status?`<div class="ev-status-note">状态效果：${esc(ev.status)}</div>`:''}
     </div>
@@ -1574,7 +1589,12 @@ function resolveStaffPortrait(id,name){
  return rawId
 }
 function report(v,fxNodes){
- const blocks=v.blocks||[{type:'text',text:v.body}]
+ const actors=[...(data?.people||[]),...(data?.npc||[]),g?.sd?.主角].filter(Boolean)
+ const blocks=(v.blocks?.length?v.blocks:[{type:'text',text:v.body}]).flatMap(b=>{
+  if(b.type!=='text'||!b.text)return [b]
+  const lines=b.text.split(/\r?\n/).map(text=>FedBridge.plainSpeech(text,actors)||{type:'text',text})
+  return lines.some(x=>x.type==='speech')?lines.filter(x=>x.text.trim()):[b]
+ })
  const bios=blocks.filter(x=>x.type==='bio')
  function block(b){
  const t=esc(b.text)
@@ -1654,12 +1674,11 @@ const LAB_PRESETS={
  }
 }
 
-if($('#artifacts3d'))$('#artifacts3d').onclick=()=>window.FedGlbViewer?.openModal('red_box')
 if($('#chronicleBtn'))$('#chronicleBtn').onclick=()=>window.FedMeta?.openChronicleModal()
 window.FedAppBridge={getG:()=>g,setG:v=>(g=v),getData:()=>data,api,play,modal,task,showDeltaToasts,flashTransition}
 
-$('#lab').onclick=()=>{
- modal(`<div class="office"><h2>酒馆原文试算 · 规则与战报审查页</h2><small>使用档案 0${slot} 的副本独立掷骰，不调用模型、不改存档。点击下方预设可一键预览战斗轮、首都军推与唱票可视化卡片。</small><div class="lab-presets">${Object.entries(LAB_PRESETS).map(([k,p])=>`<button type="button" data-preset="${k}">${p.label}</button>`).join('')}</div><textarea id="raw" rows="8" maxlength="8000"></textarea><div class="between"><small>支持 @roll / @init / @skill / @dmg / @heal / @purge / @wargame / @vote 等全部规则宏</small><button class="red" id="preview">预览与试算 →</button></div><div id="out"></div></div>`)
+function openLab(){
+ modal(`<div class="office"><h2>酒馆原文试算 · 规则与战报审查页</h2><small>${g?'使用档案 0'+slot+' 的副本':'使用初始角色数据'}独立掷骰，不调用模型、不改存档。点击下方预设可一键预览战斗轮、首都军推与唱票可视化卡片。</small><div class="lab-presets">${Object.entries(LAB_PRESETS).map(([k,p])=>`<button type="button" data-preset="${k}">${p.label}</button>`).join('')}</div><textarea id="raw" rows="8" maxlength="8000"></textarea><div class="between"><small>支持 @roll / @init / @skill / @dmg / @heal / @purge / @wargame / @vote 等全部规则宏</small><button class="red" id="preview">预览与试算 →</button></div><div id="out"></div></div>`)
  const runPreview=()=>task(async()=>{
   const v=await api('preview',{text:val('raw')})
   $('#out').innerHTML=report(v)+v.options.map(x=>'<p>◇ '+esc(x)+'</p>').join('')
@@ -1687,7 +1706,14 @@ function buildActionSpec(k){
  const apCost=k==='休整'||p.AP.当前===1?'1 AP（结算后推进 6 小时并回满 AP）':'1 AP'
  const dossier=file?h.机密档案库[file]:null
  const chain=dossier?(g.chains||[]).find(c=>c.name===dossier.证据链):null
+ const tactic=h.技能?.[val('skill')]
  const specs={
+  '技能':{
+   cost:apCost+' · '+(Number(tactic?.体力消耗)||0)+' SP',
+   ok:[val('skill'),tactic?.属性,tactic?.骰式,tactic?.效果||tactic?.说明].filter(Boolean).join(' · '),
+   fail:'检定未通过时，效果不生效',
+   risk:Number(tactic?.体力消耗)>Number(h.基础状态?.体力?.当前)?'体力不足':''
+  },
   '自由讨论':{
    cost:'0 AP（赶路移动与现场公开议事，不消耗行动点，不推进 6 小时时钟）',
    ok:'可免费动身前往华盛顿各权力地标，并与全体在场委员公开交锋（切中要害可实时小幅松动态度 ±3）',
@@ -1842,7 +1868,7 @@ function buildActionSpec(k){
   },
   '军推':{
    cost:apCost,
-   ok:'夺取或策反首都关键封锁节点（随时可强行掀桌）',
+   ok:'夺取或策反首都关键封锁节点',
    fail:'行动受阻，局势进一步恶化',
    risk:w.局势紧张度<60?'警戒：当前紧张度 < 60，强行军推属公然政变：立刻紧张度 +18、合法性 −15、未结盟委员态度 −10！':'高烈度危机动作，直接影响首都控制权与结局走向'
   }
@@ -2272,7 +2298,7 @@ function play(i=g.log.length-1){
   return `<button type="button" class="opt opt-card" data-k="${k}"><span class="opt-num">0${k+1}</span><span class="opt-body">${esc(bodyTxt)}</span><span class="opt-ap ${isZero?'free':''}">${esc(tagTxt)}</span></button>`
  }
  $('main').innerHTML=`${mobileHud}<div class="between rail"><div class="meta">档案 0${slot}　/　${esc(w.当前阶段)}　/　${past?'回看第 '+i+' 轮':'第 '+esc(g.turn)+' 轮'}</div><div class="rail-btns"><button onclick="play()">最新 · 第${esc(g.turn)}轮</button> ${undoBtn} ${privBtn} ${dirBtn} ${past||g.end?'':'<button class="red" onclick="document.getElementById(\'choice\').scrollIntoView({behavior:\'smooth\'})">下达指令 ↓</button>'}</div></div>${past?'':guideBanner()}${politicalTools()}<div class="two"><div>${report(v,past?null:g.wargameNodes)}
- ${past?'<button onclick="play()">返回最新进度</button>':g.end?renderEndingCard():`<section id="choice" class="box"><div class="between"><h2 class="inline-title">拟定${esc(deptLabel(h))}指令 ${helpBtn('turn_flow')}</h2><span class="ap-pill-badge">剩余 ${h.政治资源.AP.当前}/3 AP</span></div>${pdStrip}${vacBox}${storyArtStrip}${coupBox}${pmBox}${crisisBox}${whisperStrip}${mapAlertStrip}${bridgeStrip}<div class="opt-list">${v.options.map(renderOptBtn).join('')}</div><div class="core-grid icon-core-grid">${specialBtns}${CORE_QUICK_ACTIONS.map(([k,label,sub,tip,icon])=>`<button type="button" class="qa-pill icon-qa-pill" data-kind="${esc(k)}" title="${esc(tip)}">${HELP_TOPICS['action_'+k]?helpBtn('action_'+k,'qa-q'):''}<span class="qa-ico">${ico(icon)}</span><span class="qa-txt"><b>${esc(label)}</b><small>${esc(sub)}</small></span></button>`).join('')}</div>${dossierBar}<div class="text-wrap"><textarea id="text" rows="2" maxlength="1500" placeholder="点选上方建议选项，或直接手写指令…"></textarea><div class="text-counter" id="textCounter">0 / 1500 字</div></div><div class="row" id="args"></div><details id="advActions" class="adv-drawer"><summary>更多专业 / 掀桌指令（卷宗 · 地方 · 外交 · 军推 · 1v1 技能）</summary><div class="adv-inner">${field('全部 28 项指令（已分组）',renderKindSelect(defaultKind))}</div></details><div id="actionPreview"></div><div class="between"><small>${data.config.mode==='demo'?'离线演示':'实时推演'} · 自动存档</small><button class="red" id="send">发起讨论（0 AP）→</button></div></section>`}</div>${status()}</div>
+ ${past?'<button onclick="play()">返回最新进度</button>':g.end?renderEndingCard():`<section id="choice" class="box"><div class="between"><h2 class="inline-title">拟定${esc(deptLabel(h))}指令 ${helpBtn('turn_flow')}</h2><span class="ap-pill-badge">剩余 ${h.政治资源.AP.当前}/3 AP</span></div>${pdStrip}${vacBox}${storyArtStrip}${coupBox}${pmBox}${crisisBox}${whisperStrip}${mapAlertStrip}${bridgeStrip}<div class="opt-list">${v.options.map(renderOptBtn).join('')}</div><div class="core-grid icon-core-grid">${specialBtns}${CORE_QUICK_ACTIONS.map(([k,label,sub,tip,icon])=>`<button type="button" class="qa-pill icon-qa-pill" data-kind="${esc(k)}" title="${esc(tip)}">${HELP_TOPICS['action_'+k]?helpBtn('action_'+k,'qa-q'):''}<span class="qa-ico">${ico(icon)}</span><span class="qa-txt"><b>${esc(label)}</b><small>${esc(sub)}</small></span></button>`).join('')}</div>${dossierBar}<div class="text-wrap"><textarea id="text" rows="2" maxlength="1500" placeholder="点选上方建议选项，或直接手写指令…"></textarea><div class="text-counter" id="textCounter">0 / 1500 字</div></div><div class="row" id="args"></div><details id="advActions" class="adv-drawer"><summary>更多指令</summary><div class="adv-inner">${field('全部 28 项指令（已分组）',renderKindSelect(defaultKind))}</div></details><div id="actionPreview"></div><div class="between"><small>${data.config.mode==='demo'?'离线演示':'实时推演'} · 自动存档</small><button class="red" id="send">发起讨论（0 AP）→</button></div></section>`}</div>${status()}</div>
  <div id="statusBackdrop" class="status-backdrop" hidden onclick="toggleMobileStatusDrawer(false)"></div>
  ${past||g.end?'':`<div class="mobile-dock icon-dock"><button onclick="meeting()">${ico('council')}<span>会议</span></button><button onclick="$('#map').click()">${ico('map')}<span>地图</span></button><button onclick="network()">${ico('relations')}<span>关系</span></button><button onclick="vault()">${ico('dossier')}<span>卷宗</span></button><button class="red" onclick="toggleMobileStatusDrawer(true)">${ico('eye')}<span>局势</span></button></div>`}`
  window.toggleMobileStatusDrawer=(open)=>{
@@ -2411,11 +2437,15 @@ function play(i=g.log.length-1){
   (k==='自由讨论'?arg('前往地点（0 AP 移动）','place',placeOpts)+privShortcut:'')+
   (['拉拢票仓'].includes(k)?arg('票仓','bloc',data.blocs):'')+
   (k==='接触配角'?arg(`配角（${data.npc.length} 枚实权棋子）`,'other',data.npc.map(a=>[a.name,(g.recruitedPawns?.[a.name]?'✓[已收编] ':'')+(a.name)+'（'+(g.pawnSpecs?.[a.name]?.role||a.role)+'）']))+bribeToggle:
-   k==='技能'?arg('技能','skill',Object.keys(h.技能)):
+   k==='技能'?actionSkillDeck(h):
    ['争取地方','地方稳控'].includes(k)?arg('代表团','region',g.provinces.map(p=>p.name))+(k==='地方稳控'?arg('稳控经费','payMode',localPayOpts,curPayMode):''):
    k==='安抚工潮'?arg('安抚方式','payMode',laborPayOpts,curPayMode):
    ['交易卷宗','公开卷宗','核验卷宗','销毁卷宗'].includes(k)?arg('卷宗','file',unusedFiles.length?unusedFiles:['（无在库卷宗）']):
    k==='军推'?arg('节点','node',['联邦大厦','广播塔','电话总局','灰楼','三号桥'])+arg('方式','method',['强攻','断补','策反']):'')
+ if(k==='技能')$('#args').querySelectorAll('[data-tactic]').forEach(btn=>btn.onclick=()=>{
+  $('#skill').value=btn.dataset.tactic
+  $('#skill').dispatchEvent(new Event('change',{bubbles:true}))
+ })
  if($('#lobbyPayMode'))$('#lobbyPayMode').value=curLobbyPay
  if($('#payMode'))$('#payMode').value=curPayMode
  if($('#bribeSwitch'))$('#bribeSwitch').onchange=()=>previewAction()
@@ -2432,6 +2462,7 @@ function play(i=g.log.length-1){
  syncQuickPills()
  }
  function previewAction(){
+  $('#args').querySelectorAll('[data-tactic]').forEach(btn=>btn.setAttribute('aria-pressed',String(btn.dataset.tactic===val('skill'))))
   const spec=buildActionSpec(val('kind'))
   const warnClass=spec.dossier&&(spec.dossier.可能伪造||spec.dossier.伪造确认)?'warn':''
   const assists=window.FedCouncil?.findAssistants?.(g,spec.k,val('who'),$('#text')?.value||'')||[]
@@ -2670,7 +2701,6 @@ function play(i=g.log.length-1){
  })
 }
 $('#home').onclick=()=>task(()=>home(true));task(()=>home(false))
-if($('#arenaBtn'))$('#arenaBtn').onclick=()=>openArenaView()
 
 $('#book').insertAdjacentHTML('beforebegin','<button id="map">联邦地图</button>')
 $('#map').onclick=()=>{

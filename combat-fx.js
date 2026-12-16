@@ -33,9 +33,9 @@ const roll=e=>portrait(e.actor,e.actor==='主角'?e.display:e.actor)+die(e.d20)+
 function panel(e,hero){
  const c=cardIndex.get(e.skill),who=e.actor==='主角'?hero:e.actor
  const damage=e.dmg??e.damage??e.amount
- const value=(e.hit===false?'未命中':e.kind==='恢复'?'恢复生效':e.kind==='战术'?'战术生效':'命中生效')+(damage!=null&&e.hit!==false&&e.kind==='攻击'?'　−'+esc(damage)+' HP':'')
+ const value=(e.hit===false?'未命中':e.kind==='恢复'?'恢复生效':e.kind==='战术'?'战术生效':'命中生效')+(damage!=null&&e.hit!==false&&e.kind==='攻击'?'　−'+esc(damage)+' HP':'')+(e.hit===false?'':e.kind==='恢复'&&damage!=null?'　+'+esc(damage)+' HP':e.defBonus!=null?'　防御 +'+esc(e.defBonus):'')
  const label=[e.d20!=null?'掷值 '+esc(e.d20):'',e.total!=null?'总值 '+esc(e.total):'',e.dc!=null?'难度 '+esc(e.dc):''].filter(Boolean).join('　')
- return '<div class="v4-stage"><div class="v4-art">'+art(e.skill,e.kind)+'</div><div class="v4-read"><div class="v4-agents">'+portrait(who,hero)+'<i>VS</i>'+portrait(e.target||'目标',hero)+'</div><div class="v4-roll">'+(die(e.d20)||'<strong>'+esc(e.skill)+'</strong>')+'</div><div class="v4-result"><small>'+label+'</small><strong>'+value+'</strong><span>'+esc(e.status||(e.hit===false?'':c?.desc)||'')+'</span></div></div></div>'
+ return '<div class="v4-stage"><div class="v4-art">'+art(e.skill,e.kind)+'</div><div class="v4-read"><div class="v4-agents">'+portrait(who,hero)+(e.target?'<i>VS</i>'+portrait(e.target,hero):'')+'</div><div class="v4-roll">'+(die(e.d20)||'<strong>'+esc(e.skill)+'</strong>')+'</div><div class="v4-result"><small>'+label+'</small><strong>'+value+'</strong><span>'+esc(e.status||(e.hit===false?'':c?.desc)||'')+'</span></div></div></div>'
 }
 let uid=0
 function map(e,nodes){
