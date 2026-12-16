@@ -202,6 +202,10 @@ function mount({host=document.body,onOpen,center,state={}}={}){
   el.style.setProperty('--fv-h',Math.max(1,height)+'px');
   el.style.setProperty('--fv-gap',Math.max(0,(space-width)*.64)+'px');
   el.classList.toggle('fv-small',small);
+  const rail=small&&document.querySelector('main .rail-btns');
+  if(rail){
+   if(show.parentNode!==rail)rail.prepend(show);
+  }else if(show.parentNode!==el)el.prepend(show);
   if(!small)drawer(false,false);
  }
  function setBackgroundInert(flag){
@@ -283,7 +287,7 @@ function mount({host=document.body,onOpen,center,state={}}={}){
  listen(window,'resize',resize);listen(window,'scroll',resize);
  function visibility(){el.classList.toggle('fv-sleep',document.hidden)}
  listen(document,'visibilitychange',visibility);visibility();resize();update(state);
- return {el,update,resize,restoreFocus(){(small?show:last)?.focus({preventScroll:true})},destroy(){DeskSfx.stopWatchTick();setBackgroundInert(false);obs.disconnect();ctrl.abort();el.remove()}}
+ return {el,update,resize,restoreFocus(){(small?show:last)?.focus({preventScroll:true})},destroy(){DeskSfx.stopWatchTick();setBackgroundInert(false);obs.disconnect();ctrl.abort();show.remove();el.remove()}}
 }
 window.FederalDeskV3={mount,layout};
 })();

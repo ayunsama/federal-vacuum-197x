@@ -30,3 +30,14 @@ assert.match(box.innerHTML,/web\/horn1.webp/)
 previewHeroSkill('拔枪点射','click')
 assert.equal(box.hidden,true)
 console.log('Objectives, Horn deck and click toggle passed')
+context.val=()=> '拔枪点射'
+context.sel=()=> ''
+assert.match(context.actionSkillDeck(actors[2]), /data-tactic="拔枪点射" aria-pressed="true"/)
+vm.runInNewContext(source.slice(source.indexOf('function renderEventCards'),source.indexOf('function highlightReceiptText')),context)
+const healing={type:'skill',actor:'主角',skill:'速效药片',kind:'恢复',amount:7}
+const defense={type:'skill',actor:'主角',skill:'老兵格挡',kind:'战术',defBonus:2}
+for(const html of [context.renderEventCards([healing,defense]),FedCombatFx.render([healing,defense],'霍恩')]){
+ assert.match(html,/\+7 HP/)
+ assert.match(html,/防御 \+2/)
+ assert.doesNotMatch(html,/VS|−7 HP/)
+}
