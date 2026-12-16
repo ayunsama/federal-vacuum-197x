@@ -2,6 +2,19 @@
   if (typeof module === 'object' && module.exports) module.exports = factory()
   else root.FedBridge = factory()
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  // Accept plain speaker lines only for known names, unique surnames and staff roles.
+  function plainSpeech(line, actors) {
+    const m = String(line).replace(/\*\*/g, '').trim().match(/^(?:【([^】]+)】|([^：:\n]{1,32}?))\s*[：:]\s*(?:（([^）\n]+)）)?(.+)$/)
+    if (!m) return
+    const name = (m[1] || m[2]).trim()
+    const exact = actors.find(a => (a.姓名 || a.name) === name || (Array.isArray(a.别名) && a.别名.includes(name)))
+    const matches = actors.filter(a => String(a.姓名 || a.name).split('·').pop() === name)
+    const actor = exact || (matches.length === 1 && matches[0])
+    if (!actor && !/^(?:秘书|副官|副手|警卫|医生|护士|接线员|工人代表|记者|司机)$/.test(name)) return
+    const id = actor?.id || ({警卫:'guard',医生:'doctor',护士:'doctor',工人代表:'worker'})[name] || 'aide'
+    return { type:'speech', name, id, mood:m[3] || '', text:m[4].trim() }
+  }
+
   function create(card, preset) {
     const rules = [...card.extensions.regex_scripts, ...preset.extensions.regex_scripts].map(r => {
       const end = r.findRegex.lastIndexOf('/')
@@ -69,7 +82,7 @@
         const match = line.trim().match(/^\0(\d+)\0$/)
         if (match) { out.blocks.push(tokens[+match[1]]); continue }
         const text = clean(line.replace(/^\s*>\s*/, ''))
-        if (text) out.blocks.push({ type: /^\s*>/.test(line) ? 'bio' : 'text', text })
+        if (text) out.blocks.push((!/^\s*>/.test(line) && plainSpeech(text, actors)) || { type: /^\s*>/.test(line) ? 'bio' : 'text', text })
       }
       out.body = out.blocks.map(b => (b.name ? '{' + b.name + '}：' : '') + b.text).join('\n\n')
       return out
@@ -77,5 +90,5 @@
 
     return { parse, styles, expand }
   }
-  return { create }
+  return { create, plainSpeech }
 })

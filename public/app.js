@@ -1167,7 +1167,7 @@ function buildSkillInspectorHtml(name){
   tags.push(`<span class="hsi-tag">恢复：${esc(sk.骰式||'1d6')} HP</span>`)
   effectTip='立即回复自身生命值，关键时刻保命防重伤。'
  }
- return `<div class="hsi-head"><b>${esc(name)}</b><small style="color:#b8aa90">${window._pinnedHeroSkill===name?'已锁定（再点收起）':'悬停预览 · 点击锁定'}</small></div>
+ return `${window.FedCombatFx?.art(name,kind)||''}<div class="hsi-head"><b>${esc(name)}</b><small style="color:#b8aa90">${window._pinnedHeroSkill===name?'已锁定（再点收起）':'悬停预览 · 点击锁定'}</small></div>
   <div class="hsi-tags">${tags.join('')}</div>
   ${sk.说明?`<p class="hsi-desc">${esc(sk.说明)}</p>`:''}
   <div class="hsi-tip">${esc(effectTip)}</div>`
@@ -1204,15 +1204,16 @@ function renderHeroSkillCards(h){
   const sp=Number(sk.体力消耗||0)
   const pinned=window._pinnedHeroSkill===name
   return `<button type="button" class="hero-skill-card ${kindCls(k)} ${pinned?'active':''}" data-skill="${esc(name)}" onmouseenter="previewHeroSkill('${esc(name)}','hover')" onmouseleave="previewHeroSkill('','leave')" onclick="previewHeroSkill('${esc(name)}','click')">
+   ${window.FedCombatFx?.art(name,k)||''}
    <div class="hsc-top">
     <div class="hsc-title"><span class="hsc-type">${esc(k)}</span><b>${esc(name)}</b></div>
     <span class="hsc-sp">${sp>0?'SP '+sp:'0 SP'}</span>
    </div>
-   <div class="hsc-quick"><span>${esc(quickSpec(sk))}</span><span>悬停/点击详览 ▸</span></div>
+   <div class="hsc-quick"><span>${esc(quickSpec(sk))}</span></div>
   </button>`
  }).join('')
  const initHtml=window._pinnedHeroSkill&&h.技能[window._pinnedHeroSkill]?buildSkillInspectorHtml(window._pinnedHeroSkill):''
- return `<div class="hero-skills-box"><div class="hero-skills-head"><span>专属战术技能卡（${entries.length}）</span><small>移入浮起预览 · 点击锁定</small></div><div class="hero-skill-deck">${cards}</div><div id="heroSkillInspector" class="hsc-inspector" ${initHtml?'':'hidden'}>${initHtml}</div></div>`
+ return `<div class="hero-skills-box"><div class="hero-skills-head"><span>专属战术技能卡（${entries.length}）</span><small>点击锁定</small></div><div class="hero-skill-deck">${cards}</div><div id="heroSkillInspector" class="hsc-inspector" ${initHtml?'':'hidden'}>${initHtml}</div></div>`
 }
 function status(){
  const s=g.sd,h=s.主角,p=h.政治资源,w=s.世界状态
@@ -1230,7 +1231,7 @@ function status(){
  const hireDoneToday=g.fundCooldowns?.hireDay===w.天数
  const traceVal=Number(s.境外态势?.通敌留痕||0)
  const canWipeTrace=!g.end&&traceVal>0&&(Number(p.秘密资金)||0)>=12
- return `<aside class="status" id="statusAside"><div class="status-drawer-head"><b>政务与局势总览</b><button type="button" onclick="toggleMobileStatusDrawer(false)">收起 ×</button></div><div class="box clock"><div class="days">${Array.from({length:7},(_,j)=>'<span class="'+(j+1===w.天数?'now':j<w.天数?'done':'')+'">0'+(j+1)+'</span>').join('')}</div><div class="between"><div class="meta">DAY 0${esc(w.天数)} · ${esc(w.时刻)} · ${esc(w.治丧倒计时小时)}H</div>${alertTag}</div><div class="chair">${img(data.people[g.i]?.id||'gregory')}<div><h3>${esc(h.姓名)}</h3><em>行动点　${'◆ '.repeat(apCur)}${'◇ '.repeat(Math.max(0,3-apCur))}</em></div></div><div class="funds">${Object.entries(p).filter(([k])=>k!=='AP').map(([k,v])=>'<span>'+esc(k)+'<b>'+esc(v)+'</b></span>').join('')}</div><div class="fund-ops"><button type="button" class="fund-op-btn" data-fund-op="hire_agents" ${canHireAgents?'':'disabled'} title="消耗 10 秘密资金雇佣外围暗桩：军警控制 +7、紧张度 +2（0 AP，每日限 1 次）">${ico('relations')}<span>${hireDoneToday?'暗桩已招募':'雇佣暗桩 · 军警+7'}</span><em>${hireDoneToday?'今日已用':'-10秘资'}</em></button><button type="button" class="fund-op-btn ${traceVal>=35?'warn':''}" data-fund-op="wipe_traces" ${canWipeTrace?'':'disabled'} title="消耗 12 秘密资金销毁跨境密电：通敌留痕 −20、西欧渗透 −5（0 AP）">${ico('dossier')}<span>${traceVal>0?'暗线销电 · 留痕−20':'无通敌留痕'}</span><em>${traceVal>0?'-12秘资':'0留痕'}</em></button></div>${bar('局势紧张度',w.局势紧张度)}<small>主席团${g.auth?'已授权':'需过半'} · 全会${g.ratified?'已追认':'第7天需61票'}</small><details><summary>如何接班</summary>按每日日程推进：清晨读简报、上午批文核验、午后议场谈判并起草修正案、傍晚稳控地方票仓、深夜处理密谋与证据链。每次行动用 1 AP，用尽或休整推进 6 小时并回满。</details><div class="warn">${esc(s.待处理事件)}</div></div>
+ return `<aside class="status" id="statusAside"><div class="status-drawer-head"><b>政务与局势总览</b><button type="button" onclick="toggleMobileStatusDrawer(false)">收起 ×</button></div><div class="box clock"><div class="days">${Array.from({length:7},(_,j)=>'<span class="'+(j+1===w.天数?'now':j<w.天数?'done':'')+'">0'+(j+1)+'</span>').join('')}</div><div class="between"><div class="meta">DAY 0${esc(w.天数)} · ${esc(w.时刻)} · ${esc(w.治丧倒计时小时)}H</div>${alertTag}</div><div class="chair">${img(data.people[g.i]?.id||'gregory')}<div><h3>${esc(h.姓名)}</h3><em>行动点　${'◆ '.repeat(apCur)}${'◇ '.repeat(Math.max(0,3-apCur))}</em></div></div><div class="funds">${Object.entries(p).filter(([k])=>k!=='AP').map(([k,v])=>'<span>'+esc(k)+'<b>'+esc(v)+'</b></span>').join('')}</div><div class="fund-ops"><button type="button" class="fund-op-btn" data-fund-op="hire_agents" ${canHireAgents?'':'disabled'} title="消耗 10 秘密资金雇佣外围暗桩：军警控制 +7、紧张度 +2（0 AP，每日限 1 次）">${ico('relations')}<span>${hireDoneToday?'暗桩':'雇佣暗桩'}</span><em>${hireDoneToday?'今日已用':'-10秘资'}</em></button><button type="button" class="fund-op-btn ${traceVal>=35?'warn':''}" data-fund-op="wipe_traces" ${canWipeTrace?'':'disabled'} title="消耗 12 秘密资金销毁跨境密电：通敌留痕 −20、西欧渗透 −5（0 AP）">${ico('dossier')}<span>${traceVal>0?'销毁密电':'销毁密电'}</span><em>${traceVal>0?'-12秘资':'无留痕'}</em></button></div>${bar('局势紧张度',w.局势紧张度)}<small>主席团${g.auth?'已授权':'需过半'} · 全会${g.ratified?'已追认':'第7天需61票'}</small><details><summary>如何接班</summary>按每日日程推进：清晨读简报、上午批文核验、午后议场谈判并起草修正案、傍晚稳控地方票仓、深夜处理密谋与证据链。每次行动用 1 AP，用尽或休整推进 6 小时并回满。</details><div class="warn">${esc(s.待处理事件)}</div></div>
  ${info('我方资源 · 个人能力',Object.entries(p).slice(1).map(([k,v])=>bar(k,v)).join('')+Object.entries(h.基础状态).map(([k,v])=>bar(k,v.当前,v.最大)).join('')+statChips+renderHeroSkillCards(h))}
  ${renderDeptDrawer()}
  ${window.FedMeta?FedMeta.renderSidebarHub(g):''}
@@ -1348,6 +1349,7 @@ function renderEventCards(events){
    cards.push(`<div class="ev-card ev-skill ${ok?'ok':'fail'}">
     <div class="ev-d20 ${ev.d20===20?'crit':ev.d20===1?'fumble':''}"><small>${ev.d20!=null?'d20':'技'}</small><b>${esc(ev.d20??'★')}</b></div>
     <div class="ev-body">
+     ${window.FedCombatFx?.art(ev.skill,ev.kind)||''}
      <div class="ev-head"><span class="ev-tag red">技能 · ${esc(ev.kind||'战术')}</span><b>${esc(ev.skill)}</b><span class="ev-stamp ${ok?'good':'bad'}">${ok?'命中生效':'未能命中'}</span></div>
      <div class="ev-sub">${esc(shortName(ev.actor))} → <b>${esc(shortName(ev.target||'目标'))}</b>${dmgVal!=null?` · <strong class="bad">-${esc(dmgVal)} HP</strong>`:''}</div>
      ${hasDc?`<div class="ev-meter"><div class="ev-meter-fill ${ok?'good':'bad'}" style="width:${pct(Number(ev.total)||0,maxScale)}%"></div><span class="ev-dc-mark" style="left:${pct(Number(ev.dc)||14,maxScale)}%">DC ${esc(ev.dc)}</span></div>`:''}
@@ -1574,7 +1576,12 @@ function resolveStaffPortrait(id,name){
  return rawId
 }
 function report(v,fxNodes){
- const blocks=v.blocks||[{type:'text',text:v.body}]
+ const actors=[...(data?.people||[]),...(data?.npc||[]),g?.sd?.主角].filter(Boolean)
+ const blocks=(v.blocks?.length?v.blocks:[{type:'text',text:v.body}]).flatMap(b=>{
+  if(b.type!=='text'||!b.text)return [b]
+  const lines=b.text.split(/\r?\n/).map(text=>FedBridge.plainSpeech(text,actors)||{type:'text',text})
+  return lines.some(x=>x.type==='speech')?lines.filter(x=>x.text.trim()):[b]
+ })
  const bios=blocks.filter(x=>x.type==='bio')
  function block(b){
  const t=esc(b.text)
