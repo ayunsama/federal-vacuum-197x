@@ -1167,3 +1167,29 @@ body.title-menu main{width:100%;max-width:none;margin:0;padding:0}
 .title-extras button{padding:10px 3px;font-size:clamp(12px,3vw,14px);letter-spacing:0;color:#e3cdab;background:#141618cc;border-color:#b493614d}
 .title-extras button:hover,.title-extras button:focus-visible{background:#332618;border-color:#dbb874}
 .client-version{margin-top:14px;font:12px/1.5 var(--sans);color:#cabca5}
+
+/* Personal resources and attributes */
+.personal-panel{margin:6px 0 14px;font-variant-numeric:tabular-nums;color:#e5e2d9}
+.resource-meter{--tone:#dfbc7b;margin-bottom:10px}
+.resource-meter[data-resource="政治资本"]{--tone:#9bbad7}
+.resource-meter[data-resource="军警控制"]{--tone:#91b89e}
+.resource-meter[data-resource="秘密资金"]{--tone:#c3a5d2}
+.resource-meter[data-resource="HP"]{--tone:#ed9485}
+.resource-meter[data-resource="体力"]{--tone:#75cbbf}
+.resource-meter>div:first-child{display:flex;align-items:center;gap:5px;font:500 13px/1.4 var(--sans)}
+.resource-meter svg{width:16px;height:16px;fill:none;stroke:var(--tone);stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round}
+.resource-meter strong{margin-left:auto;font:700 15px/1.2 Consolas,monospace;color:var(--tone)}
+.resource-meter small{font:11px/1.2 Consolas,monospace;color:#b3b8b6}
+.resource-track{height:5px;margin-top:5px;background:#353e42;border-radius:1px;position:relative;overflow:hidden}
+.resource-track i{display:block;height:100%;background:linear-gradient(90deg,#0003,transparent),var(--tone)}
+.resource-track:after{content:'';position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 calc(20% - 1px),#141a1eaa calc(20% - 1px) 20%)}
+.vital-pair,.attribute-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+.vital-pair .resource-meter{margin:2px 0 0;padding:8px 6px;background:#10171b88;border:1px solid #ffffff12;border-radius:3px}
+.vital-pair .resource-meter>div:first-child{gap:3px;font-size:12px;flex-wrap:wrap}
+.vital-pair .resource-meter strong{font-size:14px}
+.attribute-title{display:flex;align-items:center;gap:9px;margin:12px 0 6px;letter-spacing:.12em;color:#d6b97f;font:600 11px/1.4 var(--sans)}
+.attribute-title:after{content:'';flex:1;height:1px;background:linear-gradient(90deg,#cfa76655,transparent)}
+.attribute-grid:last-child{grid-template-columns:repeat(3,minmax(0,1fr))}
+.attribute-grid>div{display:flex;align-items:center;gap:3px;flex-wrap:wrap;padding:5px 7px;background:#11181cb3;border:1px solid #b9c8d018;border-radius:3px;font-size:12px;line-height:1.3;color:#c6cacc}
+.attribute-grid b{margin-left:auto;color:#f3d9a7;font:700 14px/1.2 Consolas,monospace}
+.attribute-grid .stat-plus{font-size:11px;margin-left:auto}

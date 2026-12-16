@@ -1201,7 +1201,7 @@ function stampSvg(kind){
 }
 function clientVersion(){
  const host={'web-static':'网页端','exe-standalone':'单文件 EXE','node-local':'本地 Node.js 服务'}
- return 'UI 2026.12.17-D · '+(host[data.hostMode]||'未知运行方式')
+ return 'UI 2026.12.17-F · '+(host[data.hostMode]||'未知运行方式')
 }
 function renderTitleMenu(){
  document.body.classList.add('title-menu')
@@ -1503,24 +1503,49 @@ function actionSkillDeck(h){
   }).join('')}
  </div>`
 }
+function personalPanel(h,bonuses={}){
+ const icons={
+  合法性:'M3 8l9-5 9 5H3zm3 3v6m6-6v6m6-6v6M3 20h18',
+  政治资本:'M4 17v-4m5 4v-7m5 7v-5m5 5V7M3 8l6-4 5 3 6-5M2 21h20',
+  军警控制:'M12 2l8 3v6c0 5-4 9-8 11-4-2-8-6-8-11V5zM8 11l3 3 5-6',
+  秘密资金:'M4 9h16v12H4zM7 9V7a5 5 0 0 1 10 0v2m-5 5v3',
+  HP:'M12 21L3 12C-2 5 7 0 12 7c5-7 14-2 9 5zM5 12h4l2-3 2 6 2-3h4',
+  体力:'M14 2L4 14h7l-1 8 10-13h-7z'
+ }
+ function meter(k,value,limit=100){
+  const max=Math.max(1,Number(limit)||1),v=Number(value)||0
+  const pct=Math.max(0,Math.min(100,100*v/max))
+  return `<div class="resource-meter" data-resource="${esc(k)}">
+   <div><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${icons[k]||'M12 3l9 9-9 9-9-9z'}"/></svg>${esc(k)}
+   <strong>${esc(v)}</strong><small>/ ${esc(max)}</small></div>
+   <div class="resource-track" aria-hidden="true"><i style="width:${pct}%"></i></div>
+  </div>`
+ }
+ function stats(title,values){
+  return `<div class="attribute-title">${title}</div><div class="attribute-grid">${Object.entries(values||{}).map(([k,v])=>{
+   const add=(bonuses.attr?.[k]||0)+(bonuses.six?.[k]||0)
+   const tip=add&&bonuses.sources?.[k]?.length?'加成来源：'+bonuses.sources[k].join('；'):''
+   return `<div ${tip?`title="${esc(tip)}"`:''}><span>${esc(k)}</span><b>${esc(v)}</b>${add?`<small class="stat-plus">${add>0?'+':''}${esc(add)}</small>`:''}</div>`
+  }).join('')}</div>`
+ }
+ return `<div class="personal-panel">
+  ${Object.entries(h.政治资源).filter(([k])=>k!=='AP').map(([k,v])=>meter(k,v)).join('')}
+  <div class="vital-pair">${Object.entries(h.基础状态).map(([k,v])=>meter(k,v.当前,v.最大)).join('')}</div>
+  ${stats('政治属性',h.属性)}${stats('个人六维',h.六维)}
+ </div>`
+}
 function status(){
  const s=g.sd,h=s.主角,p=h.政治资源,w=s.世界状态
  const pct=(v,max=100)=>Math.min(100,Math.max(0,(Number(v)||0)/max*100))
  const bar=(k,v,max=100)=>`<div class="between">${esc(k)}<em>${esc(v)} / ${esc(max)}</em></div><div class="bar"><i style="width:${pct(v,max)}%"></i></div>`
  const alertTag=w.局势紧张度>=70?'<span class="badge-alert">红色警戒</span>':w.局势紧张度>=45?'<span class="badge-warn">局势紧绷</span>':'<span class="badge-ok">秩序受控</span>'
  const apCur=Math.max(0,Math.min(6,Number(p.AP?.当前)||0))
- const db=g.deptBonuses||{attr:{},six:{},sources:{}}
- const statChips=Object.entries({...h.属性,...h.六维}).map(([k,v])=>{
-  const add=(db.attr?.[k]||0)+(db.six?.[k]||0)
-  const tip=add&&db.sources?.[k]?.length?`加成来源：${db.sources[k].join('；')}`:''
-  return `<span class="chip ${add?'has-bonus':''}" ${tip?`title="${esc(tip)}"`:''}>${esc(k)} ${esc(v)}${add?` <b class="stat-plus">(+${add})</b>`:''}</span>`
- }).join('')
  const canHireAgents=!g.end&&(Number(p.秘密资金)||0)>=10&&g.fundCooldowns?.hireDay!==w.天数
  const hireDoneToday=g.fundCooldowns?.hireDay===w.天数
  const traceVal=Number(s.境外态势?.通敌留痕||0)
  const canWipeTrace=!g.end&&traceVal>0&&(Number(p.秘密资金)||0)>=12
  return `<aside class="status" id="statusAside"><div class="status-drawer-head"><b>政务与局势总览</b><button type="button" onclick="toggleMobileStatusDrawer(false)">收起 ×</button></div><div class="box clock"><div class="days">${Array.from({length:7},(_,j)=>'<span class="'+(j+1===w.天数?'now':j<w.天数?'done':'')+'">0'+(j+1)+'</span>').join('')}</div><div class="between"><div class="meta">DAY 0${esc(w.天数)} · ${esc(w.时刻)} · ${esc(w.治丧倒计时小时)}H</div>${alertTag}</div><div class="chair">${img(data.people[g.i]?.id||'gregory')}<div><h3>${esc(h.姓名)}</h3><em>行动点　${'◆ '.repeat(apCur)}${'◇ '.repeat(Math.max(0,3-apCur))}</em></div></div><div class="funds">${Object.entries(p).filter(([k])=>k!=='AP').map(([k,v])=>'<span>'+esc(k)+'<b>'+esc(v)+'</b></span>').join('')}</div><div class="fund-ops"><button type="button" class="fund-op-btn" data-fund-op="hire_agents" ${canHireAgents?'':'disabled'} title="消耗 10 秘密资金雇佣外围暗桩：军警控制 +7、紧张度 +2（0 AP，每日限 1 次）">${ico('relations')}<span>${hireDoneToday?'暗桩':'雇佣暗桩'}</span><em>${hireDoneToday?'今日已用':'-10秘资'}</em></button><button type="button" class="fund-op-btn ${traceVal>=35?'warn':''}" data-fund-op="wipe_traces" ${canWipeTrace?'':'disabled'} title="消耗 12 秘密资金销毁跨境密电：通敌留痕 −20、西欧渗透 −5（0 AP）">${ico('dossier')}<span>${traceVal>0?'销毁密电':'销毁密电'}</span><em>${traceVal>0?'-12秘资':'无留痕'}</em></button></div>${bar('局势紧张度',w.局势紧张度)}<small>主席团${g.auth?'已授权':'需过半'} · 全会${g.ratified?'已追认':'第7天需61票'}</small><details><summary>如何接班</summary>按每日日程推进：清晨读简报、上午批文核验、午后议场谈判并起草修正案、傍晚稳控地方票仓、深夜处理密谋与证据链。每次行动用 1 AP，用尽或休整推进 6 小时并回满。</details><div class="warn">${esc(s.待处理事件)}</div></div>
- ${info('我方资源 · 个人能力',Object.entries(p).slice(1).map(([k,v])=>bar(k,v)).join('')+Object.entries(h.基础状态).map(([k,v])=>bar(k,v.当前,v.最大)).join('')+statChips+renderHeroSkillCards(h))}
+ ${info('我方资源 · 个人能力',personalPanel(h,g.deptBonuses)+renderHeroSkillCards(h))}
  ${renderDeptDrawer()}
  ${window.FedMeta?FedMeta.renderSidebarHub(g):''}
  <div class="rivals"><div class="meta between"><span>主席团席位　/　地点 · AP · 态度 · 阴谋 · 私聊</span>${helpBtn('rivals_panel')}</div>${Object.entries(s.主席团成员).map(([k,m])=>{const seat=g.seats?.[k];const symSeat=g.symView?.seats?.find(x=>x.name===k);const loc=seat?.location||'联邦大厦';const same=m.状态==='在任'&&loc===(w.地点||'一号官邸');const res=g.restraints?.[k];const rap=seat?.ap??2,rapMax=seat?.apMax??2;const pid=data.people.find(a=>a.姓名===k)?.id||'gregory';const pCnt=(g.privateChats?.[k]||[]).length;const canChat=m.状态==='在任'&&!g.end;const seatAvatar=window.FedMeta?FedMeta.renderExprPortrait(pid,seat?.publicStance||m.状态,k,k):img(pid);const symBadge=data?.config?.mode==='multi_sym'&&symSeat?`<span class="loc-tag sym-ai-tag" title="独立模型对称政敌：合法性 ${symSeat.legality} / 资本 ${symSeat.capital} / 军警 ${symSeat.security} / 资金 ${symSeat.funds} / 持卷 ${symSeat.dossierCount}">${esc(symSeat.modelLabel||'对称AI')}</span>`:'';return `<div class="line" title="所在地点：${esc(loc)}｜政敌剩余行动点：${esc(rap)}/${esc(rapMax)}${res?'｜受决议约束：'+esc(res.title):''}｜政治压力：${esc(seat?.pressure||'')}">${seatAvatar}<div>${esc(k.split('·').at(-1))} ${symBadge}<span class="loc-tag ${same?'here':/匹兹堡|途中|未抵京|未抵华盛顿|未抵首都/.test(loc)?'far':''}">${same?'同场·':''}${esc(loc)}</span><span class="loc-tag ${rap>0?'rap':'rap-zero'}" title="本 6 小时时段政敌剩余行动点">AP ${esc(rap)}/${esc(rapMax)}</span>${res?'<span class="loc-tag bound">受约束</span>':''}${canChat?`<button type="button" class="pc-mini-btn ${pCnt?'has-msg':''}" onclick="openPrivateChat('${esc(k)}')" title="打开与 ${esc(k)} 的一对一独立私聊小窗（0 AP，独立记忆）">${same?'密谈':'红机'}${pCnt?'·'+Math.ceil(pCnt/2):''}</button>`:''}<small>${esc(seat?.publicStance||m.状态)}${seat?.conditionMet?' · 已允条件':''}${data?.config?.mode==='multi_sym'&&symSeat?' · 合法'+symSeat.legality+' 资'+symSeat.capital+' 军'+symSeat.security+' 卷'+symSeat.dossierCount:''}</small></div><em>${esc(m.对玩家态度)}</em><span class="bar" title="阴谋 ${esc(m.阴谋进度)}%"><i style="width:${pct(m.阴谋进度)}%"></i></span></div>`}).join('')}</div>
