@@ -11,7 +11,7 @@ function politicalTools() {
   const count = Object.values(g.sd.主角.机密档案库).filter(f => !f.已使用 && !f.已销毁).length
   const chainReady = (g.chains || []).filter(c => c.corroborated).length
   const nodes = g.wargameNodes || []
-  const taken = nodes.filter(n => n.owner === '进攻部队').length
+  const taken = nodes.filter(n => n.owner === '进攻部队' || n.owner === '白鹰乔装行动队').length
   const engaged = nodes.filter(n => n.engaged).length
   const hp = g.sd.主角.基础状态?.HP
   const hpTag = hp ? `${hp.当前}/${hp.最大}` : '备战'
@@ -919,7 +919,8 @@ function wargamePanel(fromAction = false) {
   const nodes = g.wargameNodes || []
   if (!nodes.length) return
   const w = g.sd.世界状态, pr = g.sd.主角.政治资源
-  const atkPower = Math.round(9 + (Number(pr.军警控制) || 0) / 12)
+  const weActive = !!(g.whiteEagle?.active && g.whiteEagle.mode === 'player_secret')
+  const atkPower = Math.round(9 + (Number(pr.军警控制) || 0) / 12 + (weActive ? (g.whiteEagle.wargameBonus || 4) : 0))
   const martial = (Number(w.局势紧张度) || 0) >= 60
   const nodeMap = Object.fromEntries(nodes.map(n => [n.name, n]))
   let selectedName = (nodes.find(n => n.engaged) || nodes.find(n => n.name === '联邦大厦') || nodes[0]).name
@@ -930,12 +931,15 @@ function wargamePanel(fromAction = false) {
   if (!fromAction) flashTransition('首都戒严态势 · 1:25000 作战沙盘', martial ? '局势已进入武装戒严态 · 可直接夺取首都五大战区' : '紧张度未满 60 · 越权军推将引发剧烈政变反噬', martial ? 'red' : 'gold')
   if (window.FedBGM) FedBGM.setScene('wargame')
 
+  const isPlayerWarOwner = o => o === '进攻部队' || o === '白鹰乔装行动队'
+
   agency('华盛顿首都特区 · 1:25000 军事推演沙盘', `<div class="war-room">
     <div class="war-hud">
-      <div class="war-metric"><span>我方推算攻力</span><b>${atkPower}</b><small>军警控制 ${esc(pr.军警控制)} · 含机动加成</small></div>
-      <div class="war-metric"><span>已夺战略防区</span><b>${nodes.filter(n => n.owner === '进攻部队').length} / ${nodes.length}</b><small>交火战区 ${nodes.filter(n => n.engaged).length} 处 · 断补 ${nodes.filter(n => n.defSupplyCut && n.owner !== '进攻部队').length} 处</small></div>
+      <div class="war-metric"><span>我方推算攻力</span><b>${atkPower}</b><small>军警控制 ${esc(pr.军警控制)}${weActive ? ' · 含白鹰行动队 +' + (g.whiteEagle.wargameBonus || 4) : ' · 含机动加成'}</small></div>
+      <div class="war-metric"><span>已夺战略防区</span><b>${nodes.filter(n => isPlayerWarOwner(n.owner)).length} / ${nodes.length}</b><small>交火战区 ${nodes.filter(n => n.engaged).length} 处 · 断补 ${nodes.filter(n => n.defSupplyCut && !isPlayerWarOwner(n.owner)).length} 处</small></div>
       <div class="war-metric ${martial ? 'ok' : 'danger'}"><span>局势紧张度 · 戒严线 60</span><b>${esc(w.局势紧张度)} / 100</b><small>${martial ? '武装戒严态（无越权反噬）' : '未达 60 线 · 越权军推触发政变反噬'}</small></div>
     </div>
+    ${weActive ? `<div class="war-warn" style="border-color:#76b6d8;background:rgba(32,68,94,.28);color:#d7eeff">隐藏编成已激活：<b>白鹰乔装行动队（约${esc(g.whiteEagle.headcount || 380)}人）</b> 正潜伏华盛顿协同破门作战（攻力 +${esc(g.whiteEagle.wargameBonus || 4)}），但每次调动军推会额外增加 <b>通敌留痕 +10</b>，请留意通过秘密资金销毁痕迹！</div>` : ''}
 
     <div class="war-toolbar">
       <div class="war-layers">
@@ -964,7 +968,7 @@ function wargamePanel(fromAction = false) {
       <span class="war-legend-tip">支持点击防区/兵牌选点 · 拖拽平移地图</span>
     </div>
 
-    <div class="areas" id="warNodeBtns">${nodes.map(n => `<button type="button" data-node="${esc(n.name)}">${esc(n.name)} · ${n.owner === '进攻部队' ? '★我控' : '守军' + n.defStrength + '%'}${n.defSupplyCut && n.owner !== '进攻部队' ? ' [断补]' : ''}</button>`).join('')}</div>
+    <div class="areas" id="warNodeBtns">${nodes.map(n => `<button type="button" data-node="${esc(n.name)}">${esc(n.name)} · ${n.owner === '白鹰乔装行动队' ? '★白鹰控' : n.owner === '进攻部队' ? '★我控' : String(n.owner || '').includes('白鹰') ? '⚠白鹰干涉' : '守军' + n.defStrength + '%'}${n.defSupplyCut && !isPlayerWarOwner(n.owner) ? ' [断补]' : ''}</button>`).join('')}</div>
     <div id="warDetail"></div>
   </div>`)
 
@@ -993,13 +997,13 @@ function wargamePanel(fromAction = false) {
     const cur = nodeMap[name] || nodes[0]
     const geo = window.FedWargameMap?.NODE_GEO?.[cur.name] || {}
     document.querySelectorAll('#warNodeBtns button').forEach(el => el.classList.toggle('active', el.dataset.node === cur.name))
-    const mine = cur.owner === '进攻部队'
+    const mine = isPlayerWarOwner(cur.owner)
     const effDef = cur.def + cur.terrain - (cur.defSupplyCut ? 3 : 0)
 
     $('#warDetail').innerHTML = `<div class="war-detail-card">
       <div class="between">
         <div>
-          <div class="meta">${esc(geo.code || 'SEC')} · ${esc(geo.sectorName || '首都战区')} · ${mine ? '我方已控制' : '守备部队控制'}${cur.defSupplyCut && !mine ? ' · 补给线已切断' : ''}</div>
+          <div class="meta">${esc(geo.code || 'SEC')} · ${esc(geo.sectorName || '首都战区')} · ${cur.owner === '白鹰乔装行动队' ? '白鹰乔装行动队已接管' : mine ? '我方已控制' : esc(cur.owner || '守备部队') + '控制'}${cur.defSupplyCut && !mine ? ' · 补给线已切断' : ''}</div>
           <h3>${esc(cur.name)} <small>基础防力 ${cur.def} · 地形掩体 +${cur.terrain}${cur.defSupplyCut && !mine ? ' · 断补 -3' : ''}（综合防力 ${effDef}）</small></h3>
           <p>${esc(cur.role)}</p>
         </div>
@@ -1011,14 +1015,14 @@ function wargamePanel(fromAction = false) {
       </div>
       <div class="war-forces">
         <div class="wf-box">
-          <div class="between"><b>${esc(geo.unitTag || '守备部队')}（守方）</b><span class="${cur.defSupplyCut ? 'bad' : ''}">${cur.defSupplyCut ? '补给中断' : '补给正常'}</span></div>
+          <div class="between"><b>${esc(String(cur.owner || '').includes('白鹰') && !mine ? cur.owner : (geo.unitTag || '守备部队'))}（守方）</b><span class="${cur.defSupplyCut ? 'bad' : ''}">${cur.defSupplyCut ? '补给中断' : '补给正常'}</span></div>
           <div class="between"><small>残余兵力</small><em>${esc(cur.defStrength)}%</em></div>
           <div class="bar"><i style="width:${Math.max(0, Math.min(100, cur.defStrength))}%"></i></div>
           <div class="between"><small>部队士气</small><em>${esc(cur.defMorale)}</em></div>
           <div class="bar"><i style="width:${Math.max(0, Math.min(100, cur.defMorale))}%"></i></div>
         </div>
         <div class="wf-box mine">
-          <div class="between"><b>我方进攻集群（攻方）</b><span class="good">推算攻力 ${atkPower} vs 防力 ${effDef}</span></div>
+          <div class="between"><b>${weActive ? '白鹰乔装行动队（约' + esc(g.whiteEagle.headcount || 380) + '人 · 攻方）' : '我方进攻集群（攻方）'}</b><span class="good">推算攻力 ${atkPower} vs 防力 ${effDef}</span></div>
           <div class="between"><small>残余兵力</small><em>${esc(cur.atkStrength)}%</em></div>
           <div class="bar"><i style="width:${Math.max(0, Math.min(100, cur.atkStrength))}%"></i></div>
           <div class="between"><small>部队士气</small><em>${esc(cur.atkMorale)}</em></div>

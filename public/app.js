@@ -1066,8 +1066,10 @@ function renderForeignPanel(foreign,warzone){
   }
  }
  const wzEntries=Object.entries(warzone||{})
- const wzHtml=wzEntries.length?`<div class="sb-wz">${wzEntries.map(([k,v])=>`<span class="chip">${esc(k)} · ${esc(typeof v==='object'?JSON.stringify(v):v)}</span>`).join('')}</div>`:'<div class="sb-wz-empty">战区态势 · 暂无武装异动</div>'
- return info('境外与战区',gauges.join('')+notes.join('')+wzHtml,'foreign_panel')
+ const we=g?.whiteEagle
+ const weBadge=we?.active?`<div class="sb-intel"><span>隐藏军事编制</span><p>${esc(we.unitName||'白鹰乔装行动队')}（约${esc(we.headcount||380)}人 · ${we.mode==='player_secret'?'我方潜伏协同 · 攻力+'+(we.wargameBonus||4):'兰伯特私引驻守 '+(we.node||'首都节点')}）</p></div>`:''
+ const wzHtml=wzEntries.length?`<div class="sb-wz">${wzEntries.map(([k,v])=>`<span class="chip">${esc(k)} · ${esc(typeof v==='object'?v.归属:v)}</span>`).join('')}</div>`:'<div class="sb-wz-empty">战区态势 · 暂无武装异动</div>'
+ return info('境外与战区',gauges.join('')+weBadge+notes.join('')+wzHtml,'foreign_panel')
 }
 
 function renderDeptDrawer(){
@@ -2212,7 +2214,7 @@ function play(i=g.log.length-1){
  const pmIsCrisis=!!pm?.isCrisis
  const pmBox=pm?`<div id="pmBallotHost"></div>`:''
  const coupLeaderObj=coup?data.people.find(p=>p.姓名===coup.leader):null
- const coupCaptured=coup?(g.wargameNodes||[]).filter(n=>n.owner==='进攻部队').length:0
+ const coupCaptured=coup?(g.wargameNodes||[]).filter(n=>n.owner==='进攻部队'||n.owner==='白鹰乔装行动队').length:0
  const coupBox=coup?`<div class="rival-motion-box" style="border-color:rgba(232,76,61,.85);background:rgba(180,32,24,.18)">${coupLeaderObj?img(coupLeaderObj.id):''}<div><b>${ico('alert')}终局午夜反扑 · ${esc(coup.leader)} 发动武装政变！（剩余 ${esc(coup.roundsLeft)} 轮）</b><p>全会虽已追认你的任命，但未获清算的 ${esc(coup.leader)} 悍然宣布「国家紧急状态」封锁首都！你必须平定反扑才能真正坐稳最高主席之位。</p><small>平叛条件（任选其一）：掌控首都军推节点 <b>${coupCaptured}/3</b> ｜ 连续成功反制行动 <b>${esc(coup.counterScore||0)}/2</b>（军推/隔离审查/应对危机/1v1 技能/调查） ｜ 直接隔离抓捕或击溃主谋</small></div></div>`:''
  const crisisBox=hasCrisis?`<div class="crisis-alert-box"><b>${ico('alert')}突发危机 · 需先进行反应检定（0 AP）</b><p>${esc(s.待处理事件)}</p><small>已自动切至「应对危机」：成功则化解危机并保住剩余 AP，失败才会承受合法性或时间代价。</small></div>`:''
  const specialBtns=(coup?`<button type="button" class="qa-pill special-crisis" data-kind="军推"><b>${ico('compass')}首都军推平叛</b><small>夺控 3 节点即胜</small></button><button type="button" class="qa-pill special-crisis" data-kind="隔离审查"><b>${ico('lock')}抓捕政变首脑</b><small>直取主谋破局</small></button>`:'')+(pm?`<button type="button" class="qa-pill ${pmIsCrisis?'special-crisis':pm.isAlly?'special-plenum':'special-crisis'}" data-kind="表决政敌议案"><b>${pmIsCrisis?ico('alert')+'表决紧急提案':pm.isAlly?ico('relations')+'表决同盟议案':ico('vote')+'表决政敌议案'}</b><small>0 AP · ${pmIsCrisis?'即时唱票':pm.isAlly?'联名唱票':'即时唱票'}</small></button>`:'')+(hasCrisis?`<button type="button" class="qa-pill special-crisis" data-kind="应对危机"><b>${ico('alert')}应对危机</b><small>0 AP · 反应检定</small></button>`:'')+(canPlenum?`<button type="button" class="qa-pill special-plenum" data-kind="全会表决"><b>${ico('council')}召开全会表决</b><small>${w.天数<7?'提前紧急全会':'最终接班决战'}</small></button>`:'')
