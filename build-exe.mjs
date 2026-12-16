@@ -26,7 +26,7 @@ function collectAssets() {
     }
   }
   addFile('tts-service.cjs')
-  for (const dir of ['data', 'public', 'public/engine', 'public/vendor', 'public/models', 'public/img', 'public/img/ui', 'public/img/expr', 'public/desk-v3', 'public/desk-v3/art', 'public/art197x/menu', 'public/art197x/ui', 'public/art197x/textures', 'public/art197x/icons', 'public/art197x/depts', 'public/presidium/art', 'public/presidium/web', 'public/presidium/portraits', 'public/presidium/sound', 'public/presidium/rolls', 'public/presidium/still', 'public/audio']) {
+  for (const dir of ['data', 'public', 'public/engine', 'public/vendor', 'public/models', 'public/img', 'public/img/ui', 'public/img/expr', 'public/img/guide', 'public/desk-v3', 'public/desk-v3/art', 'public/art197x/menu', 'public/art197x/ui', 'public/art197x/textures', 'public/art197x/icons', 'public/art197x/depts', 'public/presidium/art', 'public/presidium/web', 'public/presidium/portraits', 'public/presidium/sound', 'public/presidium/rolls', 'public/presidium/still', 'public/audio']) {
     const absDir = path.join(ROOT, dir)
     if (!fs.existsSync(absDir)) continue
     for (const f of fs.readdirSync(absDir)) {

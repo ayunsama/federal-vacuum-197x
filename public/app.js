@@ -318,29 +318,29 @@ function deptLabel(h){
  return h?.派系||'中枢'
 }
 
+// ===== 图文并茂 · 实机截图箭头标注教学手册（6 章交互式图解） =====
 const TUTORIAL_STEPS=[
  {
   code:'01',
-  nav:'胜负规则与时间',
-  sub:'两步接班 · 0 AP vs 1 AP',
-  tag:'第一章 · 01 / 06 · 胜负目标与回合铁律',
-  title:'七日两步合法接班：主席团 4 票 → 全会 61 票',
-  lead:'1974 年凌晨 03:17，联邦老书记卡尔·维尔纳猝逝，遗嘱下落不明。你扮演主席团七席之一，必须在 7 天（168 小时）国丧倒计时结束前完成“主席团授权 + 中央全会追认”双重程序，否则失去接班资格。',
-  sections:[
+  nav:'胜负规则与时钟',
+  sub:'两步路线图 · AP 与资源图解',
+  tag:'第一章 · 01 / 06 · 一张图看懂怎么赢、怎么输',
+  title:'7 天两步合法接班：主席团过半 → 全会 61 票',
+  lead:'别背说明书，先看懂下方「胜负路线图」与右侧实机仪表盘的 5 处箭头：只要保住合法性、在 7 天内走完两步投票就赢。',
+  flowDiagram:true,
+  boards:[
    {
-    heading:'一、通关两步目标与三条红线',
-    cards:[
-     ['第一步：赢下主席团授权（≥ 4 / 7 票）','你自带本派 1 票，只需通过游说、起草修正案满足政治条件或交易卷宗，再争取至少 3 名在任同僚投赞成，在「主席团会议厅」发起「主席团表决」过半即可解锁中央全会资格。'],
-     ['第二步：赢下中央全会追认（≥ 61 / 120 票）','中央全会共 120 席（中央五大系统 94 席 + 四大加盟共和国 26 席）。拿到主席团授权后，第 5–6 天可冒险召开“提前紧急全会”（紧张度 +8、全会倾向 −10），或等到第 7 天无惩罚召开正式全会，过 61 票即正式登顶。'],
-     ['三条失败红线（触碰即出局）','1. 合法性跌至 0；2. 政敌阴谋蓄满并将你隔离审查落马；3. 第 7 天 168 小时归零时仍未完成双重授权。']
-    ]
-   },
-   {
-    heading:'二、最核心机制：0 AP 免费操作 vs 1 AP 推进时钟',
-    cards:[
-     ['哪些操作完全不耗 AP、不跳时间？（0 AP）','「自由讨论」（含赶路切换地点、与在场委员面谈或红机专线致电异地同僚）、「应对危机」（成功不耗 AP）、「表决政敌议案」、打开所有中央机关面板查情报、打开「导演室」改文以及「回退上一轮」——全部 0 AP，放心使用。'],
-     ['哪些操作消耗 AP 并推进时间？（1 AP）','除上述外的所有正式政令、游说、调查、修正案、卷宗处置、地方操作、表决、1v1 战斗和首都军推，每次消耗 1 AP。每时段共 3 点 AP，用完第 3 点或主动点击「休整」后，时间推进 +6 小时并回满 3 AP。'],
-     ['推进 +6 小时时会发生什么？','时钟跨段时，在任政敌会在暗中消耗各自 AP 进行拉票、结盟、互相拆台、窃听或向主席团提出突发议案；跨入新的一天时，会自动生成当日 6 段政治日程与新版《真理灯塔报》。']
+    id:'b1_clock',
+    layout:'split',
+    img:'img/guide/g1_hud_clock.jpg',
+    w:1000,h:1452,
+    caption:'实机图解 · 右侧核心仪表盘（点击图上编号或右侧图注高亮对照）',
+    pins:[
+     {n:1,color:'gold',label:'7天倒计时',box:[24,22,952,182],pin:[145,252],to:[220,168],title:'7 日国丧倒计时（168 小时）',what:'当前处于第几天与剩余总时限。',effect:'第 7 天倒计时归零前没拿到「主席团过半 + 全会 61 票」即出局。'},
+     {n:2,color:'green',label:'行动点 AP',box:[258,342,388,92],pin:[775,375],to:[646,386],title:'行动点 ◆◆◆（每时段 3 点）',what:'本时段能下的正式政令次数（议事/看面板/应对危机为 0 AP 免费）。',effect:'3 点用完或点「休整」会推进 +6 小时并回满 AP，但政敌也会同步暗中出招。'},
+     {n:3,color:'gold',label:'四大命脉资源',box:[52,475,896,188],pin:[145,442],to:[210,492],title:'合法性 / 政资 / 军警 / 秘资',what:'你的政治生命线与四类筹码数值。',effect:'合法性跌至 0 立刻下台；政资/秘资用来拉票、写修正案、稳控地方；军警决定双规与军推实力。'},
+     {n:4,color:'gold',label:'秘资快捷暗线',box:[70,678,865,112],pin:[760,646],to:[640,685],title:'0 AP 秘密资金快捷操作',what:'不耗 AP 直接花秘密资金雇暗桩或销毁通敌留痕。',effect:'雇暗桩直接 +7 军警控制；销留痕能压低对外妥协留下的政敌把柄。'},
+     {n:5,color:'red',label:'紧张度红线60',box:[56,812,888,168],pin:[765,1035],to:[680,965],title:'局势紧张度（戒严线 60）',what:'全联邦动荡程度温度计。',effect:'低于 60 时强推军推或无证抓人会遭惨烈反噬；达到 60 以上进入紧急状态可强硬清场。'}
     ]
    }
   ]
@@ -348,64 +348,76 @@ const TUTORIAL_STEPS=[
  {
   code:'02',
   nav:'开局建档与顶栏',
-  sub:'首页配点 · 全局导航按钮',
-  tag:'第二章 · 02 / 06 · 开局设置与顶部全局导航栏',
-  title:'开局首页与页面最顶部 6 个全局按钮全用途',
-  lead:'还没进入对局前，你可以在「档案室」首页自由挑选席位、配点、切入时间或导入导出存档；进入对局后，页面最顶部的全局按钮随时可点，不会打断当前回合。',
-  sections:[
+  sub:'首页全控件图解 · 模型与存档',
+  tag:'第二章 · 02 / 06 · 开局首页与顶部导航逐块标注',
+  title:'开局点哪里？看懂首页 5 大功能区',
+  lead:'进局前挑好阵营与属性；页面最顶部的全局导航按钮在游戏任何时刻都能免费点开，不会打断当前回合。',
+  boards:[
    {
-    heading:'一、开局首页（档案室）控件说明',
-    cards:[
-     ['档案 01–03 / 继续本局 / 导出 / 导入','内置 3 个独立自动存档槽（网页直链版存在浏览器本地）。点「导出」可下载 .json 存档备份，点「导入」可在任意设备恢复进度。'],
-     ['切入时间与身份模式','「第一夜·死讯封锁」完整体验 7 天权斗；「第三天·讣告公开」直接切入中局激战。「身份」可选 7 位原角色，也可自创姓名履历替位原席并选择文官/军人/特工/工人模板。'],
-     ['四维配点（总和固定，可自由微调）','威望：用于议场公开发言、压场威慑与拉票；手腕：用于私下游说、交易卷宗与权谋周旋；机密：用于调查政敌、核验卷宗与暗线渗透；意志：用于硬扛突发危机与双规审查。'],
-     ['政敌初始阴谋 +10','勾选后所有对手起步自带更高阴谋进度，节奏更紧迫，适合熟悉机制后的二周目挑战。']
-    ]
-   },
-   {
-    heading:'二、页面最顶部全局导航按钮',
-    cards:[
-     ['档案室','返回开局首页，用于切换存档槽、更换角色重开，或导入导出存档。'],
-     ['新手教程','随时打开本完整执政手册，支持按章节翻阅或顶部关键词检索。'],
-     ['联邦地图','查看 4 大加盟共和国与首都特区地理与票仓。入局后点击各区可查看实时工潮、铁路与忠诚度危机并一键稳控。'],
-     ['世界书','联邦机要档案馆。按“历史/地理/体制/主席团七席/中枢配角”分类归档并支持全文搜索，方便查背景与人物筹码。'],
-     ['酒馆试算','规则与战报审查页。内置 4 套一键预设（综合全览/战斗轮/首都军推/议场唱票），独立掷骰预览所有判定卡，绝不改动正式存档。'],
-     ['模型设置','切换「本地演示（零配置可玩）」「单模型」「多代理（政敌独立思考）」。支持填写 OpenAI 兼容接口地址、一键拉取模型列表、单独测试叙事与政敌模型，以及调整基调/文风/视角/难度。']
+    id:'b2_home',
+    layout:'wide',
+    img:'img/guide/g2_home.jpg',
+    w:1000,h:733,
+    caption:'实机图解 · 档案室首页与全局导航栏（点击编号联动说明）',
+    pins:[
+     {n:1,color:'green',label:'顶栏免费入口',box:[226,10,740,56],pin:[108,88],to:[245,42],title:'顶部全局导航栏（随时 0 AP 可点）',what:'档案室 / 历史馆 / 新手教程 / 世界书 / 语音配乐 / 模型设置（AI锦标赛与3D实物室见主标题页）。',effect:'点「模型设置」可切本地演示或接大模型；点「世界书」查背景；都不会消耗回合。'},
+     {n:2,color:'gold',label:'3存档槽+导入导出',box:[514,102,450,42],pin:[395,118],to:[514,122],title:'3 组独立自动存档与备份',what:'切换档案 01–03，或把存档导出为 .json 文件。',effect:'每轮自动存盘；换电脑或手机时点「导出 / 导入」无损迁移进度。'},
+     {n:3,color:'gold',label:'四维属性微调',box:[388,386,288,92],pin:[222,422],to:[388,430],title:'手腕 / 威望 / 机密 / 意志配点',what:'自由分配总点数：威望管公开发言、手腕管游说交易、机密管调查、意志扛危机。',effect:'对应属性越高，每次 d20 检定加值越大，检定更容易过线。'},
+     {n:4,color:'red',label:'切入点与签署开局',box:[710,168,254,398],pin:[575,532],to:[728,512],title:'入局授权书 & 签署密令',what:'可选「第一夜」完整 7 天或「第三天」中局激战，也可自创角色或勾选高难。',effect:'点红色「签署入局密令 →」立即进入凌晨 03:17 权斗现场（覆盖当前槽位会先弹窗确认）。'},
+     {n:5,color:'gold',label:'七席选角条',box:[36,610,928,108],pin:[145,576],to:[210,612],title:'选择主席团七席之一',what:'7 位不同派系、不同直属部门与天然敌友关系的开局人物。',effect:'不同角色初始部门自带专属 +1 检定专精、独家技能卡与不同起步资源。'}
     ]
    }
   ]
  },
  {
   code:'03',
-  nav:'主工作台三大区',
-  sub:'顶栏 · 左侧剧情回执 · 右侧态势',
-  tag:'第三章 · 03 / 06 · 主界面工作台逐区拆解',
-  title:'看懂主界面的每一个模块、数字和标签',
-  lead:'正式执政后，主界面由“顶栏控制条 + 七大机关按钮 + 左侧剧情/回执/指令台 + 右侧政务态势侧栏”构成。所有核心信息一屏直达，无需死记。',
-  sections:[
+  nav:'主界面与手机抽屉',
+  sub:'桌面五大区 · 手机折叠与抽屉',
+  tag:'第三章 · 03 / 06 · 桌面工作台 & 手机端操作全图解',
+  title:'一屏分清主界面的 5 块区域（含手机端抽屉）',
+  lead:'桌面端左看剧情下指令、右看仪表盘；手机端已把复杂面板收进抽屉和底部大图标栏，首屏干干净净直出剧情。',
+  boards:[
    {
-    heading:'一、局内顶栏控制按钮（档案 01 / 第 N 轮）',
-    cards:[
-     ['最新进度 · 第 N 轮','当你点击右侧「本局记录」回看历史轮次时，点此按钮一键跳回当前最新进度。'],
-     ['↶ 回退上一轮（最多连续撤回 10 轮）','选错指令、误触政变或对导演改文不满意？直接回退到上一轮行动前的完整存档状态，零风险试错。'],
-     ['导演室（OOC 元叙事控制台 · 0 AP）','接入外部大模型后可用。可在右侧打开编剧抽屉直接要求导演 AI 修正剧情穿帮、人物地点错误、OOC 语气或压缩水词，并直接改写左侧正文。'],
-     ['拟定指令 ↓','快速平滑滚动到底部的指令输入与发送区。']
+    id:'b3_desktop',
+    layout:'wide',
+    img:'img/guide/g3_desktop.jpg',
+    w:1000,h:641,
+    caption:'实机图解 A · 桌面端主工作台 5 大分区',
+    pins:[
+     {n:1,color:'green',label:'回退/红机/导演室',box:[476,84,434,34],pin:[298,94],to:[476,100],title:'防呆工具条（0 AP）',what:'含「回退上一轮」「红机私聊」「导演室」与「下达指令 ↓」。',effect:'走错步立刻回退（最多连撤 10 轮）；点红机 0 AP 找人密谈；接大模型可用导演室改文。'},
+     {n:2,color:'gold',label:'极简进度胶囊',box:[92,124,816,42],pin:[108,102],to:[175,126],title:'三步进度灯与当下提示',what:'用「1 摸底 → 2 拿授权 → 3 赢61票」提示你这一刻该干嘛。',effect:'熟悉玩法后点最右侧「×」即可隐藏，腾出更大阅读空间。'},
+     {n:3,color:'gold',label:'七大中央机关',box:[92,172,816,56],pin:[165,244],to:[235,226],title:'7 大机关图标条（0 AP 随便看）',what:'会议 / 地图 / 关系 / 卷宗 / 简报 / 交锋 / 军推一键入口，角标显示危机数或卷宗数。',effect:'点开查情报不耗 AP，面板里点操作按钮会自动跳回下方帮你填好对应指令。'},
+     {n:4,color:'gold',label:'左侧：剧情+检定回执',box:[92,240,565,392],pin:[365,330],to:[365,425],title:'剧情档案纸与书记处回执',what:'上面看沉浸剧情与语音朗读，下面紧跟 d20 检定条、唱票结果与指令输入台。',effect:'每次掷骰加值、部门特权与政敌暗动全透明公开，绝不黑箱。'},
+     {n:5,color:'red',label:'右侧：局势仪表盘',box:[669,238,240,395],pin:[572,510],to:[669,500],title:'政务态势侧栏（向下滚看六席）',what:'集齐时钟、AP、四维、紧张度、主席团六席红条与 120 席全会票仓预测。',effect:'每轮扫一眼即可发现谁在偷偷攒阴谋、还差几票过半。'}
     ]
    },
    {
-    heading:'二、左侧主区（剧情档案纸 → 书记处回执 → 拟定指令）',
-    cards:[
-     ['剧情档案纸与平行密电','上方显示当前场景剧照、地点与时刻；正文用不同边框区分主席团七席、中枢配角与副手幕僚的对白；底部可展开「平行密电」读取仅玩家可见的暗线情报。'],
-     ['书记处回执（可视化战报 + 通报卡）','右上角显示本轮 AP 消耗与资源变动；主体渲染 d20 检定条、双向先攻条、技能战报、军推拉锯卡与三色唱票条；下方分类呈现越权警报卡、主席团暗流卡及可展开的「原始掷骰与规则明细账本」。'],
-     ['拟定指令台（核心 6 键 + 28 项指令抽屉）','可直接点 01–04 剧情推荐选项自动填字，或点下方 6 个高频快捷按钮；底部「行动预览条」会实时提前告知本次操作的消耗、成功收益与失败/反噬风险；其他指令收纳在「更多指令」抽屉中。']
-    ]
-   },
-   {
-    heading:'三、右侧政务态势侧栏（最关键的仪表盘）',
-    cards:[
-     ['7 日时钟、四大资源与局势紧张度','合法性（归零即输）；政治资本（写修正案/结盟/稳控/拉票）；军警控制（影响双规与军推攻力）；秘密资金（可 0 AP 雇佣暗桩加军警、销掉通敌留痕，或在收买配角/紧急拉票/稳控地方/安抚工潮时砸钱开路）；局势紧张度（达 60 军推不再触发政变反噬）。'],
-     ['主席团六席实时状态行','每名对手依次显示：当前真实所在地点（标「同场」可面谈，异地走红机专线）、政敌剩余 AP、是否受决议约束、公开口风、对玩家态度（转正易拿赞成票）以及最右侧红色阴谋进度条（≥65% 务必立刻用「调查政敌」打断）。'],
-     ['底部五大折叠账本','「我方资源·个人能力」查六维与技能；「全会票仓·120 席」实时估算当前能否过 61 票线；「机密档案与承诺」看先主席最后一面秘闻与在库卷宗；「境外与战区」看国际压力与首都交火；「本局记录」可随时回看任意回合。']
+    id:'b3_mobile',
+    layout:'dual',
+    caption:'实机图解 B · 手机端极简首屏（左）与一键滑出局势抽屉（右）',
+    left:{
+     img:'img/guide/g3_mobile.jpg',
+     w:1000,h:2163,
+     pins:[
+      {n:1,color:'gold',label:'☰ 菜单',box:[790,26,185,105],pin:[430,80],to:[790,78]},
+      {n:2,color:'green',label:'吸顶精简 HUD',box:[22,455,955,120],pin:[165,640],to:[280,575]},
+      {n:3,color:'red',label:'点开局势抽屉',box:[738,472,226,86],pin:[610,640],to:[845,558]},
+      {n:4,color:'gold',label:'5键大图标 Dock',box:[6,2005,988,152],pin:[220,1880],to:[460,2005]}
+     ]
+    },
+    right:{
+     img:'img/guide/g3_mobile_drawer.jpg',
+     w:1000,h:2163,
+     pins:[
+      {n:5,color:'gold',label:'完整状态抽屉',box:[84,155,906,1880],pin:[220,1150],to:[320,1150]},
+      {n:6,color:'red',label:'点此收起 ×',box:[790,34,180,92],pin:[390,82],to:[790,80]}
+     ]
+    },
+    legend:[
+     {n:1,color:'gold',title:'顶栏「☰ 菜单」抽屉',what:'收纳模型设置、世界书、历史馆、语音配乐与存档切换等全局入口。',effect:'点一下展开网格菜单，点选任意功能后自动收起，不挤占屏幕。'},
+     {n:2,color:'green',title:'吸顶精简 HUD 数条',what:'单行图标常驻显示天数、AP 宝石、四维资源与紧张度。',effect:'无论划到多下面，抬头一眼就能看到自己还剩几点 AP。'},
+     {n:3,color:'red',title:'「局势抽屉 ▾」按钮（对应图右 ⑤⑥）',what:'把原本占两屏的侧栏收进右侧滑出全屏抽屉。',effect:'想查六席阴谋条或全会票数时点它滑出，看完点右上「收起 ×」立刻回正文。'},
+     {n:4,color:'gold',title:'底部 5 键大图标 Dock',what:'会议 / 地图 / 关系 / 卷宗 / 局势五大高频入口固定贴底。',effect:'单手大拇指一键直达全部中央机关，绝不遮挡正文和底部发送钮。'}
     ]
    }
   ]
@@ -413,93 +425,285 @@ const TUTORIAL_STEPS=[
  {
   code:'04',
   nav:'七大中央机关',
-  sub:'会议厅 · 地图 · 关系 · 卷宗 · 战斗 · 军推',
-  tag:'第四章 · 04 / 06 · 顶部七大机关面板全功能详解',
-  title:'七个中央机关入口：什么时候打开、怎么一键操作',
-  lead:'游戏 90% 的策略决策都可以在顶部 7 个机关面板里直观查看并一键跳转执行——在机关里点击操作按钮会自动帮你填好下方对应指令与参数。',
-  sections:[
+  sub:'点选切换 5 大实景机关图解',
+  tag:'第四章 · 04 / 06 · 切换下方标签看各大机关实机标注',
+  title:'每个机关点进去看什么、怎么一键出招',
+  lead:'不用死记规则——点击下方 5 个机关图标标签，直接看每个面板的实机箭头标注（打开所有机关均 0 AP 免费）。',
+  tabs:[
    {
-    heading:'一、政治与情报五大核心机关',
-    cards:[
-     ['1. 主席团会议厅（核心拉票与自拟决议）','查看当前议案与已生效决议。点击红木圆桌上的任意委员，可对比其「公开口风 vs 私下真实态度」及「政治压力条件」；可直接点「写修正案」（耗 5 政资锁票）、「暂停私谈」或发起「自拟决议表决」（如推举代理主席、限制保卫部须报批，通过后规则与 AI 双重强制执行）。'],
-     ['2. 联邦地图（26 席地方票仓与危机）','展示四大加盟共和国（五大湖/墨西哥湾/大平原/太平洋）的工业、工人、忠诚、铁路、代表团态度五维条与赴首都交通线。当地爆发工潮或铁路中断时会出现红圈脉冲，可在面板内直接点「争取该团（1 AP）」或「稳控局势（5 政资）」。'],
-     ['3. 人物关系网（4 层政敌推理图）','支持拖拽平移，可按「公开 / 流言 / 已知秘密 / 绝密未明」四层筛选 15 组政敌关系。点任意连线查看资源互需、政治债务、盟约期限与背叛隐患，帮你精准拆台或借力打力。'],
-     ['4. 机密卷宗（证据链档案室）','管理所有查获黑料，展示来源、可信度与证据链拼合度。公开前强烈建议先点「核验卷宗」防伪造反噬；同链集齐实证可触发「联证爆破」重创对手；也可「交易卷宗」给第三方换赞成票，或交给当事人私下摊牌要挟。'],
-     ['5. 中央简报（每日 6 段日程 + 8 渠道媒体）','查看当日清晨至深夜 6 段政治日程与推荐动作；对比《真理灯塔报》、广播、红机、地方电传、军方密报、保卫部遮挡档案、外交密电与境外短波 8 种口径，从互相矛盾的报道中识破烟雾弹。']
-    ]
+    id:'t_meeting',icon:'council',label:'主席团会议厅',sub:'拉票与修正案',
+    board:{
+     id:'b4_meeting',layout:'wide',img:'img/guide/g4_meeting.jpg',w:1000,h:840,
+     caption:'机关实景 01 · 主席团会议厅（核心拉票与表决中枢）',
+     pins:[
+      {n:1,color:'gold',label:'主线议案与过半线',box:[32,124,936,148],pin:[140,86],to:[220,124],title:'当前主线议案与表决门槛',what:'显示「推举治丧主席」草案与当前法定过半票数（7 席在任需 4 票，有人落马后自动按实际在任减半）。',effect:'攒够赞成票后直接发起「主席团表决」，过半即完成第一步合法授权。'},
+      {n:2,color:'green',label:'点圆桌任意委员',box:[705,522,148,140],pin:[570,560],to:[705,585],title:'红木圆桌 7 席互动头像',what:'点击任意一位在任同僚（如图中选中的斯通）查看其真实算盘。',effect:'立刻揭晓对方「公开口风 vs 私下真实态度」，避免被表面客套骗走关键一票。'},
+      {n:3,color:'red',label:'看政治压力条件',box:[114,775,622,58],pin:[155,705],to:[260,775],title:'委员的「政治压力条件」',what:'每个委员手里都有一条最在乎的硬条件（未满足标红）。',effect:'在指令台选「起草修正案」（耗 5 政资）满足该条件，可直接强力锁住对方的赞成票！'},
+      {n:4,color:'gold',label:'一键私聊/游说',box:[822,718,144,116],pin:[680,720],to:[822,758],title:'面板内一键直达按钮',what:'密室私聊（0 AP）、公开发言、正式游说（1 AP）。',effect:'点击直接关闭弹窗并帮你自动切好下方指令与目标人物，省去手动翻找。'}
+     ]
+    }
    },
    {
-    heading:'二、强制行动与战术交锋',
-    cards:[
-     ['6. 战术交锋（1v1 短兵相接面板）','当政治博弈撕破脸或进入近身对抗时打开。顶部可切换任意在任对手，直观对比双方 HP、体力 SP、防御、六维与敌方技能威胁；中央查看当前先攻对抗条，底部直接点击主角技能卡牌出招，或一键发动「抢占先攻」「战地整备」「双规隔离审查」。'],
-     ['7. 首都军推（华盛顿 1:25000 平面 2D 作战沙盘）','高精度 2D 首都作战图，含灰楼、联邦大厦、广播塔、电话总局、三号桥五大战略防区、双河水系、北方干线铁路与 NATO 军事兵牌。支持图层开关、放大缩小与拖拽平移；点选防区并悬停「强攻夺点 / 切断补给 / 政治策反」可实时预演进攻/包抄/渗透箭头并一键下令。']
-    ]
+    id:'t_map',icon:'map',label:'联邦地图',sub:'26 席与危机点',
+    board:{
+     id:'b4_map',layout:'wide',img:'img/guide/g4_map.jpg',w:1000,h:861,
+     caption:'机关实景 02 · 联邦地图（四大加盟共和国 26 席票仓与危机）',
+     pins:[
+      {n:1,color:'red',label:'红色危机预警点',box:[172,182,635,342],pin:[112,135],to:[235,285],title:'四省动态危机标记（▲ 红标）',what:'实时标出罢工、铁路堵塞、粮食吃紧、西岸短波渗透等地方突发事态。',effect:'放任不管会让代表团倒向政敌、合法性持续失血；及时扑灭可大涨全会赞成票！'},
+      {n:2,color:'gold',label:'切换四大地方团',box:[34,595,932,56],pin:[160,545],to:[240,595],title:'四大共和国（26 席）+ 首都特区切换条',what:'北方 10 席 / 南方 6 席 / 中部 6 席 / 西部 4 席，共占全会 120 席中的 26 席。',effect:'点击任意区域查看当地工人、铁路、忠诚度五维指标与代表团专列动向。'},
+      {n:3,color:'green',label:'一键争取/稳控',box:[626,812,334,46],pin:[430,785],to:[626,832],title:'快捷出招：争取该团 / 稳控局势',what:'直接下达「争取地方（1 AP）」拉票或「地方稳控（5 政资/8 秘资）」灭火。',effect:'稳控成功后该地区进入冷却保护窗，短期不会再反复炸雷。'}
+     ]
+    }
+   },
+   {
+    id:'t_network',icon:'relations',label:'四层关系网',sub:'谍报连线图谱',
+    board:{
+     id:'b4_network',layout:'wide',img:'img/guide/g4_network.jpg',w:1000,h:840,
+     caption:'机关实景 03 · 主席团四层谍报关系网（拆台与结盟指南）',
+     pins:[
+      {n:1,color:'gold',label:'四层情报滤镜',box:[34,238,932,48],pin:[145,192],to:[250,238],title:'公开 → 流言 → 已知秘密 → 绝密未明',what:'把六席间 15 组两两关系按情报揭露层级清晰过滤。',effect:'多用「调查政敌」会把虚线「绝密未明」逐步翻成「已知秘密」，挖出致命背叛把柄。'},
+      {n:2,color:'red',label:'六席态度与阴谋卡',box:[730,540,162,138],pin:[560,628],to:[730,615],title:'图钉档案卡（实时态度 + 阴谋）',what:'每张卡片直观挂出对方对你的好感条与当前紫色/红色阴谋条。',effect:'点击任意委员卡片，画布只高亮与 TA 有关的所有连线，一眼看穿谁和谁是一伙的。'},
+      {n:3,color:'green',label:'点连线印章看细节',box:[315,462,76,36],pin:[180,342],to:[332,462],title:'连线状态印章与色标图例',what:'绿=结盟、黄=交易、紫=密谋、红=背叛翻脸、虚线=未查明。',effect:'点连线或印章可在下方看清两人的利益交换和政治债务，精准挑拨离间。'}
+     ]
+    }
+   },
+   {
+    id:'t_dossier',icon:'dossier',label:'机密卷宗',sub:'核验与联证爆破',
+    board:{
+     id:'b4_dossier',layout:'wide',img:'img/guide/g4_dossier.jpg',w:1000,h:840,
+     caption:'机关实景 04 · 机密卷宗与联证爆破档案室',
+     pins:[
+      {n:1,color:'green',label:'联证爆破拼图',box:[42,222,916,286],pin:[130,180],to:[220,225],title:'什么是「联证爆破」？（同链 ≥ 2 份）',what:'同一证据链里凑齐至少 2 份「已核验且无伪造」的在库卷宗即自动就绪。',effect:'公开任意一张自动触发「联证重创」：伤害由 2d6+4 暴涨到 3d6+6，并额外送你合法性 +8！'},
+      {n:2,color:'gold',label:'先看「已核验」绿章',box:[380,546,108,52],pin:[220,572],to:[380,570],title:'核验印章与可信度防坑红线',what:'显示该卷宗指向谁、可信度多少，以及是否已盖「已核验」绿章。',effect:'没盖绿章的「机密待核」可能是对手塞的假料！先点「核验卷宗」再公开，防止被反咬 −12 合法性。'},
+      {n:3,color:'red',label:'一键去挖新料',box:[754,120,212,56],pin:[575,146],to:[754,146],title:'「调查政敌搜集新证 →」快捷钮',what:'快速跳转至「调查政敌」指令。',effect:'既能把对手快蓄满的阴谋打掉 −22%，又能同步挖出新卷宗拼齐证据链。'}
+     ]
+    }
+   },
+   {
+    id:'t_wargame',icon:'compass',label:'首都军推',sub:'五防区兵棋沙盘',
+    board:{
+     id:'b4_wargame',layout:'wide',img:'img/guide/g4_wargame.jpg',w:1000,h:704,
+     caption:'机关实景 05 · 华盛顿 1:25000 首都军事推演沙盘',
+     pins:[
+      {n:1,color:'red',label:'紧张度60戒严红线',box:[658,96,316,104],pin:[515,148],to:[658,148],title:'戒严 60 线警告框（务必先看！）',what:'对比你当前推算攻力、已夺节点数，以及最关键的「紧张度是否达 60」。',effect:'低于 60 硬推军推会触发政变反噬（合法性暴跌）；达 60 以上或平叛期可无反噬夺控首都！'},
+      {n:2,color:'gold',label:'图层与缩放控制',box:[34,210,932,36],pin:[155,278],to:[215,246],title:'地图图层开关 & 放大缩小',what:'可自由开关防区着色、铁路干线、等高线与突击补给箭头，支持拖拽缩放。',effect:'方便在手机或小屏上看清各防区守军兵力与交通要道。'},
+      {n:3,color:'gold',label:'五大防区与突击箭头',box:[410,382,182,168],pin:[222,455],to:[410,468],title:'五大战略防区（夺控 3/5 锁定胜势）',what:'灰楼、联邦大厦、广播塔、电话总局、三号桥，配 NATO 兵牌与守军百分比。',effect:'点选任意防区后，在下方选「强攻夺点 / 切断补给 / 政治策反」即可预演箭头并直接出兵。'}
+     ]
+    }
    }
+  ],
+  extraCards:[
+   ['📰 中央简报（D1）','查看当日清晨至深夜 6 段日程，对比《真理灯塔报》、广播、红机、境外短波等 8 渠道矛盾口径，识破烟雾弹。'],
+   ['⚔ 战术交锋（HP）','与政敌撕破脸近身对抗时打开：对比双方 HP/SP/六维，点选主角技能卡出招，或发动「抢占先攻 / 隔离审查」。']
   ]
  },
  {
   code:'05',
-  nav:'28 项指令速查',
-  sub:'全指令分类 · 消耗 · 适用时机',
-  tag:'第五章 · 05 / 06 · 全部 28 项指令完整分类速查表',
-  title:'28 个指令不用死记：按场景现查现用',
-  lead:'下方指令区默认展示最高频的 6 个快捷按钮，其余其他指令全部归类收纳在「更多指令」抽屉里。',
-  sections:[
+  nav:'下达指令实操',
+  sub:'指令台 6 处箭头全标注',
+  tag:'第五章 · 05 / 06 · 照着 6 个箭头学会出每一招',
+  title:'指令台怎么点？6 步看懂 0 AP 与 1 AP 下令流程',
+  lead:'不用去背 28 个指令名——平时 90% 的回合只需点「建议选项」或「6 格图标卡」，出招前看一眼底部的后果预览条绝不踩雷。',
+  boards:[
    {
-    heading:'一、0 AP 即时反应与日常高频组',
-    cards:[
-     ['0 AP 反应组：自由讨论 / 应对危机 / 表决政敌议案','自由讨论：免费换地点、同场面谈或红机致电，用来先摸清底细；应对危机：出现红色危机提示时务必优先处理，自选最高四维过检定；表决政敌议案：对手突然发难时立刻唱票，可耗 5 政资临时拉拢 1 席翻盘。'],
-     ['核心日常组：自由行动 / 游说委员 / 调查政敌 / 议场发言 / 休整','自由行动：任意自然语言政令并自选四维检定；游说委员：拉近态度，勾选复选框可顺手正式结盟；调查政敌：压制对手阴谋 −22、挖卷宗并揭露秘密关系；议场发言：公开定调拉票；休整：立刻推进 +6 小时并回满 3 AP。']
-    ]
-   },
-   {
-    heading:'二、议会、卷宗、地方与强制行动',
-    cards:[
-     ['议会与票仓：起草修正案 / 缔结同盟 / 主席团表决 / 拉拢票仓 / 全会表决','修正案（5 政资）满足对方政治压力直接锁票，但可能惹恼其宿敌；缔结同盟（8–10 政资）签订限时盟约；主席团表决留空=主线授权，填字=自拟约束决议；拉拢票仓与全会表决用于决战 120 席。'],
-     ['卷宗与暗线：核验卷宗 / 公开卷宗 / 交易卷宗 / 销毁卷宗 / 接触配角','拿到黑料先核验防伪造，真料可公开重创或私下交易换票，危险伪证可直接销毁降紧张度；接触配角可联络记者、医生、副官、警卫长等关键棋子获取暗线助力。'],
-     ['地方与外交：争取地方 / 地方稳控 / 缓和局势 / 安抚工潮 / 西欧贷款 / 白令海威慑','争取地方拉代表团票数；地方稳控（5 政资）解除罢工/铁路危机；缓和局势与安抚工潮用于降温防失控；西欧贷款补充资金；白令海威慑可拉升军方倾向但推高紧张度。'],
-     ['强制行动：隔离审查 / 军推 / 技能 / 先攻 / 恢复','隔离审查：持有主席团授权或已核验实证可合法双规对手，无授权强抓将遭遇合法性 −14、紧张度 +14 反噬；军推：紧张度 ≥60 无反噬夺点，<60 强推触发政变冲击；先攻/技能/恢复用于 1v1 战术交锋。']
+    id:'b5_choice',
+    layout:'split',
+    img:'img/guide/g5_choice.jpg',
+    w:1000,h:1968,
+    caption:'实机图解 · 下达指令台完整工作流（从上到下 1→6）',
+    pins:[
+     {n:1,color:'green',label:'右上剩余 AP',box:[818,48,144,50],pin:[560,72],to:[818,72],title:'本时段剩余行动点',what:'随时提醒你还剩几点 AP（每时段 3 点）。',effect:'降到 1/3 时下一次 1 AP 行动会让时间推进 +6 小时并触发对手暗动。'},
+     {n:2,color:'gold',label:'建议选项+AP标',box:[40,486,920,408],pin:[145,442],to:[220,492],title:'01–04 智能建议选项（自带 0/1 AP 徽章）',what:'每轮根据当前局势现写的 4 条破局点子，右侧直接标明绿标 0 AP 或红标 1 AP。',effect:'点一下只是把文字填进下方输入框、不会立刻发出，放心点选查看预览再决定！'},
+     {n:3,color:'gold',label:'6格图标核心卡',box:[40,896,920,104],pin:[145,1046],to:[230,1000],title:'6 大高频指令图标卡（带 ? 帮助）',what:'议事(0 AP) / 政令(1 AP) / 表决 / 拉拢 / 调查 / 休整(+6h)。',effect:'点一下即切换当前操作模式；点卡片右上角小「?」可看该指令单条说明。'},
+     {n:4,color:'green',label:'手写与对象/红机',box:[40,1124,920,520],pin:[145,1094],to:[265,1140],title:'自由手写指令 & 目标参数栏',what:'写下你的话术或奇谋（支持离间、窃听、抢险、调虎离山），并挑选地点/目标/红机。',effect:'「议事(0 AP)」选地点可免费赶路；「拉拢」可勾选同时结盟或砸秘密资金。'},
+     {n:5,color:'gold',label:'28项高级抽屉',box:[40,1650,920,58],pin:[775,1618],to:[645,1655],title:'「更多专业 / 掀桌指令」折叠抽屉',what:'收纳全部 28 项进阶指令（核验/公开/交易卷宗、修正案、地方稳控、外交、双规、军推、1v1 技能）。',effect:'新手前期不用管它，需要掀桌、抓人或处理卷宗时再点开选用。'},
+     {n:6,color:'red',label:'后果预览+落子键',box:[40,1716,920,224],pin:[220,1935],to:[500,1880],title:'实时后果预览条 + 红色最终执行键',what:'预览条会在你落子前提前算好消耗、部门/棋子协助加值与风险警告。',effect:'确认无误后点右下角红色按钮正式掷骰结算；真点错了还能点页面顶部「回退上一轮」。'}
     ]
    }
   ]
  },
  {
   code:'06',
-  nav:'开局实操与避坑',
-  sub:'第一天 5 步起手 · 老手铁律',
-  tag:'第六章 · 06 / 06 · 新手开局保姆级路线与避坑指南',
-  title:'照着这 5 步打完第一天，立刻掌握全局节奏',
-  lead:'如果你是第一次进入《联邦真空 197X》，不必一上来研究所有面板，直接按以下 5 步开局即可稳健掌控中枢。',
-  sections:[
+  nav:'第一天 5 步起手',
+  sub:'对手雷达图解 · 3 大避坑红线',
+  tag:'第六章 · 06 / 06 · 照着做完第一天，彻底上手',
+  title:'第一天 5 步起手 + 看懂右侧「对手雷达」',
+  lead:'第一次进局不知先点啥？先对照左侧这张「主席团六席雷达图」抓重点，再照着右侧 5 个动作打完第一天！',
+  boards:[
    {
-    heading:'一、第一天标准 5 步起手流程',
-    cards:[
-     ['第 1 步：先用 0 AP「自由讨论」免费试探','不要一开局就乱花 AP。先看右侧栏谁和你「同场」，用 0 AP 自由讨论试探对方口风，也可以选地点免费赶去联邦大厦或灰楼。'],
-     ['第 2 步：打开「主席团会议厅」圈定 3 位盟友','依次点击红木桌上的 6 位同僚，挑出态度最友好或政治压力最容易满足的 3 个人作为主攻目标（加上你自己正好凑满 4 票）。'],
-     ['第 3 步：盯紧红色阴谋条，优先「调查政敌」','每轮扫一眼右侧主席团列表的阴谋进度条，谁涨得最快（或超过 60%）就立刻用 1 AP「调查政敌」压下去，顺带挖取第一批机密卷宗。'],
-     ['第 4 步：修正案 + 游说锁票，尽早赢下主席团 4 票','用 5 政资起草修正案或游说拉正 3 位目标态度后，尽早发起「主席团表决」拿到主线授权，越早拿到越有余力布局 120 席全会。'],
-     ['第 5 步：中后期转战「联邦地图」与「拉拢票仓」','拿到授权后，看右侧「全会票仓」预计赞成数，集中精力稳控地方危机、拉拢摇摆系统，把预计赞成推过 61 票，第 7 天稳赢中央全会！']
-    ]
-   },
-   {
-    heading:'二、三条新手最常踩的坑（务必避开）',
-    cards:[
-     ['避坑 1：切忌不经核验直接公开卷宗','部分渠道挖来的黑料可能是政敌故意放的伪造陷阱。未核验就公开若被当场拆穿，会反噬 −12 合法性；先花 1 AP「核验卷宗」稳妥得多。'],
-     ['避坑 2：紧张度未满 60 别手滑点军推或无证抓人','和平程序期强行越权军推或无授权抓捕会瞬间引爆中枢哗然（合法性暴跌、未结盟委员集体反水）。想走铁腕路线请先拉高紧张度或攒够合法授权。'],
-     ['避坑 3：善用「模型设置」「导演室」与「回退上一轮」','零配置下用「本地演示」就能体验完整沙盘数值推演；接入外部大模型后剧情与自拟决议会彻底活起来。遇到 AI 写穿帮或自己点错指令，直接用顶栏「导演室」修订或「回退上一轮」撤销。']
+    id:'b6_rivals',
+    layout:'split',
+    img:'img/guide/g6_rivals.jpg',
+    w:1000,h:2503,
+    caption:'实机图解 · 右侧「主席团六席实时雷达」怎么看？',
+    pins:[
+     {n:1,color:'green',label:'看所在地点',box:[218,415,365,92],pin:[750,355],to:[575,455],title:'对手当前真实地点',what:'显示对方此刻人在哪里（如一号官邸、中央广播塔、近卫军基地）。',effect:'和你「同场」可直接 0 AP 面对面议事；不在同场则走红机专线或 0 AP 免费赶过去。'},
+     {n:2,color:'gold',label:'红机1v1私聊',box:[502,502,202,88],pin:[785,545],to:[704,545],title:'「红机」加密私聊按钮（0 AP）',what:'不耗 AP 的 1v1 独立保密密聊窗口，拥有专属私人记忆。',effect:'用来私下试探底牌、交易卷宗或约盟友发起联名提案，绝不惊动外人。'},
+     {n:3,color:'gold',label:'看态度选盟友',box:[568,756,192,98],pin:[245,795],to:[568,805],title:'对玩家态度数字（正数好拉、负数警惕）',what:'如图中霍恩 +35 偏友好、凯恩 −40 明显敌对。',effect:'开局优先挑态度最高的 3 个人做主攻盟友（加上你自己刚好凑满主席团 4 票）。'},
+     {n:4,color:'red',label:'盯紧红色阴谋条',box:[702,772,248,78],pin:[780,672],to:[820,772],title:'最危险指标：红色阴谋进度条！',what:'每个对手背地里搞政变、串通或给你下套的蓄力条。',effect:'只要看到谁的红条冲过 60–65%，立刻用 1 AP「调查政敌」打掉 −22% 并顺手挖黑料，否则蓄满会把你双规出局！'},
+     {n:5,color:'gold',label:'未抵京代表提醒',box:[222,2122,455,134],pin:[745,2045],to:[615,2130],title:'异地滞留提醒（如匹兹堡未抵华盛顿）',what:'说明地方工潮或铁路中断拖住了这位委员的进京专列。',effect:'去「联邦地图」帮他稳控地方或发密电，能直接赚一大波好感与地方票仓！'}
     ]
    }
+  ],
+  quickSteps:[
+   ['STEP 1','0 AP 免费摸底','点 01–04 建议选项或用「议事 (0 AP)」先和同场委员聊一轮，不花 AP 先摸口风。'],
+   ['STEP 2','会议厅圈 3 盟友','点开「会议」看 6 位同僚的态度与政治压力，挑 3 个最容易拉拢的当主攻目标。'],
+   ['STEP 3','盯红条打阴谋','扫一眼右侧雷达：谁的红色阴谋条涨最快，立刻花 1 AP「调查政敌」压下去顺带挖卷宗。'],
+   ['STEP 4','锁票拿 4 票授权','用「拉拢」或「起草修正案（5 政资）」拉正 3 席后，早点「表决」锁定主席团过半授权。'],
+   ['STEP 5','推过全会 61 票','拿授权后盯「联邦地图」灭火拉票，把全会预计赞成推过 61 席，第 7 天稳赢登顶！']
+  ],
+  pitfalls:[
+   ['🚫 坑 1：别没核验就公开黑料','没盖「已核验」绿章的卷宗可能是伪造陷阱，直接公开被拆穿会反噬 −12 合法性。先核验再亮证！'],
+   ['🚫 坑 2：紧张度 < 60 别手滑军推/硬抓人','和平期无授权抓捕或越权军推会直接引爆全员反水、合法性暴跌。铁腕路线请等紧张度 ≥ 60 或先拿授权。'],
+   ['💡 宝藏功能：回退 + 导演室','手滑点错？点顶部「回退上一轮」最多连撤 10 轮！接大模型后若 AI 写穿帮，用「导演室」0 AP 直接改文。']
   ]
  }
 ]
 
+function renderTutorialFlowSvg(){
+ return `<div class="tut-flow-box">
+  <div class="tut-flow-head"><span>⚡ 两步合法接班总览 · 0 AP 免费 vs 1 AP 推时钟</span></div>
+  <svg class="tut-flow-svg" viewBox="0 0 1000 315" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="七日两步接班流程图">
+   <defs>
+    <marker id="tfArrGold" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,1 L9,5 L0,9 z" fill="#f3c46b"/></marker>
+    <marker id="tfArrGreen" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,1 L9,5 L0,9 z" fill="#6ee6ab"/></marker>
+   </defs>
+   <!-- 主线三阶段 -->
+   <rect x="14" y="14" width="286" height="128" rx="8" fill="#172026" stroke="#d4b274" stroke-width="2"/>
+   <rect x="14" y="14" width="286" height="30" rx="8" fill="#2a2115"/>
+   <text x="28" y="34" fill="#f7d58d" font-size="15" font-weight="700">第 1 阶段 · 摸底与锁票</text>
+   <text x="28" y="68" fill="#efe4cf" font-size="14">• 0 AP 免费议事 / 红机 / 查 7 机关</text>
+   <text x="28" y="94" fill="#efe4cf" font-size="14">• 1 AP 游说、写修正案、查政敌阴谋</text>
+   <text x="28" y="120" fill="#a8d8be" font-size="13">目标：除自己外，再拉拢 3 位在任委员</text>
+
+   <line x1="304" y1="78" x2="346" y2="78" stroke="#f3c46b" stroke-width="3.5" marker-end="url(#tfArrGold)"/>
+
+   <rect x="356" y="14" width="288" height="128" rx="8" fill="#1d1b16" stroke="#f3c46b" stroke-width="2.5"/>
+   <rect x="356" y="14" width="288" height="30" rx="8" fill="#3a2714"/>
+   <text x="370" y="34" fill="#ffe4a3" font-size="15" font-weight="700">第一步过关 · 主席团 ≥ 4/7 票</text>
+   <text x="370" y="68" fill="#f5ead4" font-size="14">• 发起「主席团表决」过半即拿授权</text>
+   <text x="370" y="94" fill="#f5ead4" font-size="14">• 获权主持国丧，解锁中央全会资格</text>
+   <text x="370" y="120" fill="#f3c46b" font-size="13">提示：有人落马时过半线自动下调！</text>
+
+   <line x1="648" y1="78" x2="690" y2="78" stroke="#6ee6ab" stroke-width="3.5" marker-end="url(#tfArrGreen)"/>
+
+   <rect x="700" y="14" width="286" height="128" rx="8" fill="#13241d" stroke="#5fd89c" stroke-width="2.5"/>
+   <rect x="700" y="14" width="286" height="30" rx="8" fill="#183a2b"/>
+   <text x="714" y="34" fill="#a3f7cb" font-size="15" font-weight="700">第二步登顶 · 全会 ≥ 61/120 票</text>
+   <text x="714" y="68" fill="#eaf8f0" font-size="14">• 中央五大系统 94 席 + 四大省 26 席</text>
+   <text x="714" y="94" fill="#eaf8f0" font-size="14">• 第 5–6 天可冒险提前开，第 7 天无惩罚</text>
+   <text x="714" y="120" fill="#7ee8b2" font-size="13">★ 过 61 票追认即正式就任最高主席！</text>
+
+   <!-- 下半区：0 AP vs 1 AP + 三条失败红线 -->
+   <rect x="14" y="164" width="474" height="136" rx="8" fill="#111a1e" stroke="#4da68277" stroke-width="1.8"/>
+   <text x="30" y="191" fill="#8ff0be" font-size="15" font-weight="700">⏱ 回合铁律：0 AP 免费 vs 1 AP 推时钟</text>
+   <rect x="30" y="205" width="70" height="24" rx="12" fill="#163b2a" stroke="#5fd89c"/><text x="65" y="222" text-anchor="middle" fill="#a8f5ce" font-size="13" font-weight="700">0 AP 免费</text>
+   <text x="110" y="222" fill="#dfd7c8" font-size="13.5">议事/赶路 · 红机私聊 · 看 7 机关 · 应对危机 · 回退</text>
+   <rect x="30" y="240" width="70" height="24" rx="12" fill="#3c1b18" stroke="#e86a5a"/><text x="65" y="257" text-anchor="middle" fill="#ffc4bc" font-size="13" font-weight="700">1 AP 扣点</text>
+   <text x="110" y="257" fill="#dfd7c8" font-size="13.5">政令 · 拉拢 · 调查 · 修正案 · 卷宗 · 稳控 · 表决 · 军推</text>
+   <text x="30" y="286" fill="#d9be89" font-size="12.5">▶ 用完第 3 点 AP 或点「休整」→ 时钟 +6h、补满 3 AP、政敌同步暗动</text>
+
+   <rect x="506" y="164" width="480" height="136" rx="8" fill="#1e1314" stroke="#e55a4b88" stroke-width="1.8"/>
+   <text x="522" y="191" fill="#ff9487" font-size="15" font-weight="700">🚨 三条即死红线（碰一条就出局）</text>
+   <text x="522" y="222" fill="#f3dcd7" font-size="14">① 合法性跌到 0 → 威信彻底崩盘被迫下台</text>
+   <text x="522" y="252" fill="#f3dcd7" font-size="14">② 政敌红色阴谋条蓄满 → 发动隔离审查把你拿下</text>
+   <text x="522" y="282" fill="#f3dcd7" font-size="14">③ 第 7 天 168H 归零仍未过「主席团 + 全会」双授权</text>
+  </svg>
+ </div>`
+}
+
+function renderAnnotatedPhoto(photo,boardId,scaleMode='wide'){
+ const {img:src,w,h,pins}=photo
+ const sc=scaleMode==='dual'?1.95:scaleMode==='split'?1.62:1
+ const r=Math.round(16*sc),fsNum=Math.round(16*sc),fsLbl=Math.round(15*sc),swBox=+(3*sc).toFixed(1),swArr=+(3.6*sc).toFixed(1)
+ const padX=Math.round(10*sc),bh=Math.round(30*sc)
+ const palette={
+  gold:{main:'#f4c462',fill:'rgba(244,196,98,0.14)',bg:'#271c0d',txt:'#fff0ca'},
+  red:{main:'#ff6355',fill:'rgba(255,99,85,0.15)',bg:'#331210',txt:'#ffe0dc'},
+  green:{main:'#5be0a0',fill:'rgba(91,224,160,0.14)',bg:'#0f2b1f',txt:'#d6ffea'}
+ }
+ const svgItems=pins.map(p=>{
+  const c=palette[p.color||'gold']||palette.gold
+  const [bx,by,bw,bhBox]=p.box
+  const [px,py]=p.pin
+  const [tx,ty]=p.to
+  const estTxtW=Math.round((p.label.length*fsLbl*0.92)+padX*2+r*2.2)
+  const pillW=Math.min(w-16,Math.max(Math.round(92*sc),estTxtW))
+  const pillX=Math.max(8,Math.min(w-pillW-8,Math.round(px-pillW/2)))
+  const pillY=Math.max(8,Math.min(h-bh-8,Math.round(py-bh/2)))
+  const cx=pillX+r+Math.round(4*sc),cy=pillY+Math.round(bh/2)
+  // 箭头从气泡边缘平滑指向目标框内点
+  const sx=Math.max(pillX+8,Math.min(pillX+pillW-8,tx))
+  const sy=ty<pillY?pillY:(ty>pillY+bh?pillY+bh:cy)
+  const mx=Math.round((sx+tx)/2),my=Math.round((sy+ty)/2)
+  const arrId=`arr_${boardId}_${p.n}`
+  return `<g class="tut-pin-g" data-board="${esc(boardId)}" data-pin="${p.n}">
+   <rect class="tut-hl-box" x="${bx}" y="${by}" width="${bw}" height="${bhBox}" rx="${Math.round(6*sc)}" fill="${c.fill}" stroke="${c.main}" stroke-width="${swBox}"/>
+   <path d="M ${sx} ${sy} Q ${mx} ${sy} ${tx} ${ty}" fill="none" stroke="#080b0e" stroke-width="${+(swArr+3.2).toFixed(1)}" stroke-linecap="round"/>
+   <path class="tut-arrow" d="M ${sx} ${sy} Q ${mx} ${sy} ${tx} ${ty}" fill="none" stroke="${c.main}" stroke-width="${swArr}" stroke-linecap="round" marker-end="url(#${arrId})"/>
+   <rect class="tut-pill-bg" x="${pillX}" y="${pillY}" width="${pillW}" height="${bh}" rx="${Math.round(bh/2)}" fill="${c.bg}" stroke="${c.main}" stroke-width="${+(2.2*sc).toFixed(1)}"/>
+   <circle cx="${cx}" cy="${cy}" r="${Math.round(r*0.78)}" fill="${c.main}"/>
+   <text x="${cx}" y="${cy+Math.round(fsNum*0.34)}" text-anchor="middle" fill="#121417" font-size="${fsNum}" font-weight="900" font-family="Consolas,sans-serif">${p.n}</text>
+   <text x="${cx+r+Math.round(4*sc)}" y="${cy+Math.round(fsLbl*0.34)}" fill="${c.txt}" font-size="${fsLbl}" font-weight="700" font-family="sans-serif">${esc(p.label)}</text>
+  </g>`
+ }).join('')
+
+ const defs=pins.map(p=>{
+  const c=(palette[p.color||'gold']||palette.gold).main
+  return `<marker id="arr_${esc(boardId)}_${p.n}" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0,1 L9,5 L0,9 z" fill="${c}" stroke="#080b0e" stroke-width="0.9"/></marker>`
+ }).join('')
+
+ return `<div class="tut-shot-frame" style="aspect-ratio:${w}/${h}">
+  <img src="${esc(src)}" alt="${esc(boardId)}" loading="eager">
+  <svg class="tut-svg-ov" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg"><defs>${defs}</defs>${svgItems}</svg>
+  <button type="button" class="tut-zoom-btn" data-zoom-src="${esc(src)}" title="放大原图仔细查看">🔍 放大</button>
+ </div>`
+}
+
+function renderLegendItem(item,boardId){
+ const colCls=item.color||'gold'
+ return `<div class="tut-anno-card ${colCls}" data-board="${esc(boardId)}" data-pin="${item.n}">
+  <div class="tut-anno-head"><span class="tut-anno-num ${colCls}">${item.n}</span><b>${esc(item.title)}</b></div>
+  <div class="tut-anno-line"><span class="tut-tag what">是什么</span><span>${esc(item.what)}</span></div>
+  <div class="tut-anno-line"><span class="tut-tag eff">会怎样</span><span>${esc(item.effect)}</span></div>
+ </div>`
+}
+
+function renderTutorialBoard(b){
+ if(b.layout==='dual'){
+  return `<div class="tut-board tut-board-dual" data-board="${esc(b.id)}">
+   <div class="tut-board-cap">${esc(b.caption)}</div>
+   <div class="tut-dual-phones">
+    <div class="tut-phone-col"><div class="tut-phone-tag">📱 首屏状态（直出剧情）</div>${renderAnnotatedPhoto(b.left,b.id,'dual')}</div>
+    <div class="tut-phone-col"><div class="tut-phone-tag">📂 点「局势抽屉」滑出</div>${renderAnnotatedPhoto(b.right,b.id,'dual')}</div>
+   </div>
+   <div class="tut-anno-grid">${b.legend.map(x=>renderLegendItem(x,b.id)).join('')}</div>
+  </div>`
+ }
+ if(b.layout==='split'){
+  return `<div class="tut-board tut-board-split" data-board="${esc(b.id)}">
+   <div class="tut-board-cap">${esc(b.caption)}</div>
+   <div class="tut-split-body">
+    <div class="tut-split-photo">${renderAnnotatedPhoto(b,b.id,'split')}</div>
+    <div class="tut-split-legend">${b.pins.map(x=>renderLegendItem(x,b.id)).join('')}</div>
+   </div>
+  </div>`
+ }
+ return `<div class="tut-board tut-board-wide" data-board="${esc(b.id)}">
+  <div class="tut-board-cap">${esc(b.caption)}</div>
+  ${renderAnnotatedPhoto(b,b.id,'wide')}
+  <div class="tut-anno-grid">${b.pins.map(x=>renderLegendItem(x,b.id)).join('')}</div>
+ </div>`
+}
+
 function openTutorial(step=0){
  let curIdx=Math.max(0,Math.min(TUTORIAL_STEPS.length-1,step))
+ let activeTabIdx=0
  let query=''
  modal(`<div class="tut-shell">
   <div class="tut-header">
-   <div><div class="meta">中央书记处 · 执政操作全指南（共 ${TUTORIAL_STEPS.length} 章）</div><h2>联邦真空 197X · 完整玩法与界面说明</h2></div>
-   <input id="tutSearch" type="search" placeholder="搜索按钮、面板或关键词（如：军推、导演室、AP、卷宗）…">
+   <div><div class="meta">中央书记处 · 实机图文操作手册（共 ${TUTORIAL_STEPS.length} 章 · 带箭头标注）</div><h2>联邦真空 197X · 图文并茂新手指南</h2></div>
+   <input id="tutSearch" type="search" placeholder="搜索按钮、面板或后果（如：阴谋、军推、AP、卷宗、手机）…">
   </div>
   <div class="tut-layout">
    <aside class="tut-nav" id="tutNav"></aside>
@@ -512,7 +716,39 @@ function openTutorial(step=0){
     <button type="button" id="tutNext" class="red">下一章 →</button>
    </div>
   </div>
+  <div class="tut-lightbox" id="tutLightbox" hidden><img id="tutLbImg" alt="放大预览"><button type="button" id="tutLbClose">关闭预览 ×</button></div>
  </div>`)
+
+ const bindBoardInteractions=()=>{
+  const main=$('#tutMain')
+  const focusPin=(boardId,pinNum)=>{
+   main.querySelectorAll(`.tut-pin-g[data-board="${boardId}"]`).forEach(el=>el.classList.toggle('is-active',el.dataset.pin===String(pinNum)))
+   main.querySelectorAll(`.tut-anno-card[data-board="${boardId}"]`).forEach(el=>el.classList.toggle('is-active',el.dataset.pin===String(pinNum)))
+  }
+  main.querySelectorAll('.tut-pin-g').forEach(gEl=>{
+   const hit=()=>{
+    focusPin(gEl.dataset.board,gEl.dataset.pin)
+    const card=main.querySelector(`.tut-anno-card[data-board="${gEl.dataset.board}"][data-pin="${gEl.dataset.pin}"]`)
+    if(card)card.scrollIntoView({behavior:'smooth',block:'nearest'})
+   }
+   gEl.addEventListener('click',hit)
+   gEl.addEventListener('mouseenter',()=>focusPin(gEl.dataset.board,gEl.dataset.pin))
+  })
+  main.querySelectorAll('.tut-anno-card').forEach(card=>{
+   card.addEventListener('click',()=>focusPin(card.dataset.board,card.dataset.pin))
+   card.addEventListener('mouseenter',()=>focusPin(card.dataset.board,card.dataset.pin))
+  })
+  main.querySelectorAll('.tut-zoom-btn').forEach(btn=>{
+   btn.onclick=(e)=>{
+    e.stopPropagation()
+    const lb=$('#tutLightbox'),im=$('#tutLbImg')
+    if(lb&&im){im.src=btn.dataset.zoomSrc;lb.hidden=false}
+   }
+  })
+  const lb=$('#tutLightbox')
+  if(lb)lb.onclick=()=>{lb.hidden=true}
+  if($('#tutLbClose'))$('#tutLbClose').onclick=(e)=>{e.stopPropagation();if(lb)lb.hidden=true}
+ }
 
  const render=()=>{
   const q=query.trim().toLowerCase()
@@ -521,57 +757,98 @@ function openTutorial(step=0){
    <span class="tut-nav-txt"><b>${esc(t.nav)}</b><small>${esc(t.sub)}</small></span>
   </button>`).join('')
   $('#tutNav').querySelectorAll('button').forEach(b=>b.onclick=()=>{
-   query=''
-   $('#tutSearch').value=''
-   curIdx=+b.dataset.step
-   render()
+   query='';$('#tutSearch').value='';curIdx=+b.dataset.step;render()
   })
 
   if(q){
    const hits=[]
-   for(const ch of TUTORIAL_STEPS){
-    for(const sec of ch.sections){
-     for(const [h,p] of sec.cards){
-      if((ch.nav+sec.heading+h+p).toLowerCase().includes(q)){
-       hits.push({ch,heading:sec.heading,h,p})
-      }
+   TUTORIAL_STEPS.forEach((ch,chIdx)=>{
+    const collectBoard=(b,tabIdx=-1)=>{
+     const list=b.layout==='dual'?b.legend:(b.pins||[])
+     for(const item of list){
+      const hay=(ch.nav+item.title+item.what+item.effect+(item.label||'')).toLowerCase()
+      if(hay.includes(q))hits.push({ch,chIdx,tabIdx,item})
      }
     }
-   }
+    ;(ch.boards||[]).forEach(b=>collectBoard(b,-1))
+    ;(ch.tabs||[]).forEach((t,ti)=>collectBoard(t.board,ti))
+    ;(ch.quickSteps||[]).forEach(([st,h,p])=>{if((ch.nav+st+h+p).toLowerCase().includes(q))hits.push({ch,chIdx,tabIdx:-1,item:{n:'★',color:'gold',title:st+' · '+h,what:p,effect:'点击跳转到第 '+ch.code+' 章查看实机配图'}})})
+    ;(ch.pitfalls||[]).forEach(([h,p])=>{if((ch.nav+h+p).toLowerCase().includes(q))hits.push({ch,chIdx,tabIdx:-1,item:{n:'!',color:'red',title:h,what:p,effect:'点击跳转到第 '+ch.code+' 章查看避坑图解'}})})
+    ;(ch.extraCards||[]).forEach(([h,p])=>{if((ch.nav+h+p).toLowerCase().includes(q))hits.push({ch,chIdx,tabIdx:-1,item:{n:'i',color:'gold',title:h,what:p,effect:'点击跳转到第 '+ch.code+' 章查看全机关说明'}})})
+   })
    $('#tutMain').innerHTML=hits.length
-    ? `<div class="tut-search-meta">检索「<b>${esc(query)}</b>」共找到 <strong>${hits.length}</strong> 条相关说明</div>
-       <div class="tut-cards">${hits.map(x=>`<div class="tut-card">
-        <div class="tut-card-ch">${esc(x.ch.code)} ${esc(x.ch.nav)} · ${esc(x.heading)}</div>
-        <b>${esc(x.h)}</b>
-        <p>${esc(x.p)}</p>
+    ? `<div class="tut-search-meta">检索「<b>${esc(query)}</b>」共找到 <strong>${hits.length}</strong> 条图解说明（点击任意卡片直达对应章节大图）</div>
+       <div class="tut-anno-grid">${hits.map((x,idx)=>`<div class="tut-anno-card tut-hit-jump ${x.item.color||'gold'}" data-hit="${idx}">
+        <div class="tut-card-ch">第 ${esc(x.ch.code)} 章 · ${esc(x.ch.nav)} → 点此看图</div>
+        <div class="tut-anno-head"><span class="tut-anno-num ${x.item.color||'gold'}">${esc(x.item.n)}</span><b>${esc(x.item.title)}</b></div>
+        <div class="tut-anno-line"><span class="tut-tag what">是什么</span><span>${esc(x.item.what)}</span></div>
+        <div class="tut-anno-line"><span class="tut-tag eff">会怎样</span><span>${esc(x.item.effect)}</span></div>
        </div>`).join('')}</div>`
-    : `<div class="tut-empty">未找到与「${esc(query)}」相关的条目，请尝试搜索：AP、会议厅、修正案、卷宗、军推、战术交锋、导演室、全会、模型。</div>`
+    : `<div class="tut-empty">未找到与「${esc(query)}」相关的图解，试试搜：AP、阴谋、地图、卷宗、联证、军推、红机、手机、抽屉。</div>`
+   $('#tutMain').querySelectorAll('.tut-hit-jump').forEach(el=>el.onclick=()=>{
+    const h=hits[+el.dataset.hit]
+    if(!h)return
+    query='';$('#tutSearch').value='';curIdx=h.chIdx
+    if(h.tabIdx>=0)activeTabIdx=h.tabIdx
+    render()
+   })
    $('#tutPage').textContent='检索模式 · 共 '+hits.length+' 条结果'
    $('#tutPrev').disabled=true
    $('#tutNext').textContent='清空搜索'
    $('#tutNext').onclick=()=>{query='';$('#tutSearch').value='';render()}
-  }else{
-   const s=TUTORIAL_STEPS[curIdx]
-   $('#tutMain').innerHTML=`<div class="tut-ch-head">
-     <div class="meta">${esc(s.tag)}</div>
-     <h3>${esc(s.title)}</h3>
-     <p class="tut-lead">${esc(s.lead)}</p>
-    </div>
-    ${s.sections.map(sec=>`<div class="tut-sec">
-     <h4>${esc(sec.heading)}</h4>
-     <div class="tut-cards">${sec.cards.map(([h,p])=>`<div class="tut-card"><b>${esc(h)}</b><p>${esc(p)}</p></div>`).join('')}</div>
-    </div>`).join('')}`
-   $('#tutMain').scrollTop=0
-   $('#tutPage').textContent=`第 ${curIdx+1} / ${TUTORIAL_STEPS.length} 章`
-   $('#tutPrev').disabled=curIdx===0
-   $('#tutPrev').onclick=()=>{if(curIdx>0){curIdx--;render()}}
-   if(curIdx<TUTORIAL_STEPS.length-1){
-    $('#tutNext').textContent='下一章：'+TUTORIAL_STEPS[curIdx+1].nav+' →'
-    $('#tutNext').onclick=()=>{curIdx++;render()}
-   }else{
-    $('#tutNext').textContent='已掌握全部系统，开始执政'
-    $('#tutNext').onclick=()=>{try{localStorage.setItem('fed197x_tutorial_seen','1')}catch{}$('dialog').close()}
+   return
+  }
+
+  const s=TUTORIAL_STEPS[curIdx]
+  let bodyHtml=`<div class="tut-ch-head">
+   <div class="meta">${esc(s.tag)}</div>
+   <h3>${esc(s.title)}</h3>
+   <p class="tut-lead">${esc(s.lead)}</p>
+  </div>`
+
+  if(s.flowDiagram)bodyHtml+=renderTutorialFlowSvg()
+  if(s.boards)bodyHtml+=s.boards.map(renderTutorialBoard).join('')
+
+  if(s.tabs){
+   const tIdx=Math.max(0,Math.min(s.tabs.length-1,activeTabIdx))
+   bodyHtml+=`<div class="tut-organ-tabs">${s.tabs.map((t,i)=>`<button type="button" class="tut-organ-tab ${i===tIdx?'active':''}" data-tab="${i}">
+    <span class="tot-ico">${typeof ico==='function'?ico(t.icon):'◆'}</span>
+    <span class="tot-txt"><b>${esc(t.label)}</b><small>${esc(t.sub)}</small></span>
+   </button>`).join('')}</div>`
+   bodyHtml+=renderTutorialBoard(s.tabs[tIdx].board)
+   if(s.extraCards){
+    bodyHtml+=`<div class="tut-extra-row">${s.extraCards.map(([h,p])=>`<div class="tut-card"><b>${esc(h)}</b><p>${esc(p)}</p></div>`).join('')}</div>`
    }
+  }
+
+  if(s.quickSteps){
+   bodyHtml+=`<div class="tut-sec"><h4>一、第一天 5 步起手路线（跟着做不迷路）</h4>
+    <div class="tut-steps-strip">${s.quickSteps.map(([st,h,p])=>`<div class="tut-step-pill"><span class="tsp-code">${esc(st)}</span><b>${esc(h)}</b><p>${esc(p)}</p></div>`).join('')}</div>
+   </div>`
+  }
+  if(s.pitfalls){
+   bodyHtml+=`<div class="tut-sec"><h4>二、三条避坑铁律 & 救命功能</h4>
+    <div class="tut-pit-grid">${s.pitfalls.map(([h,p])=>`<div class="tut-pit-card"><b>${esc(h)}</b><p>${esc(p)}</p></div>`).join('')}</div>
+   </div>`
+  }
+
+  $('#tutMain').innerHTML=bodyHtml
+  $('#tutMain').scrollTop=0
+  $('#tutMain').querySelectorAll('.tut-organ-tab').forEach(btn=>btn.onclick=()=>{
+   activeTabIdx=+btn.dataset.tab
+   render()
+  })
+  bindBoardInteractions()
+
+  $('#tutPage').textContent=`第 ${curIdx+1} / ${TUTORIAL_STEPS.length} 章`
+  $('#tutPrev').disabled=curIdx===0
+  $('#tutPrev').onclick=()=>{if(curIdx>0){curIdx--;render()}}
+  if(curIdx<TUTORIAL_STEPS.length-1){
+   $('#tutNext').textContent='下一章：'+TUTORIAL_STEPS[curIdx+1].nav+' →'
+   $('#tutNext').onclick=()=>{curIdx++;render()}
+  }else{
+   $('#tutNext').textContent='全部看懂了，立即开始执政 →'
+   $('#tutNext').onclick=()=>{try{localStorage.setItem('fed197x_tutorial_seen','1')}catch{}$('dialog').close()}
   }
  }
  $('#tutSearch').oninput=e=>{query=e.target.value;render()}
