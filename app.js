@@ -715,6 +715,34 @@ function openArchive(){
 $('#book').onclick=openArchive
 if($('#guide'))$('#guide').onclick=()=>openTutorial(0)
 const PRESET_MODELS=['gemini-2.5-pro','gemini-2.5-flash','deepseek-chat','deepseek-reasoner','gpt-4o','gpt-4.1','claude-sonnet-4-20250514','qwen-plus']
+function urlOriginKey(u){try{return new URL(String(u||'').trim()).origin}catch{return ''}}
+function getModelsCacheMap(){
+ try{const o=JSON.parse(localStorage.getItem('fed197x_models_by_origin')||'{}');return o&&typeof o==='object'?o:{}}catch{return {}}
+}
+function getModelsForUrl(urlStr,extras=[]){
+ const map=getModelsCacheMap()
+ const ori=urlOriginKey(urlStr)
+ const byOri=ori&&Array.isArray(map[ori])?map[ori]:[]
+ let globalCache=[]
+ try{const raw=JSON.parse(localStorage.getItem('fed197x_models_cache')||'[]');if(Array.isArray(raw))globalCache=raw}catch{}
+ const allByOri=Object.values(map).flat().filter(Boolean)
+ return [...new Set([...byOri,...extras,...globalCache,...allByOri,...PRESET_MODELS].map(x=>String(x||'').trim()).filter(Boolean))]
+}
+function saveModelsForUrl(urlStr,models){
+ const clean=[...new Set((Array.isArray(models)?models:[]).map(x=>String(x||'').trim()).filter(Boolean))]
+ if(!clean.length)return
+ const ori=urlOriginKey(urlStr)
+ if(ori){
+  const map=getModelsCacheMap()
+  map[ori]=clean
+  try{localStorage.setItem('fed197x_models_by_origin',JSON.stringify(map))}catch{}
+ }
+ try{
+  const prev=JSON.parse(localStorage.getItem('fed197x_models_cache')||'[]')
+  const merged=[...new Set([...clean,...(Array.isArray(prev)?prev:[])])].slice(0,200)
+  localStorage.setItem('fed197x_models_cache',JSON.stringify(merged))
+ }catch{}
+}
 
 $('#models').onclick=()=>{
  const c=data.config
@@ -730,15 +758,16 @@ $('#models').onclick=()=>{
   {index:5,short:'克劳斯',dept:'中央军委',portrait:'klaus'},
   {index:6,short:'斯通',dept:'五大湖共和国',portrait:'stone'}
  ]
- let modelList=[...new Set([c.model,c.agent,...savedSeats.map(s=>s?.model),...cachedModels,...PRESET_MODELS].map(x=>String(x||'').trim()).filter(Boolean))]
+ let modelList=getModelsForUrl(c.url,[c.model,c.agent,...savedSeats.map(s=>s?.model)])
  const combo=(id,labelText,curVal,allowEmpty)=>`<label>${labelText}<div class="model-combo"><select id="${id}Pick">${allowEmpty?'<option value="">（留空复用叙事模型）</option>':'<option value="">-- 下拉选择模型 --</option>'}${modelList.map(m=>`<option value="${esc(m)}" ${m===curVal?'selected':''}>${esc(m)}</option>`).join('')}</select><input id="${id}" type="text" autocomplete="off" value="${esc(curVal)}" placeholder="${allowEmpty?'留空则复用叙事模型，或下拉/手填':'下拉选择或直接输入模型名称'}"></div></label>`
  const seatRowsHtml=seatMeta.map(sm=>{
   const cur=savedSeats[sm.index]||{}
+  const sModels=getModelsForUrl(cur.url||c.url,[cur.model,c.model,c.agent])
   return `<div class="seat-cfg-row" data-seat-idx="${sm.index}">
    <div class="seat-cfg-id">${img(sm.portrait,'seat-cfg-ava')}<div><b>${esc(sm.short)}</b><small>${esc(sm.dept)}</small></div></div>
    <div class="seat-cfg-fields">
     <div class="seat-cfg-top">
-     <select class="seat-m-pick" data-sidx="${sm.index}"><option value="">（留空复用主代理/叙事模型）</option>${modelList.map(m=>`<option value="${esc(m)}" ${m===(cur.model||'')?'selected':''}>${esc(m)}</option>`).join('')}</select>
+     <select class="seat-m-pick" data-sidx="${sm.index}"><option value="">（留空复用主代理/叙事模型）</option>${sModels.map(m=>`<option value="${esc(m)}" ${m===(cur.model||'')?'selected':''}>${esc(m)}</option>`).join('')}</select>
      <input class="seat-m-inp" data-sidx="${sm.index}" type="text" autocomplete="off" value="${esc(cur.model||'')}" placeholder="独立模型名（留空复用）">
      <input class="seat-lbl-inp" data-sidx="${sm.index}" type="text" autocomplete="off" value="${esc(cur.label||'')}" placeholder="简称/战队名（选填）">
      <button type="button" class="seat-test-btn" data-sidx="${sm.index}">测试</button>
@@ -746,6 +775,7 @@ $('#models').onclick=()=>{
     <div class="seat-cfg-adv">
      <input class="seat-url-inp" data-sidx="${sm.index}" type="text" autocomplete="off" value="${esc(cur.url||'')}" placeholder="独立接口 URL（选填，留空复用上方主接口）">
      <input class="seat-key-inp" data-sidx="${sm.index}" type="password" autocomplete="new-password" value="" placeholder="${cur.hasKey?'已存独立密钥，留空沿用':'独立 API Key（选填，留空复用主密钥）'}">
+     <button type="button" class="seat-fetch-btn" data-sidx="${sm.index}">拉取模型</button>
     </div>
    </div>
   </div>`
@@ -760,7 +790,7 @@ $('#models').onclick=()=>{
  <div id="symSeatsWrap" class="sym-seats-wrap" ${c.mode==='multi_sym'?'':'hidden'}>
   <div class="between sym-seats-head">
    <div><b>七席独立模型配置 · 对称对抗独立模式</b><small>切换为此模式后，六位政敌 AI 将获得与主角对等的 3 AP、独立资金/卷宗/军推与 AI 间密信串联能力，并可分别接入不同大模型。</small></div>
-   <div class="row tight"><button type="button" id="seatFillMain">全填主模型</button><button type="button" id="seatClearAll">全部留空复用</button></div>
+   <div class="row tight"><button type="button" id="seatCopyFirst">第1席接口/Key同步全席</button><button type="button" id="seatFillMain">全填主模型</button><button type="button" id="seatClearAll">全部留空复用</button></div>
   </div>
   <div class="seat-cfg-list">${seatRowsHtml}</div>
  </div>
@@ -804,23 +834,39 @@ $('#models').onclick=()=>{
    if(inp)inp.oninput=()=>{const v=inp.value.trim();pick.value=modelList.includes(v)?v:''}
   })
  }
+ function refillSeatSelect(idx,extraList=[]){
+  const pick=document.querySelector(`.seat-m-pick[data-sidx="${idx}"]`)
+  const inp=document.querySelector(`.seat-m-inp[data-sidx="${idx}"]`)
+  const urlInp=document.querySelector(`.seat-url-inp[data-sidx="${idx}"]`)
+  if(!pick)return
+  const cur=inp?inp.value.trim():''
+  const list=getModelsForUrl((urlInp?.value||'').trim()||val('url').trim()||c.url,[...extraList,cur,...modelList])
+  pick.innerHTML='<option value="">（留空复用主代理/叙事模型）</option>'+list.map(m=>`<option value="${esc(m)}" ${m===cur?'selected':''}>${esc(m)}</option>`).join('')
+  if(cur&&list.includes(cur))pick.value=cur
+ }
  function refillSelects(){
   for(const [id,allowEmpty] of [['model',false],['agent',true]]){
    const pick=$('#'+id+'Pick'),cur=$('#'+id).value.trim()
    pick.innerHTML=(allowEmpty?'<option value="">（留空复用叙事模型）</option>':'<option value="">-- 下拉选择模型 --</option>')+modelList.map(m=>`<option value="${esc(m)}" ${m===cur?'selected':''}>${esc(m)}</option>`).join('')
    if(cur&&modelList.includes(cur))pick.value=cur
   }
-  document.querySelectorAll('.seat-m-pick').forEach(pick=>{
-   const idx=pick.dataset.sidx
-   const inp=document.querySelector(`.seat-m-inp[data-sidx="${idx}"]`)
-   const cur=inp?inp.value.trim():''
-   pick.innerHTML='<option value="">（留空复用主代理/叙事模型）</option>'+modelList.map(m=>`<option value="${esc(m)}" ${m===cur?'selected':''}>${esc(m)}</option>`).join('')
-   if(cur&&modelList.includes(cur))pick.value=cur
-  })
+  for(let i=0;i<7;i++)refillSeatSelect(i)
  }
  bindCombo('model',false)
  bindCombo('agent',true)
  bindSeatCombos()
+ if($('#seatCopyFirst'))$('#seatCopyFirst').onclick=()=>{
+  const u0=(document.querySelector('.seat-url-inp[data-sidx="0"]')?.value||'').trim()
+  const k0=(document.querySelector('.seat-key-inp[data-sidx="0"]')?.value||'').trim()
+  for(let i=1;i<7;i++){
+   const ui=document.querySelector(`.seat-url-inp[data-sidx="${i}"]`)
+   const ki=document.querySelector(`.seat-key-inp[data-sidx="${i}"]`)
+   if(ui&&u0)ui.value=u0
+   if(ki&&k0)ki.value=k0
+  }
+  refillSelects()
+  $('#feedback').textContent='已将第 1 席接口地址与密钥同步到全部席位，可直接下拉分别挑选不同模型'
+ }
  $('#seatFillMain').onclick=()=>{
   const mv=val('model').trim()||val('agent').trim()
   if(!mv){$('#feedback').textContent='请先在上方填写或选择主叙事模型';return}
@@ -831,6 +877,22 @@ $('#models').onclick=()=>{
   document.querySelectorAll('.seat-m-inp,.seat-url-inp,.seat-key-inp,.seat-lbl-inp').forEach(inp=>{inp.value=''})
   refillSelects()
  }
+ document.querySelectorAll('.seat-fetch-btn').forEach(btn=>btn.onclick=()=>task(async()=>{
+  const sidx=Number(btn.dataset.sidx)
+  const seatUrl=(document.querySelector(`.seat-url-inp[data-sidx="${sidx}"]`)?.value||'').trim()||val('url').trim()||c.url
+  const seatKey=(document.querySelector(`.seat-key-inp[data-sidx="${sidx}"]`)?.value||'').trim()||val('key').trim()
+  $('#feedback').textContent='正在从 '+seatMeta[sidx].short+' 的接口拉取可用模型列表…'
+  try{
+   const res=await api('models',{cfg:{url:seatUrl,key:seatKey},seatIndex:sidx})
+   saveModelsForUrl(seatUrl,res.models)
+   modelList=getModelsForUrl(val('url').trim()||c.url,[...res.models,...modelList])
+   for(let i=0;i<7;i++)refillSeatSelect(i,res.models)
+   const inp=document.querySelector(`.seat-m-inp[data-sidx="${sidx}"]`)
+   const pick=document.querySelector(`.seat-m-pick[data-sidx="${sidx}"]`)
+   if(inp&&!inp.value.trim()&&res.models.length){inp.value=res.models[0];if(pick)pick.value=res.models[0]}
+   $('#feedback').textContent=seatMeta[sidx].short+' 已拉取 '+res.models.length+' 个可用模型并加入下拉栏！'
+  }catch(e){$('#feedback').textContent=seatMeta[sidx].short+' 拉取模型失败：'+e.message}
+ }))
  document.querySelectorAll('.seat-test-btn').forEach(btn=>btn.onclick=()=>task(async()=>{
   const sidx=Number(btn.dataset.sidx)
   const cfgObj={url:val('url').trim()||c.url,model:val('model').trim(),agent:val('agent').trim(),key:val('key').trim()}
@@ -846,8 +908,8 @@ $('#models').onclick=()=>{
   $('#feedback').textContent='正在从接口拉取可用模型列表…'
   try{
    const res=await api('models',{cfg})
-   modelList=[...new Set([...res.models,...PRESET_MODELS].filter(Boolean))]
-   try{localStorage.setItem('fed197x_models_cache',JSON.stringify(res.models))}catch{}
+   saveModelsForUrl(cfg.url,res.models)
+   modelList=getModelsForUrl(cfg.url,[...res.models,...modelList])
    refillSelects()
    if(!val('model').trim()&&res.models.length){$('#model').value=res.models[0];$('#modelPick').value=res.models[0]}
    $('#feedback').textContent='已拉取 '+res.models.length+' 个可用模型，请在下方下拉框选择'
@@ -3197,23 +3259,35 @@ function renderArenaPage(){
  if(arenaUi.showRoster||!m){
   const rows=seatMeta.map(sm=>{
    const cur=savedSeats[sm.index]||{}
+   const sModels=getModelsForUrl(cur.url||cfg.url,[cur.model,cfg.model,cfg.agent])
    return `<div class="arena-roster-row">
     <div class="seat-cfg-id">${img(sm.portrait,'seat-cfg-ava')}<div><b>${esc(sm.short)}</b><small>${esc(sm.dept)}</small></div></div>
-    <input class="ar-m" data-sidx="${sm.index}" type="text" value="${esc(cur.model||'')}" placeholder="参赛模型名（留空复用主模型/规则AI）">
-    <input class="ar-lbl" data-sidx="${sm.index}" type="text" value="${esc(cur.label||'')}" placeholder="选手简称（如 DeepSeek / Claude）">
-    <input class="ar-url" data-sidx="${sm.index}" type="text" value="${esc(cur.url||'')}" placeholder="独立接口 URL（选填）">
-    <input class="ar-key" data-sidx="${sm.index}" type="password" value="" placeholder="${cur.hasKey?'已存独立Key':'独立 Key（选填）'}">
+    <div class="ar-row-fields">
+     <div class="ar-row-top">
+      <select class="ar-pick" data-sidx="${sm.index}"><option value="">-- 下拉选择模型（留空复用） --</option>${sModels.map(mm=>`<option value="${esc(mm)}" ${mm===(cur.model||'')?'selected':''}>${esc(mm)}</option>`).join('')}</select>
+      <input class="ar-m" data-sidx="${sm.index}" type="text" value="${esc(cur.model||'')}" placeholder="参赛模型名（下拉或手填，留空复用）">
+      <input class="ar-lbl" data-sidx="${sm.index}" type="text" value="${esc(cur.label||'')}" placeholder="选手简称（如 DeepSeek / Claude）">
+      <button type="button" class="ar-test-btn" data-sidx="${sm.index}">测试</button>
+     </div>
+     <div class="ar-row-adv">
+      <input class="ar-url" data-sidx="${sm.index}" type="text" value="${esc(cur.url||'')}" placeholder="独立接口 URL（选填，如 https://.../v1，留空复用主接口）">
+      <input class="ar-key" data-sidx="${sm.index}" type="password" value="" placeholder="${cur.hasKey?'已存独立Key，留空沿用':'独立 API Key（选填，留空复用主密钥）'}">
+      <button type="button" class="ar-fetch-btn" data-sidx="${sm.index}">拉取模型</button>
+     </div>
+    </div>
    </div>`
   }).join('')
   rosterHtml=`<section class="arena-roster-panel">
-   <div class="between">
-    <div><b>七席参赛 AI 阵容配置 + 第八位主叙事导演</b><small>主叙事导演：${esc(cfg.model||'未配置（将使用本地纪实导演）')} · 需修改主接口/主模型请点右上角「模型设置」</small></div>
+   <div class="between" style="flex-wrap:wrap;gap:8px">
+    <div><b>七席参赛 AI 阵容配置 + 第八位主叙事导演</b><small>主叙事导演：${esc(cfg.model||'未配置（将使用本地纪实导演）')} · 每席填好 URL 与 Key 后可点「拉取模型」自动填充下拉栏</small></div>
     <div class="row tight">
+     <button type="button" id="arCopyFirst">第1席接口/Key同步全席</button>
      <label class="arena-chk"><input type="checkbox" id="arUseAi" ${arenaUi.useAi?'checked':''} ${hasMainModel?'':'disabled'}> 接入真实大模型对抗${hasMainModel?'':'（请先配置主模型）'}</label>
      <label class="arena-chk">座位轮换：<select id="arRot">${[0,1,2,3,4,5,6].map(r=>`<option value="${r}" ${r===arenaUi.rotation?'selected':''}>第 ${r+1}/7 轮位（+${r}）</option>`).join('')}</select></label>
      <button type="button" class="red" id="arLaunchBtn">${m?'保存阵容并重开新局':'开启 7-AI 对抗赛 →'}</button>
     </div>
    </div>
+   <div id="arRosterFeedback" class="ar-roster-fb" hidden></div>
    <div class="arena-roster-list">${rows}</div>
   </section>`
  }
@@ -3366,6 +3440,58 @@ function renderArenaPage(){
   }
   return list
  }
+ const setArFb=msg=>{const el=$('#arRosterFeedback');if(el){el.hidden=!msg;el.textContent=msg||''}}
+ const refillArenaPick=(idx,extra=[])=>{
+  const pick=document.querySelector(`.ar-pick[data-sidx="${idx}"]`)
+  const inp=document.querySelector(`.ar-m[data-sidx="${idx}"]`)
+  const urlInp=document.querySelector(`.ar-url[data-sidx="${idx}"]`)
+  if(!pick)return
+  const cur=(inp?.value||'').trim()
+  const list=getModelsForUrl((urlInp?.value||'').trim()||cfg.url,[...extra,cur,cfg.model,cfg.agent])
+  pick.innerHTML='<option value="">-- 下拉选择模型（留空复用） --</option>'+list.map(mm=>`<option value="${esc(mm)}" ${mm===cur?'selected':''}>${esc(mm)}</option>`).join('')
+  if(cur&&list.includes(cur))pick.value=cur
+ }
+ document.querySelectorAll('.ar-pick').forEach(pick=>{
+  const idx=pick.dataset.sidx
+  const inp=document.querySelector(`.ar-m[data-sidx="${idx}"]`)
+  pick.onchange=()=>{if(inp)inp.value=pick.value}
+  if(inp)inp.oninput=()=>{const v=inp.value.trim();pick.value=[...pick.options].some(o=>o.value===v)?v:''}
+ })
+ if($('#arCopyFirst'))$('#arCopyFirst').onclick=()=>{
+  const u0=(document.querySelector('.ar-url[data-sidx="0"]')?.value||'').trim()
+  const k0=(document.querySelector('.ar-key[data-sidx="0"]')?.value||'').trim()
+  for(let i=1;i<7;i++){
+   const ui=document.querySelector(`.ar-url[data-sidx="${i}"]`)
+   const ki=document.querySelector(`.ar-key[data-sidx="${i}"]`)
+   if(ui&&u0)ui.value=u0
+   if(ki&&k0)ki.value=k0
+   refillArenaPick(i)
+  }
+  setArFb('已将第 1 席接口 URL 与 API Key 同步至全部 7 席，可直接从下拉栏分别挑选不同参赛模型！')
+ }
+ document.querySelectorAll('.ar-fetch-btn').forEach(btn=>btn.onclick=()=>task(async()=>{
+  const sidx=Number(btn.dataset.sidx)
+  const seatUrl=(document.querySelector(`.ar-url[data-sidx="${sidx}"]`)?.value||'').trim()||cfg.url
+  const seatKey=(document.querySelector(`.ar-key[data-sidx="${sidx}"]`)?.value||'').trim()
+  setArFb('正在从第 '+(sidx+1)+' 席（'+seatMeta[sidx].short+'）的接口拉取可用模型列表…')
+  try{
+   const res=await api('models',{cfg:{url:seatUrl,key:seatKey},seatIndex:sidx})
+   saveModelsForUrl(seatUrl,res.models)
+   for(let i=0;i<7;i++)refillArenaPick(i,res.models)
+   const inp=document.querySelector(`.ar-m[data-sidx="${sidx}"]`)
+   const pick=document.querySelector(`.ar-pick[data-sidx="${sidx}"]`)
+   if(inp&&!inp.value.trim()&&res.models.length){inp.value=res.models[0];if(pick)pick.value=res.models[0]}
+   setArFb(seatMeta[sidx].short+' 已拉取 '+res.models.length+' 个模型并加入下拉栏！若其余席位共用同一聚合站，点「第1席接口/Key同步全席」即可直接分别挑模型。')
+  }catch(e){setArFb(seatMeta[sidx].short+' 拉取模型失败：'+e.message)}
+ }))
+ document.querySelectorAll('.ar-test-btn').forEach(btn=>btn.onclick=()=>task(async()=>{
+  const sidx=Number(btn.dataset.sidx)
+  setArFb('正在测试第 '+(sidx+1)+' 席（'+seatMeta[sidx].short+'）模型接口…')
+  try{
+   const res=await api('testSeat',{seatIndex:sidx,seatModels:readArenaRoster(),cfg:{}})
+   setArFb(seatMeta[sidx].short+' 独立模型 ['+res.model+'] 接口连通且返回有效 JSON！')
+  }catch(e){setArFb(seatMeta[sidx].short+' 测试失败：'+e.message)}
+ }))
 
  if($('#arUseAi'))$('#arUseAi').onchange=e=>{arenaUi.useAi=!!e.target.checked}
  if($('#arRot'))$('#arRot').onchange=e=>{arenaUi.rotation=Number(e.target.value)||0}
