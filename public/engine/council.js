@@ -1338,14 +1338,14 @@
     issue.headline = g.end || [
       '首都机关取消休假，一切政务照常运转', '配给站延长开放时间，首都秩序井然', '讣告正式刊发，四大共和国代表分批抵达首都',
       '治丧日程进入议程审议，主席团密集磋商', '地方代表集中会商，工业与粮运议题升温', '全会前夕，秘书处全面核对代表团名单', '中央全会今日举行，联邦迎来历史抉择'
-    ][d - 1]
+    ][d - 1] || '最高主席在任，中枢各部门照常值班运转'
     issue.wire = key.name + '来电　' + key.force + '要求' + key.issue + '（当前状态：' + key.crisis + '｜工业 ' + key.industry + ' / 工人 ' + key.labor + ' / 铁路 ' + key.rail + '）。地方席位 ' + key.seats + '，倾向 ' + key.score + '。' + (ext.最新外情 || '')
-    issue.secretary = '局势紧张度 ' + issue.tension + (prev ? '，较昨日 ' + (issue.tension - prev.tension) : '') + '。合法性 ' + h.政治资源.合法性 + '。' + (g.end || (!g.auth ? '尚需主席团四票授权。' : d === 7 ? '请尽快提交全会表决。' : '主席团已授权，继续稳控并争取地方代表。'))
+    issue.secretary = '局势紧张度 ' + issue.tension + (prev ? '，较昨日 ' + (issue.tension - prev.tension) : '') + '。合法性 ' + h.政治资源.合法性 + '。' + (g.end || (d === 0 ? '最高主席仍在任，各席暂以各自职务与秘密游走为主。' : !g.auth ? '尚需主席团四票授权。' : d === 7 ? '请尽快提交全会表决。' : '主席团已授权，继续稳控并争取地方代表。'))
     const rivalName = hotRival ? hotRival[0].split('·').at(-1) : '未知派系'
     const rivalPlot = hotRival ? hotRival[1].阴谋进度 : 0
     issue.channels = [
       { id: 'paper', name: '《真理灯塔报》', style: 'newspaper', tag: '官方口径 · 宣传', reliability: '偏粉饰', text: '【头版社论】' + issue.headline + '。首都各工厂超额完成轮班指标，四大加盟共和国一致致电中央表达团结。' },
-      { id: 'radio', name: '首都中央广播', style: 'radio', tag: '即时播报', reliability: '半官方', text: '截至 ' + w.时刻 + '，治丧倒计时剩余 ' + w.治丧倒计时小时 + ' 小时。联邦大厦周边实行临时交通管制，请市民凭通行证通行。' },
+      { id: 'radio', name: '首都中央广播', style: 'radio', tag: '即时播报', reliability: '半官方', text: d === 0 ? ('截至 ' + w.时刻 + '，最高主席维尔纳在一号官邸主持中枢例会，首都治安与各部秩序正常。') : ('截至 ' + w.时刻 + '，治丧倒计时剩余 ' + w.治丧倒计时小时 + ' 小时。联邦大厦周边实行临时交通管制，请市民凭通行证通行。') },
       { id: 'redphone', name: '红色电话简报', style: 'typewriter', tag: '书记处内参', reliability: '高可信', text: issue.secretary + (g.motion?.clauses?.length ? ' 当前议案已附加 ' + g.motion.clauses.length + ' 条修正条款。' : ' 主席团多名委员仍在等待实质性条件让步。') },
       { id: 'telegram', name: '地方加密电报', style: 'teletype', tag: '一线实情', reliability: '高可信', text: issue.wire + ' 赴首都通道：' + key.routeStatus + '。' },
       { id: 'military', name: '军方警备密报', style: 'military', tag: '机密 · 军情', reliability: '高可信', text: '首都警备区战备指数随紧张度（' + w.局势紧张度 + '）上调。三号桥与广播塔哨位已换岗，' + (w.局势紧张度 >= 60 ? '部分近卫营级单位进入一级待命，随时可触发军推。' : '暂未发现装甲部队越线调动。') },
