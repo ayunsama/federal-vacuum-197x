@@ -2093,7 +2093,7 @@ function report(v,fxNodes){
  function block(b){
  const t=esc(b.text)
  if(b.type==='bio')return b===bios[0]?info('履历与筹码　/　展开个人档案',bios.map(x=>'<p>'+esc(x.text)+'</p>').join('')):''
- if(b.type==='lead')return '<p class="lead">'+t+'</p>'
+ if(b.type==='lead'){const ps=String(b.text||'').split(/\n+/).map(p=>p.trim()).filter(Boolean);return ps.length?ps.map(p=>'<p class="lead">'+esc(p)+'</p>').join(''):'<p class="lead">'+t+'</p>'}
  if(b.type==='speech'){
   const resolvedId=resolveStaffPortrait(b.id,b.name)
   const tier=b.tier||(['gregory','kane','horn','lambert','moro','klaus','stone'].includes(resolvedId)?'presidium':resolvedId&&!STAFF_IDS.has(resolvedId)?'npc':'aide')
@@ -2104,7 +2104,8 @@ function report(v,fxNodes){
  }
  if(b.type==='cg')return `<figure>${img(b.id,'')}<figcaption>${t}</figcaption></figure>`
  if(b.type==='person')return `<div class="persondata"><b>${esc(b.label)}</b>${t.split('[').filter(Boolean).map(a=>'<div>'+a.replace(/\]/g,'').replace('|','　·　')+'</div>').join('')}</div>`
- return '<p>'+t+'</p>'
+ const ps=String(b.text||'').split(/\n+/).map(p=>p.trim()).filter(Boolean)
+ return ps.length?ps.map(p=>'<p>'+esc(p)+'</p>').join(''):'<p>'+t+'</p>'
  }
  const deltaHtml=(v.deltas||[]).length
   ? `<div class="delta-strip">${v.deltas.map(d=>{const good=d.label==='紧张度'?d.delta<0:d.delta>0;return `<span class="delta-pill ${good?'good':'bad'}"><b>${esc(d.label)}</b> ${esc(d.from)} → ${esc(d.to)}</span>`}).join('')}</div>`
