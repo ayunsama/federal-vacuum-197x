@@ -1731,7 +1731,7 @@ function status(){
  const bar=(k,v,max=100)=>`<div class="between">${esc(k)}<em>${esc(v)} / ${esc(max)}</em></div><div class="bar"><i style="width:${pct(v,max)}%"></i></div>`
  const alertTag=w.局势紧张度>=70?'<span class="badge-alert">红色警戒</span>':w.局势紧张度>=45?'<span class="badge-warn">局势紧绷</span>':'<span class="badge-ok">秩序受控</span>'
  const apCur=Math.max(0,Math.min(6,Number(p.AP?.当前)||0))
- return `<aside class="status" id="statusAside"><div class="status-drawer-head"><b>政务与局势总览</b><button type="button" onclick="toggleMobileStatusDrawer(false)">收起 ×</button></div><div class="box clock"><div class="days">${Array.from({length:7},(_,j)=>'<span class="'+(j+1===w.天数?'now':j<w.天数?'done':'')+'">0'+(j+1)+'</span>').join('')}</div><div class="between"><div class="meta">DAY 0${esc(w.天数)} · ${esc(w.时刻)} · ${esc(w.治丧倒计时小时)}H</div>${alertTag}</div><div class="chair">${img(data.people[g.i]?.id||'gregory')}<div><h3>${esc(h.姓名)}</h3><em>行动点　${'◆ '.repeat(apCur)}${'◇ '.repeat(Math.max(0,3-apCur))}</em></div></div><div class="funds">${Object.entries(p).filter(([k])=>k!=='AP').map(([k,v])=>'<span>'+esc(k)+'<b>'+esc(v)+'</b></span>').join('')}</div>${bar('局势紧张度',w.局势紧张度)}<small>主席团${g.auth?'已授权':'需过半'} · 全会${g.ratified?'已追认':'第7天需61票'}</small><details><summary>如何接班</summary>按每日日程推进：清晨读简报、上午批文核验、午后议场谈判并起草修正案、傍晚稳控地方票仓、深夜处理密谋与证据链。每次行动用 1 AP，用尽或休整推进 6 小时并回满。雇佣暗桩与销毁密电已移至下方「更多指令」及自由行动原子引擎。</details><div class="warn">${esc(s.待处理事件)}</div></div>
+ return `<aside class="status" id="statusAside"><div class="status-drawer-head"><b>政务与局势总览</b><button type="button" onclick="toggleMobileStatusDrawer(false)">收起 ×</button></div><div class="box clock"><div class="days">${Array.from({length:7},(_,j)=>'<span class="'+(j+1===w.天数?'now':j<w.天数?'done':'')+'">0'+(j+1)+'</span>').join('')}</div><div class="between"><div class="meta">DAY 0${esc(w.天数)} · ${esc(w.时刻)} · ${w.治丧倒计时小时!=null?esc(w.治丧倒计时小时)+'H':'风暴前夜'}</div>${alertTag}</div><div class="chair">${img(data.people[g.i]?.id||'gregory')}<div><h3>${esc(h.姓名)}</h3><em>行动点　${'◆ '.repeat(apCur)}${'◇ '.repeat(Math.max(0,3-apCur))}</em></div></div><div class="funds">${Object.entries(p).filter(([k])=>k!=='AP').map(([k,v])=>'<span>'+esc(k)+'<b>'+esc(v)+'</b></span>').join('')}</div>${bar('局势紧张度',w.局势紧张度)}<small>主席团${g.auth?'已授权':'需过半'} · 全会${g.ratified?'已追认':'第7天需61票'}</small><details><summary>如何接班</summary>按每日日程推进：清晨读简报、上午批文核验、午后议场谈判并起草修正案、傍晚稳控地方票仓、深夜处理密谋与证据链。每次行动用 1 AP，用尽或休整推进 6 小时并回满。雇佣暗桩与销毁密电已移至下方「更多指令」及自由行动原子引擎。</details><div class="warn">${esc(s.待处理事件)}</div></div>
  ${info('我方资源 · 个人能力',personalPanel(h,g.deptBonuses)+renderHeroSkillCards(h))}
  ${renderDeptDrawer()}
  ${window.FedMeta?FedMeta.renderSidebarHub(g):''}
@@ -2758,7 +2758,6 @@ function nightOffice(i){
 
 function play(i=g.log.length-1){
  currentLogIndex=i
- if(g.log[i]?.eve)return nightOffice(i)
  const s=g.sd,h=s.主角,w=s.世界状态,v=g.log[i],past=i!==g.log.length-1
  document.body.classList.add('reading')
  document.body.dataset.day=String(w.天数||1)
@@ -3760,7 +3759,7 @@ function openDeskProp(id,extraCtx={}){
   window.FedGlbViewer.openInteractive('chairman_watch',{
    badge:`一号官邸 · 第 ${w.天数} 天 ${w.时刻}`,
    title:'老书记遗留银质怀表',
-   subtitle:`距离第七天中央全会还有 ${w.治丧倒计时小时} 小时 · 可回溯 ${g.undoCount||0} 轮`,
+   subtitle:w.治丧倒计时小时!=null?`距离第七天中央全会还有 ${w.治丧倒计时小时} 小时 · 可回溯 ${g.undoCount||0} 轮`:`风暴前夜 · 主席在任 · 可回溯 ${g.undoCount||0} 轮`,
    storyHtml:`<p>当前阶段：<b>${esc(w.当前阶段)}</b>｜剩余行动点：<b>${ap}/3 AP</b>。<br>表针与当前国丧时刻同步，确认回溯才会真正撤销上一轮。</p>`,
    lightMode:'warm',
    clockMinutes,
@@ -3849,7 +3848,6 @@ function leaveDesk(){
  deskReelPlaying=false
 }
 function syncDeskWingsUI(){
- if(g?.eve?.active)return
  if(!window.FederalDeskV3||!g||!g.sd)return
  const s=g.sd,h=s.主角,w=s.世界状态
  const docs=Object.entries(h.机密档案库||{}).filter(([,v])=>v&&!v.已使用&&!v.已销毁)
