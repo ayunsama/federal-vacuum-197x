@@ -272,5 +272,5 @@ function receipt(v){
  if(!r||mode===3)return ''
  return `<div class="af-receipt"><b>${safe(r.verdict)}</b><span>${safe([r.title,r.subject,r.detail,r.shift&&('全会'+(r.ratified?'实得':'预计')+' '+r.before+' → '+r.after+' 票')].filter(Boolean).join(' · '))}</span><button type="button" data-af-replay>回放</button></div>`
 }
-window.ActionFX={settings,begin,finish,receipt}
+window.ActionFX={settings,begin,finish,receipt,sound}
 })()

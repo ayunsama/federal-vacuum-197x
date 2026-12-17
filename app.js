@@ -15,7 +15,7 @@ const modes=[['demo','本地演示 · 无模型'],['single','单模型 · 规则
  */
 async function api(op,args={}){
  const fx=window.ActionFX
- if(!g||!fx||!(op==='turn'||op==='dispatch'||(op==='privateChat'&&args.action!=='markRead')))return transport(op,args)
+ if(!g||!fx||(op==='turn'&&args.kind==='军推')||!(op==='turn'||op==='dispatch'||(op==='privateChat'&&args.action!=='markRead')))return transport(op,args)
  let ticket
  try{ticket=fx.begin(op,args,g,data.people)}catch(e){console.warn(e)}
  let result
@@ -1243,7 +1243,7 @@ function stampSvg(kind){
 }
 function clientVersion(){
  const host={'web-static':'网页端','exe-standalone':'单文件 EXE','node-local':'本地 Node.js 服务'}
- return 'UI 2026.12.18-V · '+(host[data.hostMode]||'未知运行方式')
+ return 'UI 2026.12.18-W · '+(host[data.hostMode]||'未知运行方式')
 }
 function campaignSetup(){
  return `<div class="cabSetup">${field('开局剧本',sel('scenario',FedCouncil.scenarios.map(([n],i)=>[String(i),n])))}<small id="scenarioBrief"></small>
@@ -3839,7 +3839,11 @@ function play(i=g.log.length-1){
   $('#send')?.scrollIntoView({behavior:'smooth',block:'center'})
   $('#text')?.focus()
  })
- $('#send').onclick=()=>task(async()=>{
+ $('#send').onclick=()=>issueOrder()
+}
+function issueOrder(war){
+ return task(async()=>{
+ const s=g.sd
  const nextTurn=g.turn+1
  const isAiMode=data?.config?.mode&&data.config.mode!=='demo'
  $('#notice').textContent='正在掷骰结算第 '+nextTurn+' 轮并推演局势…'
@@ -3849,8 +3853,9 @@ function play(i=g.log.length-1){
   timers.push(setTimeout(()=>{if(!$('#notice').hidden)$('#notice').textContent='第 '+nextTurn+' 轮 · 大模型仍在深度构思对白与暗线（思考模型通常耗时 25–55 秒）…'},20000))
   timers.push(setTimeout(()=>{if(!$('#notice').hidden)$('#notice').textContent='第 '+nextTurn+' 轮 · 正在校验结构化回执并生成建议选项（请勿刷新）…'},42000))
  }
- const b=Object.fromEntries('kind text who attendance sessionMode bloc other skill file node method region place stat voteChoice lobbyTarget lobbyPayMode payMode'.split(' ').map(k=>[k,val(k)]))
- b.bribeWithFunds=$('#bribeSwitch')?.checked?'1':''
+ const b=war?{kind:'军推',node:war.node,method:war.method,text:''}:Object.fromEntries('kind text who attendance sessionMode bloc other skill file node method region place stat voteChoice lobbyTarget lobbyPayMode payMode'.split(' ').map(k=>[k,val(k)]))
+ b.bribeWithFunds=!war&&$('#bribeSwitch')?.checked?'1':''
+ const beforeWar=b.kind==='军推'?g.wargameNodes:null
  const prevDay=g.sd.世界状态.天数
  try{
   g=await api('turn',{...b,id:g.id,turn:g.turn,who:b.who||Object.keys(s.主席团成员)[0],bloc:b.bloc||data.blocs[0]})
@@ -3864,7 +3869,10 @@ function play(i=g.log.length-1){
  const latest=g.log.at(-1)
  play()
  showDeltaToasts(latest.deltas)
- if(latest.kind==='军推'&&typeof wargamePanel==='function')wargamePanel(true)
+ if(latest.kind==='军推'&&typeof wargamePanel==='function'){
+  const battle={before:beforeWar,node:b.node,method:b.method,view:war?.view}
+  if(!war||war.room.isConnected&&$('dialog').open)wargamePanel(battle)
+ }
  else if(latest.kind==='议场发言')meeting(false)
  else if(latest.kind==='主席团表决'||latest.kind==='表决政敌议案')meeting(true)
  else if(latest.kind==='全会表决')meeting(false)
