@@ -14,6 +14,17 @@ const modes=[['demo','本地演示 · 无模型'],['single','单模型 · 规则
  * 统一后端 API 请求封装（自动兼容本机 Node 服务与 GitHub Pages 纯静态网页直链引擎）
  */
 async function api(op,args={}){
+ const fx=window.ActionFX
+ if(!g||!fx||!(op==='turn'||op==='dispatch'||(op==='privateChat'&&args.action!=='markRead')))return transport(op,args)
+ let ticket
+ try{ticket=fx.begin(op,args,g,data.people)}catch(e){console.warn(e)}
+ let result
+ try{return result=await transport(op,args)}
+ finally{
+  try{if(ticket)fx.finish(ticket,result)}catch(e){console.warn(e)}
+ }
+}
+async function transport(op,args={}){
  if(!useStaticHost){
   try{
    const r=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({op,slot,...args})})
@@ -1228,7 +1239,7 @@ function stampSvg(kind){
 }
 function clientVersion(){
  const host={'web-static':'网页端','exe-standalone':'单文件 EXE','node-local':'本地 Node.js 服务'}
- return 'UI 2026.12.17-K · '+(host[data.hostMode]||'未知运行方式')
+ return 'UI 2026.12.18-U · '+(host[data.hostMode]||'未知运行方式')
 }
 function campaignSetup(){
  return `<div class="cabSetup">${field('开局剧本',sel('scenario',FedCouncil.scenarios.map(([n],i)=>[String(i),n])))}<small id="scenarioBrief"></small>
@@ -2560,7 +2571,7 @@ function report(v,fxNodes){
   ${pinnedDeltaItems?`<div class="sb-pills">${pinnedDeltaItems}</div>`:'<div class="sb-empty">本轮未造成数值直接增减（0 AP 议事或状态维持）。</div>'}
   ${(cardsHtml||feedHtml||ledgerHtml)?`<details class="sb-details"><summary>展开本轮检定详情与幕后政敌动态（${(v.receipts||[]).length} 条）▾</summary><div class="sb-details-body">${cardsHtml}${feedHtml}${ledgerHtml}</div></details>`:''}
  </div>`:''
- return `<article><div class="still">${v.cg?img(v.cg,''):''}<div class="subtitle"><div class="meta">${esc(v.location||'中央书记处')}　 /　${esc(v.time)}　${esc(v.mood)}${v.editedByDirector?'　·　🎬 导演已修订':''}</div><h2>${esc(v.title)}</h2></div></div><div class="paper">${pinnedSettlementHtml}${openingBrief(v.opening)}${v.action?'<small>上轮指令　/　'+esc(v.action)+'</small>':''}${v.modelUsage?`<small class="story-cost">模型请求 ${esc(v.modelUsage.calls)} 次 · ${(v.modelUsage.ms/1000).toFixed(1)} 秒 · ${esc(v.modelUsage.tokens||'未报告')} Tokens · 重试 ${esc(v.modelUsage.retries)} 次</small>`:''}${voiceBar}${blocks.map(block).join('')}${window.FedCombatFx?.render(v.events,g?.sd?.主角?.姓名,fxNodes)||''}<div class="entity-read-tip">提示：点击正文或对白中带虚线的人物、中枢配角与部门副手，可随时查看身份职能与态度名片。</div></div></article>
+ return `<article><div class="still">${v.cg?img(v.cg,''):''}<div class="subtitle"><div class="meta">${esc(v.location||'中央书记处')}　 /　${esc(v.time)}　${esc(v.mood)}${v.editedByDirector?'　·　🎬 导演已修订':''}</div><h2>${esc(v.title)}</h2></div></div><div class="paper">${window.ActionFX?.receipt(v)||''}${pinnedSettlementHtml}${openingBrief(v.opening)}${v.action?'<small>上轮指令　/　'+esc(v.action)+'</small>':''}${v.modelUsage?`<small class="story-cost">模型请求 ${esc(v.modelUsage.calls)} 次 · ${(v.modelUsage.ms/1000).toFixed(1)} 秒 · ${esc(v.modelUsage.tokens||'未报告')} Tokens · 重试 ${esc(v.modelUsage.retries)} 次</small>`:''}${voiceBar}${blocks.map(block).join('')}${window.FedCombatFx?.render(v.events,g?.sd?.主角?.姓名,fxNodes)||''}<div class="entity-read-tip">提示：点击正文或对白中带虚线的人物、中枢配角与部门副手，可随时查看身份职能与态度名片。</div></div></article>
  ${v.dispatch?.length?info('平行密电　/　仅玩家可见 · '+v.dispatch.length,v.dispatch.map(a=>'<div class="wire">'+esc(a).replace('|','<br>')+'</div>').join('')):''}
  ${hasReceiptBox&&getUiMode()==='dense'?`<section class="box receipt"><div class="between receipt-top"><h3>${esc(deptLabel(g?.sd?.主角))}回执</h3><span class="receipt-chips">${apBadge}${(v.changes||[]).map(([k,n])=>'<span class="chip '+(k==='紧张度'?(n<0?'good':'bad'):(n>0?'good':'bad'))+'">'+esc(k)+(n>0?' +':' ')+esc(n)+'</span>').join('')}</span></div>${deltaHtml}${cardsHtml}${feedHtml}${ledgerHtml}</section>`:''}`
 }
@@ -3406,7 +3417,7 @@ function play(i=g.log.length-1){
    </button>`
   return `<div class="focus-step-deck"><div class="between fs-deck-head"><h3>接下来你打算怎么做？</h3><small>点选下方卡片，或直接写一句自己的命令</small></div><div class="fs-card-list">${optCards}${quickStepCards}</div></div>`
  }
- $('main').innerHTML=`${mobileHud}<div class="between rail"><div class="meta">档案 0${slot}　/　${esc(w.当前阶段)}　/　${past?'回看第 '+i+' 轮':'第 '+esc(g.turn)+' 轮'}</div><div class="rail-btns">${modeSwitchHtml} <button onclick="play()">最新 · 第${esc(g.turn)}轮</button> ${undoBtn} ${privBtn} ${dirBtn} ${past||g.end?'':'<button class="red" onclick="document.getElementById(\'choice\').scrollIntoView({behavior:\'smooth\'})">下达指令 ↓</button>'}</div></div>${focusHudBar}${renderRoleOnboardingCard()}${past||isFocus?'':`<div class="cabStrip"><button onclick="cabinet()">${ico('council')} ${esc(g.office.title)} · 权力架构</button><small>${esc(g.office.scenario)}　/　${esc(g.office.goal)}　${g.office.tests.filter(Boolean).length}/2</small>${g.end?'':'<button onclick="showAffairs()">政务待办　'+affairs().length+'</button>'}</div>`+guideBanner()}${isFocus?'':politicalTools()}<div class="two"><div>${report(v,past?null:g.wargameNodes)}${auditPanel(v)}${!past&&!g.turn&&!v.opening&&g.career?.scenario?'<div class="cabAudit">'+esc(FedCouncil.scenarios[g.career.scenario][1])+'</div>':''}
+ $('main').innerHTML=`${mobileHud}<div class="between rail"><div class="meta">档案 0${slot}　/　${esc(w.当前阶段)}　/　${past?'回看第 '+i+' 轮':'第 '+esc(g.turn)+' 轮'}</div><div class="rail-btns">${modeSwitchHtml} ${window.ActionFX?.settings()||''} <button onclick="play()">最新 · 第${esc(g.turn)}轮</button> ${undoBtn} ${privBtn} ${dirBtn} ${past||g.end?'':'<button class="red" onclick="document.getElementById(\'choice\').scrollIntoView({behavior:\'smooth\'})">下达指令 ↓</button>'}</div></div>${focusHudBar}${renderRoleOnboardingCard()}${past||isFocus?'':`<div class="cabStrip"><button onclick="cabinet()">${ico('council')} ${esc(g.office.title)} · 权力架构</button><small>${esc(g.office.scenario)}　/　${esc(g.office.goal)}　${g.office.tests.filter(Boolean).length}/2</small>${g.end?'':'<button onclick="showAffairs()">政务待办　'+affairs().length+'</button>'}</div>`+guideBanner()}${isFocus?'':politicalTools()}<div class="two"><div>${report(v,past?null:g.wargameNodes)}${auditPanel(v)}${!past&&!g.turn&&!v.opening&&g.career?.scenario?'<div class="cabAudit">'+esc(FedCouncil.scenarios[g.career.scenario][1])+'</div>':''}
  ${past?'<button onclick="play()">返回最新进度</button>':g.end?renderEndingCard():`<section id="choice" class="box"><div class="between"><h2 class="inline-title">拟定${esc(deptLabel(h))}指令 ${helpBtn('turn_flow')}</h2><span class="ap-pill-badge">剩余 ${h.政治资源.AP.当前} / ${h.政治资源.AP.上限||3} AP</span></div>${g.blockedRoute?`<div class="route-mode">通行受阻 · ${esc(g.blockedRoute)}${field('会议安排',sel('attendance',[['远程','红机远程参会'],['委托','委托所选盟友代读（仅发言）'],['延期','申请延期 · 休整'],['缺席','缺席 · 休整并扣 2 政治资本']]))}<small>仅影响议场发言、主席团表决和全会表决。请先签批公文；如选择等待，可休整 6 小时，或在卷宗中协调通行。</small></div>`:''}${pdStrip}${vacBox}${storyArtStrip}${coupBox}${pmBox}${crisisBox}${focusStepHtml()}${isFocus?'':(orderBrief?`<details class="cabBrief"><summary>政务简报 · 展开处理</summary><div class="order-brief">${orderBrief}</div></details>`:'')}${!isFocus&&v.options.length?`<details class="cabBrief" ${g.turn<2?'open':''}><summary>建议指令 · ${v.options.length} 项</summary><div class="opt-list">${v.options.map(renderOptBtn).join('')}</div></details>`:''}<div class="text-wrap"><textarea id="text" rows="2" maxlength="1500" placeholder="${isFocus?'或直接写一句自己的命令（如：私下找兰伯特谈粮食贷款 / 公开霍恩的越权调令）…':'点选上方建议选项，或直接手写指令…'}"></textarea><div class="text-counter" id="textCounter">0 / 1500 字</div></div><div class="between focus-send-row"><small>${data.config.mode==='demo'?'离线演示':'实时推演'} · 自动存档</small><button class="red" id="send">发起讨论（0 AP）→</button></div><details id="proToolsFold" class="pro-tools-fold" ${!isFocus||pm||hasCrisis||coup?'open':''}><summary>${isFocus?'展开高级参谋指令与参数选项（含全部 30 项专业手段）▾':'专业指令与细项参数面板'}</summary><div class="pro-tools-body"><div class="core-grid icon-core-grid">${specialBtns}${CORE_QUICK_ACTIONS.map(([k,label,sub,tip,icon])=>`<button type="button" class="qa-pill icon-qa-pill" data-kind="${esc(k)}" title="${esc(tip)}">${HELP_TOPICS['action_'+k]?helpBtn('action_'+k,'qa-q'):''}<span class="qa-ico">${ico(icon)}</span><span class="qa-txt"><b>${esc(label)}</b><small>${esc(sub)}</small></span></button>`).join('')}</div>${dossierBar}<div class="cabKinds">${['政治','情报','军事','外事','内务'].map((n,i)=>`<button type="button" data-group="${i}" aria-expanded="false">${n}</button>`).join('')}</div><div id="cabChoices" hidden></div><div class="row" id="args"></div><details id="advActions" class="adv-drawer"><summary>更多指令</summary><div class="adv-inner">${field('全部 30 项专业指令（已分组）',renderKindSelect(defaultKind))}</div></details><div id="actionPreview"></div></div></details></section>`}</div>${status()}</div>
  <div id="statusBackdrop" class="status-backdrop" hidden onclick="toggleMobileStatusDrawer(false)"></div>
  ${past||g.end?'':`<div class="mobile-dock icon-dock"><button onclick="meeting()">${ico('council')}<span>会议</span></button><button onclick="$('#map').click()">${ico('map')}<span>地图</span></button><button onclick="network()">${ico('relations')}<span>关系</span></button><button onclick="vault()">${ico('dossier')}<span>卷宗</span></button><button class="red" onclick="toggleMobileStatusDrawer(true)">${ico('eye')}<span>局势</span></button></div>`}`
@@ -3849,14 +3860,7 @@ function play(i=g.log.length-1){
  const latest=g.log.at(-1)
  play()
  showDeltaToasts(latest.deltas)
- if(latest.kind==='公开卷宗')flashTransition('绝密卷宗已公开','红色印章落印 · 舆论与主席团震动','red')
- else if(latest.kind==='雇佣暗桩')flashTransition('外围暗桩已部署','秘密经费调拨完成 · 军警控制提升（0 AP）','gold')
- else if(latest.kind==='销毁密电')flashTransition('跨境密电已焚毁','通敌留痕已消减（0 AP）','gold')
- else if(latest.kind==='起草修正案')flashTransition('议案修正案已提交','主席团条款更新 · 政治压力重新洗牌','gold')
- else if(latest.kind==='先攻')flashTransition('先攻判定完成','双方已展开 1v1 先手对峙','gold')
- else if(latest.kind==='技能')flashTransition('战术技能已结算','交锋战报与目标状态已更新','red')
- else if(latest.kind==='隔离审查')flashTransition('双规隔离审查已执行','中枢震动 · 请查看回执检定卡','red')
- else if(latest.kind==='军推'){flashTransition('首都军事推演战报回传','五大战略节点兵力与控制态势已更新','red');if(typeof wargamePanel==='function')wargamePanel(true)}
+ if(latest.kind==='军推'&&typeof wargamePanel==='function')wargamePanel(true)
  else if(latest.kind==='议场发言')meeting(false)
  else if(latest.kind==='主席团表决'||latest.kind==='表决政敌议案')meeting(true)
  else if(latest.kind==='全会表决')meeting(false)
