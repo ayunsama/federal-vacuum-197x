@@ -2487,6 +2487,33 @@ function renderRoleOnboardingCard(){
   </div>
  </section>`
 }
+const MOOD_EN_TO_ZH={
+ serious:'严肃',stern:'严厉',grave:'凝重',grim:'阴沉',solemn:'肃穆',
+ angry:'震怒',furious:'暴怒',enraged:'大怒',mad:'动怒',annoyed:'愠怒',irritated:'不耐',impatient:'焦躁',
+ calm:'平静',composed:'沉稳',neutral:'淡然',steady:'克制',quiet:'沉静',
+ cold:'冷峻',icy:'冰冷',frosty:'冷漠',aloof:'疏离',indifferent:'漠然',
+ smirk:'冷笑',smirking:'冷笑',smug:'得意',mocking:'讥讽',sarcastic:'嘲讽',cynical:'讥诮',scornful:'轻蔑',
+ smile:'微笑',smiling:'微笑',polite:'客套',warm:'温和',gentle:'缓和',pleased:'欣慰',
+ tense:'紧绷',nervous:'紧张',anxious:'焦虑',uneasy:'不安',worried:'忧虑',concerned:'关切',
+ shocked:'错愕',surprised:'惊讶',stunned:'怔住',startled:'一惊',alarmed:'警觉',
+ suspicious:'怀疑',wary:'戒备',cautious:'谨慎',guarded:'防备',vigilant:'警惕',
+ urgent:'急切',rushed:'匆忙',hurried:'仓促',desperate:'焦急',panicked:'惊慌',fearful:'惊恐',scared:'惶恐',
+ firm:'坚决',determined:'果决',resolute:'坚定',defiant:'强硬',sharp:'锋利',harsh:'厉声',blunt:'直白',
+ whisper:'低声',whispering:'低声',hushed:'压低声音',low:'低沉',soft:'轻声',murmur:'喃喃',
+ thoughtful:'沉思',thinking:'思索',pensive:'若有所思',hesitant:'迟疑',reluctant:'犹豫',doubtful:'存疑',
+ tired:'疲惫',weary:'倦怠',exhausted:'憔悴',detained:'落魄',defeated:'颓丧',sad:'黯然',
+ confident:'从容',assured:'胸有成竹',proud:'傲然',relieved:'松气',pleading:'恳切',earnest:'郑重'
+}
+function localizeMood(raw){
+ const s=String(raw||'').trim()
+ if(!s||!/[A-Za-z]/.test(s))return s
+ const parts=s.split(/[\s,;/|·、-]+/).filter(Boolean)
+ const mapped=parts.map(tok=>{
+  const low=tok.toLowerCase()
+  return MOOD_EN_TO_ZH[low]||(/[a-z]/i.test(tok)?'':tok)
+ }).filter(Boolean)
+ return mapped.length?[...new Set(mapped)].slice(0,2).join('·'):'沉稳'
+}
 function report(v,fxNodes){
  const actors=[...(data?.people||[]),...(data?.npc||[]),g?.sd?.主角].filter(Boolean)
  const blocks=(v.blocks?.length?v.blocks:[{type:'text',text:v.body}]).flatMap(b=>{
@@ -2504,11 +2531,12 @@ function report(v,fxNodes){
   const resolvedId=resolveStaffPortrait(b.id,b.name)
   const tier=b.tier||(['gregory','kane','horn','lambert','moro','klaus','stone'].includes(resolvedId)?'presidium':resolvedId&&!STAFF_IDS.has(resolvedId)?'npc':'aide')
   const badge=tier==='npc'?'<span class="talk-tier npc">中枢配角</span>':tier==='aide'?'<span class="talk-tier aide">副手 / 幕僚</span>':''
-  const exprSrc=resolvedId&&window.FedMeta?FedMeta.resolveExprSrc(resolvedId,b.mood,b.name):(resolvedId?`img/${resolvedId}.png`:'')
+  const moodZh=localizeMood(b.mood)
+  const exprSrc=resolvedId&&window.FedMeta?FedMeta.resolveExprSrc(resolvedId,moodZh,b.name):(resolvedId?`img/${resolvedId}.png`:'')
   const avatarHtml=resolvedId?`<img class="portrait" src="${esc(exprSrc)}" alt="${esc(b.name)}" onerror="if(this.src.includes('/expr/')){this.src='img/${esc(resolvedId)}.png';return}this.replaceWith(Object.assign(document.createElement('span'),{className:'anon',textContent:this.alt?.[0]||'?'}))">`:`<span class="anon">${esc(b.name[0])}</span>`
   const entKey=tier==='presidium'?'seat:'+b.name:tier==='npc'?'npc:'+b.name:'aide:'+resolvedId
   const openFn=`openEntityCard('${esc(entKey)}','${esc(b.name||'')}','${esc(resolvedId||'')}','${esc(tier)}')`
-  return `<div class="talk ${tier}" data-tts-id="${esc(resolvedId||'')}" data-tts-name="${esc(b.name||'')}" data-tts-mood="${esc(b.mood||'')}" data-tts-text="${esc(b.text||'')}"><div class="talk-avatar talk-clickable" onclick="${openFn}" title="点击查看 ${esc(b.name)} 档案与职能">${avatarHtml}</div><div class="talk-body"><div class="talk-head"><b class="talk-clickable" onclick="${openFn}" title="点击查看 ${esc(b.name)} 档案与职能">${esc(b.name)}</b>${badge}${b.mood?` <small>${esc(b.mood)}</small>`:''}<button type="button" class="tts-btn" data-idle="朗读" title="用该角色专属声线朗读此句">朗读</button></div><div class="talk-line">${t}</div></div></div>`
+  return `<div class="talk ${tier}" data-tts-id="${esc(resolvedId||'')}" data-tts-name="${esc(b.name||'')}" data-tts-mood="${esc(moodZh)}" data-tts-text="${esc(b.text||'')}"><div class="talk-avatar talk-clickable" onclick="${openFn}" title="点击查看 ${esc(b.name)} 档案与职能">${avatarHtml}</div><div class="talk-body"><div class="talk-head"><b class="talk-clickable" onclick="${openFn}" title="点击查看 ${esc(b.name)} 档案与职能">${esc(b.name)}</b>${badge}${moodZh?` <small>${esc(moodZh)}</small>`:''}<button type="button" class="tts-btn" data-idle="朗读" title="用该角色专属声线朗读此句">朗读</button></div><div class="talk-line">${t}</div></div></div>`
  }
  if(b.type==='cg')return `<figure>${img(b.id,'')}<figcaption>${t}</figcaption></figure>`
  if(b.type==='person')return `<div class="persondata"><b>${esc(b.label)}</b>${esc(b.text).split('[').filter(Boolean).map(a=>'<div>'+a.replace(/\]/g,'').replace('|','　·　')+'</div>').join('')}</div>`
