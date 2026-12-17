@@ -1228,7 +1228,7 @@ function stampSvg(kind){
 }
 function clientVersion(){
  const host={'web-static':'网页端','exe-standalone':'单文件 EXE','node-local':'本地 Node.js 服务'}
- return 'UI 2026.12.17-I · '+(host[data.hostMode]||'未知运行方式')
+ return 'UI 2026.12.17-J · '+(host[data.hostMode]||'未知运行方式')
 }
 function campaignSetup(){
  return `<div class="cabSetup">${field('开局剧本',sel('scenario',FedCouncil.scenarios.map(([n],i)=>[String(i),n])))}<small id="scenarioBrief"></small>
@@ -1427,6 +1427,7 @@ function choose(i){
  $('#role').onchange=()=>$('#custom').hidden=val('role')==='preset'
  $('#launch').onclick=()=>task(async()=>{
  if(data.slots[slot-1]!=='空白'&&!confirm('覆盖档案 0'+slot+' ？原有进度将被替换。'))return
+ $('#notice').textContent=data.config.mode==='demo'?'正在载入剧本序幕…':'正在根据剧本与席位生成序幕…'
  g=await api('start',{i,scenario:+val('scenario'),shuffle:$('#shuffle').checked,seed:val('seed'),late:val('late')==='1',mode:val('role'),name:val('name'),bio:val('bio'),mystery:$('#mystery').checked,hard:$('#hard').checked,overwrite:true,stats:Object.fromEntries(Object.keys(h.属性).map(k=>[k,+val(k)]))});play()
  })
 }
@@ -2075,6 +2076,11 @@ function resolveStaffPortrait(id,name){
  for(const [re,sid] of STAFF_ROLE_MATCHERS){if(re.test(rawName))return sid}
  return rawId
 }
+function openingBrief(a){
+ if(!a)return ''
+ const [first,x,second,y]=a.facts
+ return '<section class="openingBrief"><small>'+esc(a.seat)+'　·　第 '+esc(a.day)+' 天　·　余 '+esc(a.hours)+' 小时</small><div><span>'+esc(first)+'　<b>'+esc(x)+'</b></span><span>'+esc(second)+'　<b>'+esc(y)+'</b></span></div><small>'+esc(a.source)+'</small></section>'
+}
 function report(v,fxNodes){
  const actors=[...(data?.people||[]),...(data?.npc||[]),g?.sd?.主角].filter(Boolean)
  const blocks=(v.blocks?.length?v.blocks:[{type:'text',text:v.body}]).flatMap(b=>{
@@ -2107,7 +2113,7 @@ function report(v,fxNodes){
  const hasReceiptBox=!!(v.receipts?.length||cardsHtml)
  const speechCount=blocks.filter(x=>x.type==='speech').length
  const voiceBar=speechCount?`<div class="paper-voice-bar"><span>本轮角色对白 · ${speechCount} 句（点击单句旁「朗读」或一键连播）</span><div><button type="button" id="playAllDialogue" data-idle="连播本轮对白">连播本轮对白</button><button type="button" onclick="window.FedTTS&&FedTTS.openSettings()">语音配置</button></div></div>`:''
- return `<article><div class="still">${v.cg?img(v.cg,''):''}<div class="subtitle"><div class="meta">${esc(v.location||'中央书记处')}　 /　${esc(v.time)}　${esc(v.mood)}${v.editedByDirector?'　·　🎬 导演已修订':''}</div><h2>${esc(v.title)}</h2></div></div><div class="paper">${v.action?'<small>上轮指令　/　'+esc(v.action)+'</small>':''}${v.modelUsage?`<small class="story-cost">模型请求 ${esc(v.modelUsage.calls)} 次 · ${(v.modelUsage.ms/1000).toFixed(1)} 秒 · ${esc(v.modelUsage.tokens||'未报告')} Tokens · 重试 ${esc(v.modelUsage.retries)} 次</small>`:''}${voiceBar}${blocks.map(block).join('')}${window.FedCombatFx?.render(v.events,g?.sd?.主角?.姓名,fxNodes)||''}</div></article>
+ return `<article><div class="still">${v.cg?img(v.cg,''):''}<div class="subtitle"><div class="meta">${esc(v.location||'中央书记处')}　 /　${esc(v.time)}　${esc(v.mood)}${v.editedByDirector?'　·　🎬 导演已修订':''}</div><h2>${esc(v.title)}</h2></div></div><div class="paper">${openingBrief(v.opening)}${v.action?'<small>上轮指令　/　'+esc(v.action)+'</small>':''}${v.modelUsage?`<small class="story-cost">模型请求 ${esc(v.modelUsage.calls)} 次 · ${(v.modelUsage.ms/1000).toFixed(1)} 秒 · ${esc(v.modelUsage.tokens||'未报告')} Tokens · 重试 ${esc(v.modelUsage.retries)} 次</small>`:''}${voiceBar}${blocks.map(block).join('')}${window.FedCombatFx?.render(v.events,g?.sd?.主角?.姓名,fxNodes)||''}</div></article>
  ${v.dispatch?.length?info('平行密电　/　仅玩家可见 · '+v.dispatch.length,v.dispatch.map(a=>'<div class="wire">'+esc(a).replace('|','<br>')+'</div>').join('')):''}
  ${hasReceiptBox?`<section class="box receipt"><div class="between receipt-top"><h3>${esc(deptLabel(g?.sd?.主角))}回执</h3><span class="receipt-chips">${apBadge}${(v.changes||[]).map(([k,n])=>'<span class="chip '+(k==='紧张度'?(n<0?'good':'bad'):(n>0?'good':'bad'))+'">'+esc(k)+(n>0?' +':' ')+esc(n)+'</span>').join('')}</span></div>${deltaHtml}${cardsHtml}${feedHtml}${ledgerHtml}</section>`:''}`
 }
@@ -2818,7 +2824,7 @@ function play(i=g.log.length-1){
   const isZero=/0\s*AP/i.test(tagTxt)
   return `<button type="button" class="opt opt-card" data-k="${k}"><span class="opt-num">0${k+1}</span><span class="opt-body">${esc(bodyTxt)}</span><span class="opt-ap ${isZero?'free':''}">${esc(tagTxt)}</span></button>`
  }
- $('main').innerHTML=`${mobileHud}<div class="between rail"><div class="meta">档案 0${slot}　/　${esc(w.当前阶段)}　/　${past?'回看第 '+i+' 轮':'第 '+esc(g.turn)+' 轮'}</div><div class="rail-btns"><button onclick="play()">最新 · 第${esc(g.turn)}轮</button> ${undoBtn} ${privBtn} ${dirBtn} ${past||g.end?'':'<button class="red" onclick="document.getElementById(\'choice\').scrollIntoView({behavior:\'smooth\'})">下达指令 ↓</button>'}</div></div>${past?'':`<div class="cabStrip"><button onclick="cabinet()">${ico('council')} ${esc(g.office.title)} · 权力架构</button><small>${esc(g.office.scenario)}　/　${esc(g.office.goal)}　${g.office.tests.filter(Boolean).length}/2</small>${g.end?'':'<button onclick="showAffairs()">政务待办　'+affairs().length+'</button>'}</div>`+guideBanner()}${politicalTools()}<div class="two"><div>${report(v,past?null:g.wargameNodes)}${auditPanel(v)}${!past&&!g.turn&&g.career?.scenario?'<div class="cabAudit">'+esc(FedCouncil.scenarios[g.career.scenario][1])+'</div>':''}
+ $('main').innerHTML=`${mobileHud}<div class="between rail"><div class="meta">档案 0${slot}　/　${esc(w.当前阶段)}　/　${past?'回看第 '+i+' 轮':'第 '+esc(g.turn)+' 轮'}</div><div class="rail-btns"><button onclick="play()">最新 · 第${esc(g.turn)}轮</button> ${undoBtn} ${privBtn} ${dirBtn} ${past||g.end?'':'<button class="red" onclick="document.getElementById(\'choice\').scrollIntoView({behavior:\'smooth\'})">下达指令 ↓</button>'}</div></div>${past?'':`<div class="cabStrip"><button onclick="cabinet()">${ico('council')} ${esc(g.office.title)} · 权力架构</button><small>${esc(g.office.scenario)}　/　${esc(g.office.goal)}　${g.office.tests.filter(Boolean).length}/2</small>${g.end?'':'<button onclick="showAffairs()">政务待办　'+affairs().length+'</button>'}</div>`+guideBanner()}${politicalTools()}<div class="two"><div>${report(v,past?null:g.wargameNodes)}${auditPanel(v)}${!past&&!g.turn&&!v.opening&&g.career?.scenario?'<div class="cabAudit">'+esc(FedCouncil.scenarios[g.career.scenario][1])+'</div>':''}
  ${past?'<button onclick="play()">返回最新进度</button>':g.end?renderEndingCard():`<section id="choice" class="box"><div class="between"><h2 class="inline-title">拟定${esc(deptLabel(h))}指令 ${helpBtn('turn_flow')}</h2><span class="ap-pill-badge">剩余 ${h.政治资源.AP.当前} / ${h.政治资源.AP.上限||3} AP</span></div>${g.blockedRoute?`<div class="route-mode">通行受阻 · ${esc(g.blockedRoute)}${field('会议安排',sel('attendance',[['远程','红机远程参会'],['委托','委托所选盟友代读（仅发言）'],['延期','申请延期 · 休整'],['缺席','缺席 · 休整并扣 2 政治资本']]))}<small>仅影响议场发言、主席团表决和全会表决。请先签批公文；如选择等待，可休整 6 小时，或在卷宗中协调通行。</small></div>`:''}${pdStrip}${vacBox}${storyArtStrip}${coupBox}${pmBox}${crisisBox}${orderBrief?`<details class="cabBrief"><summary>政务简报 · 展开处理</summary><div class="order-brief">${orderBrief}</div></details>`:''}${v.options.length?`<details class="cabBrief" ${g.turn<2?'open':''}><summary>建议指令 · ${v.options.length} 项</summary><div class="opt-list">${v.options.map(renderOptBtn).join('')}</div></details>`:''}<div class="core-grid icon-core-grid">${specialBtns}${CORE_QUICK_ACTIONS.map(([k,label,sub,tip,icon])=>`<button type="button" class="qa-pill icon-qa-pill" data-kind="${esc(k)}" title="${esc(tip)}">${HELP_TOPICS['action_'+k]?helpBtn('action_'+k,'qa-q'):''}<span class="qa-ico">${ico(icon)}</span><span class="qa-txt"><b>${esc(label)}</b><small>${esc(sub)}</small></span></button>`).join('')}</div>${dossierBar}<div class="cabKinds">${['政治','情报','军事','外事','内务'].map((n,i)=>`<button type="button" data-group="${i}" aria-expanded="false">${n}</button>`).join('')}</div><div id="cabChoices" hidden></div><div class="text-wrap"><textarea id="text" rows="2" maxlength="1500" placeholder="点选上方建议选项，或直接手写指令…"></textarea><div class="text-counter" id="textCounter">0 / 1500 字</div></div><div class="row" id="args"></div><details id="advActions" class="adv-drawer"><summary>更多指令</summary><div class="adv-inner">${field('全部 30 项专业指令（已分组）',renderKindSelect(defaultKind))}</div></details><div id="actionPreview"></div><div class="between"><small>${data.config.mode==='demo'?'离线演示':'实时推演'} · 自动存档</small><button class="red" id="send">发起讨论（0 AP）→</button></div></section>`}</div>${status()}</div>
  <div id="statusBackdrop" class="status-backdrop" hidden onclick="toggleMobileStatusDrawer(false)"></div>
  ${past||g.end?'':`<div class="mobile-dock icon-dock"><button onclick="meeting()">${ico('council')}<span>会议</span></button><button onclick="$('#map').click()">${ico('map')}<span>地图</span></button><button onclick="network()">${ico('relations')}<span>关系</span></button><button onclick="vault()">${ico('dossier')}<span>卷宗</span></button><button class="red" onclick="toggleMobileStatusDrawer(true)">${ico('eye')}<span>局势</span></button></div>`}`

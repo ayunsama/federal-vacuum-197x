@@ -534,7 +534,7 @@
     const purgedNames = Object.entries(m).filter(([, a]) => a.状态 !== '在任').map(([n]) => n.split('·').at(-1))
     if (g.endgameCoup?.active) {
       w.政治气候 = g.endgameCoup.leader + '发动首都武装反扑，联邦中枢进入紧急平叛态'
-    } else if (day > 1 || g.auth || resCount > 0 || tension >= 55) {
+    } else if (!(g.turn===0 && g.log?.[0]?.opening) && (day > 1 || g.auth || resCount > 0 || tension >= 55)) {
       const parts = []
       if (g.auth) parts.push(h.姓名.split('·').at(-1) + '已获主席团授权代理主持')
       else parts.push('主席团围绕治丧主持与接班程序激烈拉锯')
@@ -551,7 +551,9 @@
     const hasDeathClues = Object.entries(vault).filter(([k, f]) => !f.已销毁 && (f.证据链 === '维尔纳死亡延误疑云' || /七号清查令|遗嘱|03:17|抢救|总机|空白/.test(k + (f.摘要 || '')))).length
     const hasProbeRes = (g.resolutions || []).some(r => /空白|总机|警卫|七号清查令|遗嘱|彻查/.test((r.title || '') + (r.text || '')))
     const hasPublicFile = Object.values(vault).some(f => f.已使用 && !f.已销毁)
-    if (hasProbeRes && hasDeathClues >= 1) {
+    if (g.turn===0 && g.log?.[0]?.opening && g.career?.scenario===1) {
+      w.遗嘱与密档状态='书记处称遗嘱已入柜，警卫日志记载交接中止。红匣仍未开启。'
+    } else if (hasProbeRes && hasDeathClues >= 1) {
       w.遗嘱与密档状态 = '主席团已立案核查官邸空白与遗嘱线索（在库关联证据 ' + hasDeathClues + ' 份）'
     } else if (hasProbeRes) {
       w.遗嘱与密档状态 = '主席团已授权彻查一号官邸封锁与总机空白疑云'
@@ -5406,6 +5408,21 @@
       g.mole=pool[draw(pool.length)]
       e.西欧金融渗透=60
     }
+    // Persist the scenario pressure in the world state used by the first turn.
+    const pressure=[
+      '治丧主持一席悬空，书记处等待各席就议程表态。',
+      '书记处称遗嘱已入柜，警卫日志记载交接中止。红匣仍未开启。',
+      '军方已控制三号桥与电话总局，首都通行与通信受到管制。',
+      '秘密资金减半，地方补贴告急，西欧财团提出附带条件的贷款。',
+      '瓦尔登工潮扩散，工业区铁路运输受阻，工人要求中央直接谈判。',
+      '七席专用密钥曾被用于境外通信，联络人身份未知。',
+      '距国丧期满仅余四十八小时，主席团授权仍未通过。'
+    ][scenario]
+    w.政治气候=(w.天数===1?'死讯封锁。':'讣告已公开。')+pressure
+    if(scenario===1)w.遗嘱与密档状态=pressure
+    if([3,4,5].includes(scenario))e.最新外情=pressure
+    if(scenario===4)for(const r of g.provinces)r.routeStatus='铁路受工潮阻滞，代表团等候调度'
+    if(scenario===6)w.时刻='上午 10:00'
     s.地方与部门票仓[local].倾向=weighted(g)
     return g
   }

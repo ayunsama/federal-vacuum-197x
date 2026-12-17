@@ -300,7 +300,7 @@
       let g
       if (op === 'start') {
         check(!old || args.overwrite, '已有存档')
-        g = rt.start(args)
+        g = await rt.startWithNarrative(args, cfg)
       } else if (op === 'undo') {
         check(old && old.turn === args.turn && old.id === args.id, '进度已变，请重新读档')
         g = rt.undo(old)
