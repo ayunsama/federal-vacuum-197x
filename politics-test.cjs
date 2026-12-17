@@ -169,11 +169,15 @@ async function api(op, o = {}) {
   }
   kg.sd.战区 = { '灰楼': { 归属: '凯恩内卫警备旅', 单位: { '凯恩内卫警备旅': { 兵力: 65, 士气: 53, 断补: false, 主导: '露西娅·凯恩' } } } }
 
-  // 1) 凯恩已武装割据灰楼，在克劳斯一号官邸召开「主席团表决」时，凯恩应留守灰楼远程接入，而未割据的格雷戈里正常赶赴官邸
-  const locAlerts = councilLib.updateLocations(kg, names7, [], '主席团表决', false)
+  // 1) 主席团表决 / 议场发言默认通过加密红机专线就地接入，不强行瞬移调人；仅明确正式召集（summon=true）时才令未割据/未停职者赶赴会场，叛将依然留在据点
+  const remoteAlerts = councilLib.updateLocations(kg, names7, [], '主席团表决', false, false, false)
+  assert.equal(kg.locations['露西娅·凯恩'], '灰楼')
+  assert.equal(kg.locations['亚历山德拉·格雷戈里'], '联邦大厦')
+  assert.ok(remoteAlerts.some(a => a.includes('红机专线接入') && a.includes('格雷戈里')))
+  const summonAlerts = councilLib.updateLocations(kg, names7, [], '主席团表决', false, false, true)
   assert.equal(kg.locations['露西娅·凯恩'], '灰楼')
   assert.equal(kg.locations['亚历山德拉·格雷戈里'], '一号官邸')
-  assert.ok(locAlerts.some(a => a.includes('露西娅·凯恩') && a.includes('远程接入')))
+  assert.ok(summonAlerts.some(a => a.includes('露西娅·凯恩') && a.includes('远程接入')))
 
   // 2) 提案针对“停止内务部一切权力并双规”，即使下拉默认 who 为格雷戈里且 AI 幻觉错填 targets=['亚历山德拉·格雷戈里']，也必须纠偏锁定凯恩
   let g2 = await api('start', { i: 5, mode: 'preset', overwrite: true })

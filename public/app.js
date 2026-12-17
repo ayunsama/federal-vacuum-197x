@@ -134,7 +134,7 @@ const HELP_TOPICS={
   steps:[
    '输入框留空：直接表决主线「推举治丧/代理主席」，过 4 票即可取得主席团授权。',
    '输入框写文字：可自拟任意主席团决议——如限制某部门调警须报批、写入盟友修正案条款、或对某政敌合法立案审查。',
-   '表决通过的决议会正式归档，并持续约束相关委员的后续行动。'
+   '表决通过的决议会正式归档，并持续约束相关委员的后续行动；默认通过加密红机专线就地发起（不强行调动异地同僚瞬移），也可在下方「参会方式」切换为正式召集赴会。'
   ],
   tip:'别在没把握时硬表决！先看右侧栏各位委员的态度，至少稳住 3 位同僚（加上你自己刚好 4 票）再拍桌。'
  },
@@ -3534,11 +3534,17 @@ function play(i=g.log.length-1){
   :g.pendingMotion?.isAlly
   ?[['赞成','赞成（附议通过同盟联名提案）'],['弃权','弃权（暂且观望）'],['反对','反对（否决同盟提案，会降对方态度）']]
   :[['反对','反对（力阻对方提案通过）'],['赞成','赞成（顺水推舟换妥协）'],['弃权','弃权（观望避锋芒）']]
+ const defaultSessionMode=k==='全会表决'?'summon':'remote'
+ const curSessionMode=(['主席团表决','议场发言','全会表决'].includes(k)?val('sessionMode'):'')||defaultSessionMode
+ const sessionModeOpts=k==='全会表决'
+  ?[['summon','联邦大厦大会堂正式全会（在京赴会）'],['remote','加密红机专线远程全会（各守驻地不移动）']]
+  :[['remote','红机专线连线（原地议事，不瞬移调人）'],['summon','正式召集赴会（在京无异议委员到场）']]
  const privShortcut=k==='自由讨论'?`<div class="field"><label>1v1 加密私聊 / 约同盟提案</label><button type="button" id="openPrivShortcut" style="width:100%">${ico('phone')}打开红机私聊小窗（独立记忆）</button></div>`:''
  $('#args').innerHTML=
   (k==='表决政敌议案'?arg('我方表态','voteChoice',voteOpts)+arg('会前紧急拉票','lobbyTarget',lobbyOpts)+arg('拉票支付方式','lobbyPayMode',lobbyPayOpts,curLobbyPay):'')+
   (k==='应对危机'?arg('应对属性（反应检定）','stat',CRISIS_STATS):k==='自由行动'?arg('主检定属性','stat',FREE_ACTION_STATS):'')+
   (k==='自由讨论'?arg('议事范围','who',discussWhoOpts):['议场发言','起草修正案','缔结同盟','交易卷宗','技能','先攻','调查政敌','隔离审查','游说委员','自由行动'].includes(k)?arg('对象','who',Object.keys(s.主席团成员),curWho):'')+
+  (['主席团表决','议场发言','全会表决'].includes(k)?arg('参会方式','sessionMode',sessionModeOpts,curSessionMode):'')+
   allyToggle+
   (k==='自由讨论'?arg('前往地点（0 AP 移动）','place',placeOpts)+privShortcut:'')+
   (['拉拢票仓'].includes(k)?arg('票仓','bloc',data.blocs):'')+
@@ -3828,7 +3834,7 @@ function play(i=g.log.length-1){
   timers.push(setTimeout(()=>{if(!$('#notice').hidden)$('#notice').textContent='第 '+nextTurn+' 轮 · 大模型仍在深度构思对白与暗线（思考模型通常耗时 25–55 秒）…'},20000))
   timers.push(setTimeout(()=>{if(!$('#notice').hidden)$('#notice').textContent='第 '+nextTurn+' 轮 · 正在校验结构化回执并生成建议选项（请勿刷新）…'},42000))
  }
- const b=Object.fromEntries('kind text who attendance bloc other skill file node method region place stat voteChoice lobbyTarget lobbyPayMode payMode'.split(' ').map(k=>[k,val(k)]))
+ const b=Object.fromEntries('kind text who attendance sessionMode bloc other skill file node method region place stat voteChoice lobbyTarget lobbyPayMode payMode'.split(' ').map(k=>[k,val(k)]))
  b.bribeWithFunds=$('#bribeSwitch')?.checked?'1':''
  const prevDay=g.sd.世界状态.天数
  try{

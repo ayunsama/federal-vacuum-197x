@@ -2605,7 +2605,9 @@
       }
       const contacts = factions.settle(g, decisions, rand)
       for (const x of contacts.filter(x => x.known)) receipts.push('主席团动态 · ' + x.n + ' → ' + x.b + ' · ' + x.action + ' · ' + x.detail)
-      const locAlerts = council.updateLocations(g, names, decisions, kind, tick, !!obstruction(g))
+      const sessionMode = String(b.sessionMode || '').trim()
+      const summonMeeting = kind === '全会表决' ? (sessionMode !== 'remote') : (sessionMode === 'summon')
+      const locAlerts = council.updateLocations(g, names, decisions, kind, tick, !!obstruction(g), summonMeeting)
       if(c.meeting){
         if(c.meeting==='缺席')pr.政治资本=Math.max(0,pr.政治资本-2)
         receipts.push('通行受阻 · '+c.meeting+(c.meeting.startsWith('委托')?'':c.meeting==='缺席'?'（政治资本 −2）':c.meeting==='延期'?'申请已记录，未召开会议':'参会')+' · 仍在'+w.地点)
@@ -2672,6 +2674,9 @@
         if (coupState === 'coup_started') styles.push('【终局高潮】中央全会刚刚追认主角任命，但未清算的强力政敌 ' + g.endgameCoup.leader + ' 悍然发动午夜政变！请以极具压迫感的政变现场收束本轮，明确指出危机已爆发。')
         if (g.ending) styles.push('【终局后日谈要求】本局已触发结局《' + g.ending.title + '》（' + g.ending.badge + '）：' + g.ending.summary + '。请严格按结构化结局档案与六席去向，写出极具历史厚重感的冷战政治实录终章与后日谈。')
         const presence = council.presenceMap(g, names)
+        if (['议场发言', '主席团表决', '全会表决'].includes(kind) && Object.keys(presence.away || {}).length > 0) {
+          styles.push('【红机专线电话议事铁律】本轮并非全体齐聚一室！仅「当前在场委员」与主角面对面当场交锋/举手；而「不在场委员与真实所在地点」所列人员此刻身在原据点或专列上，正通过办公桌上的加密红机电话专线、会议扬声器或保密传真接入本次发言与表决，严禁将异地委员写成“推门入席”或“面对面拍桌”！')
+        }
         const recentDispatches = (g.log || []).slice(-3).flatMap(x => Array.isArray(x.dispatch) ? x.dispatch : []).slice(-6)
         const dirProvinces = (g.provinces || []).map(p => ({
           地区: p.name, 倾向: p.score, 铁路: p.rail, 工业: p.industry, 工人: p.labor,
