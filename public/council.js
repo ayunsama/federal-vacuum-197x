@@ -916,170 +916,290 @@ function combatPanel(initialTarget = '') {
 /**
  * 7. 首都五节点军推沙盘（高精度 2D 华盛顿特区 1:25000 军事地形沙盘 + 图层开关 + 缩放平移 + 军标兵牌 + 战术箭头预演）
  */
-function wargamePanel(fromAction = false) {
+const warOwned = owner => ['进攻部队','白鹰乔装行动队'].includes(owner)
+function warRisk(owner,tension) {
+  if (warOwned(owner)) return '我方控制'
+  if (owner && !['守备部队','中立'].includes(owner)) return '正当平叛'
+  return tension < 60 ? '越权调兵' : '戒严行动'
+}
+function warOutcome(event, before, after) {
+  if (!event || !after) return { label:'战区已更新', detail:after?.owner || '' }
+  const captured = !!before && !warOwned(before.owner) && warOwned(after.owner)
+  const cut = event.mode === '断补'
+  const defect = event.mode === '策反'
+  const diff = event.atkTotal - event.defTotal
+  const label = captured ? (defect?'守军倒戈':'我方接管') :
+    defect ? (event.ok?'策反成功':'策反失败') :
+    cut ? (event.ok?'补给切断':'断补受阻') :
+    diff > 0 ? '攻方占优' : diff < 0 ? '守军占优' : diff === 0 ? '双方僵持' : '交锋结束'
+  const detail = defect ? '策反检定 '+event.total+' / 难度 '+event.dc :
+    '攻 '+event.atkTotal+'　对　守 '+event.defTotal
+  const losses = event.atkLoss!=null && event.defLoss!=null ? ' · 战损 我 '+event.atkLoss+' / 敌 '+event.defLoss : ''
+  return { label, detail:detail+losses, captured, good:captured || (event.ok ?? diff>0) }
+}
+
+const warHistory = new WeakMap()
+function wargamePanel(battle = null) {
   const nodes = g.wargameNodes || []
   if (!nodes.length) return
   const w = g.sd.世界状态, pr = g.sd.主角.政治资源
-  const weActive = !!(g.whiteEagle?.active && g.whiteEagle.mode === 'player_secret')
-  const atkPower = Math.round(9 + (Number(pr.军警控制) || 0) / 12 + (weActive ? (g.whiteEagle.wargameBonus || 4) : 0))
-  const martial = (Number(w.局势紧张度) || 0) >= 60
-  const nodeMap = Object.fromEntries(nodes.map(n => [n.name, n]))
-  let selectedName = (nodes.find(n => n.engaged) || nodes.find(n => n.name === '联邦大厦') || nodes[0]).name
-  let previewMethod = '强攻'
-  const layers = { sectors: true, urban: true, topo: true, routes: true }
-  let zoom = 1, panX = 0, panY = 0
-
-  if (!fromAction) flashTransition('首都戒严态势 · 1:25000 作战沙盘', martial ? '局势已进入武装戒严态 · 可直接夺取首都五大战区' : '紧张度未满 60 · 越权军推将引发剧烈政变反噬', martial ? 'red' : 'gold')
-  if (window.FedBGM) FedBGM.setScene('wargame')
-
-  const isPlayerWarOwner = o => o === '进攻部队' || o === '白鹰乔装行动队'
-
-  agency('华盛顿首都特区 · 1:25000 军事推演沙盘', `<div class="war-room">
-    <div class="war-hud">
-      <div class="war-metric"><span>我方推算攻力</span><b>${atkPower}</b><small>军警控制 ${esc(pr.军警控制)}${weActive ? ' · 含白鹰行动队 +' + (g.whiteEagle.wargameBonus || 4) : ' · 含机动加成'}</small></div>
-      <div class="war-metric"><span>已夺战略防区</span><b>${nodes.filter(n => isPlayerWarOwner(n.owner)).length} / ${nodes.length}</b><small>交火战区 ${nodes.filter(n => n.engaged).length} 处 · 断补 ${nodes.filter(n => n.defSupplyCut && !isPlayerWarOwner(n.owner)).length} 处</small></div>
-      <div class="war-metric ${martial ? 'ok' : 'danger'}"><span>局势紧张度 · 戒严线 60</span><b>${esc(w.局势紧张度)} / 100</b><small>${martial ? '武装戒严态（无越权反噬）' : '未达 60 线 · 越权军推触发政变反噬'}</small></div>
-    </div>
-    ${weActive ? `<div class="war-warn" style="border-color:#76b6d8;background:rgba(32,68,94,.28);color:#d7eeff">隐藏编成已激活：<b>白鹰乔装行动队（约${esc(g.whiteEagle.headcount || 380)}人）</b> 正潜伏华盛顿协同破门作战（攻力 +${esc(g.whiteEagle.wargameBonus || 4)}），但每次调动军推会额外增加 <b>通敌留痕 +10</b>，请留意通过秘密资金销毁痕迹！</div>` : ''}
-
-    <div class="war-toolbar">
-      <div class="war-layers">
-        <button type="button" class="active" data-layer="sectors">防区着色</button>
-        <button type="button" class="active" data-layer="urban">街区与铁路</button>
-        <button type="button" class="active" data-layer="topo">地形等高线</button>
-        <button type="button" class="active" data-layer="routes">补给与突击箭</button>
+  const we = g.whiteEagle?.active && g.whiteEagle.mode==='player_secret'
+  const strength = Math.round(9 + Number(pr.军警控制||0)/12 + (we ? g.whiteEagle.wargameBonus||4 : 0))
+  const log = g.log.at(-1)
+  const ev = log?.kind==='军推' && log.events?.find(e=>e.type==='wargame' && (!battle?.node || e.node===battle.node))
+  const get = name => nodes.find(n=>n.name===name)
+  const last = ev && get(ev.node)
+  if (battle?.before && last) warHistory.set(log,battle.before)
+  const prior = warHistory.get(log)
+  const first = prior?.find(n=>n.name===ev?.node)
+  const result = last && warOutcome(ev,first,last)
+  let cur = get(battle?.node) || last || nodes.find(n=>n.engaged&&!warOwned(n.owner)) || get('联邦大厦') || nodes[0]
+  const tactics = {
+    强攻:['强攻夺点','推进至目标，与守军正面对抗。战斗占优仍可能未夺控。','突击集群推进'],
+    断补:['切断补给','迂回拦截补给。断补后守军综合防力降低 3。','截击分队迂回'],
+    策反:['政治策反','联络守军，检定成功可使其倒戈。','向守军发送密电']
+  }
+  let method = battle?.method || ev?.mode || '强攻'
+  const layers = {...(battle?.view?.layers || {sectors:true,urban:true,topo:true,routes:true})}
+  let {zoom=1,x=0,y=0} = battle?.view || {}
+  let pending=false, playing=false, clock=[], compact=false
+  try {
+    const mode=localStorage.getItem('fv.feedback')
+    compact=mode==='关闭'||mode==='简约'
+  }catch{}
+  const motion=()=>!compact&&!matchMedia('(prefers-reduced-motion: reduce)').matches
+  window.FedBGM?.setScene('wargame')
+  agency('华盛顿首都特区 · 军事推演',`<div class="war-room" id="warLive">
+    <div class="wl-top"><span>我方控制 <b>${nodes.filter(n=>warOwned(n.owner)).length} / ${nodes.length}</b></span>
+      <span>局势紧张度 <b>${esc(w.局势紧张度)}</b></span><span>行动点 <b>${esc(pr.AP.当前)} AP</b></span>
+      ${last?'<button type="button" id="warReplay">回看上次军推</button>':''}</div>
+    <div class="wl-layout"><div class="wl-board">
+      <div class="war-toolbar">
+        <div class="war-layers">${['防区','街区','地形','路线'].map((v,i)=>`<button type="button" data-layer="${['sectors','urban','topo','routes'][i]}">${v}</button>`).join('')}</div>
+        <div class="war-zoom"><button id="warZoomIn" aria-label="放大">＋</button><button id="warZoomOut" aria-label="缩小">－</button><button id="warZoomReset">复位</button></div>
       </div>
-      <div class="war-zoom">
-        <button type="button" id="warZoomIn" title="放大地图">＋ 放大</button>
-        <button type="button" id="warZoomOut" title="缩小地图">－ 缩小</button>
-        <button type="button" id="warZoomReset" title="重置地图视角">重置视角</button>
-      </div>
+      <div class="war-map-viewport" id="warViewport"><div class="war-map-canvas" id="warMapCanvas"></div><div class="wl-tip" hidden></div></div>
+      <div id="warRadio" role="status" aria-live="polite"></div>
+      <div class="areas" id="warNodeBtns">${nodes.map(n=>`<button type="button" data-node="${esc(n.name)}">${esc(n.name)}<small>${warOwned(n.owner)?'我控':n.defSupplyCut?'断补':n.engaged?'交火':'守备'}</small></button>`).join('')}</div>
     </div>
-
-    <div class="war-map-viewport" id="warViewport">
-      <div class="war-map-canvas" id="warMapCanvas"></div>
-    </div>
-
-    <div class="war-legend">
-      <span><i class="lg-dot mine"></i>我方控制防区</span>
-      <span><i class="lg-dot hold"></i>守备部队防区</span>
-      <span><i class="lg-dot hot"></i>交火冲突区</span>
-      <span><i class="lg-line rail"></i>北方进京铁路</span>
-      <span><i class="lg-line atk"></i>主攻/包抄/渗透预演箭</span>
-      <span class="war-legend-tip">支持点击防区/兵牌选点 · 拖拽平移地图</span>
-    </div>
-
-    <div class="areas" id="warNodeBtns">${nodes.map(n => `<button type="button" data-node="${esc(n.name)}">${esc(n.name)} · ${n.owner === '白鹰乔装行动队' ? '★白鹰控' : n.owner === '进攻部队' ? '★我控' : String(n.owner || '').includes('白鹰') ? '⚠白鹰干涉' : '守军' + n.defStrength + '%'}${n.defSupplyCut && !isPlayerWarOwner(n.owner) ? ' [断补]' : ''}</button>`).join('')}</div>
-    <div id="warDetail"></div>
+    <div id="warDetail"></div></div>
+    ${we?'<div class="war-warn">白鹰乔装行动队参战 · 每次出击增加通敌留痕 10、罗斯拉维亚战备 4。</div>':''}
+    <div class="war-legend"><span><i class="lg-dot mine"></i>我方控制</span><span><i class="lg-dot hold"></i>守备防区</span><span><i class="lg-dot hot"></i>交火</span><span>点选战区或兵牌 · 拖动平移 · 路线为战术示意</span></div>
   </div>`)
-
-  function applyTransform() {
-    const cv = $('#warMapCanvas')
-    if (cv) cv.style.transform = `translate(${panX}px,${panY}px) scale(${zoom})`
+  const room=$('#warLive'), vp=$('#warViewport'), cv=$('#warMapCanvas'), detail=$('#warDetail')
+  room.classList.toggle('wl-quiet',!motion())
+  const radio=(title,text,tone='')=>{
+    const bar=room.querySelector('#warRadio')
+    bar.className=tone
+    bar.innerHTML=`<b>${esc(title)}</b><span>${esc(text)}</span>`
   }
-
-  function renderMap() {
-    const cv = $('#warMapCanvas')
-    if (!cv) return
-    if (window.FedWargameMap && typeof window.FedWargameMap.buildCapitalSvg === 'function') {
-      cv.innerHTML = window.FedWargameMap.buildCapitalSvg(nodes, selectedName, previewMethod, layers)
+  function later(ms,fn){
+    clock.push(setTimeout(()=>{if(room.isConnected&&$('dialog').open)fn()},ms))
+  }
+  function cancel(){
+    clock.forEach(clearTimeout);clock=[]
+    playing=false
+    room.classList.remove('wl-playing')
+  }
+  function transform(){
+    vp.classList.toggle('zoomed',zoom>1)
+    cv.style.transform=`translate(${x}px,${y}px) scale(${zoom})`
+  }
+  function draw(list=nodes){
+    cv.innerHTML=FedWargameMap.buildCapitalSvg(list,cur.name,method,layers)
+    if(warOwned(cur.owner)&&!playing)cv.querySelector('.tac-arrow-group')?.remove()
+    transform()
+  }
+  function focusTarget(){
+    const geo=FedWargameMap.NODE_GEO[cur.name]
+    if(!geo||zoom===1)return
+    const limit=(zoom-1)/2
+    const clamp=n=>Math.min(limit,Math.max(-limit,n*zoom))
+    x=clamp(.5-geo.x/1000)*vp.clientWidth
+    y=clamp(.5-geo.y/620)*vp.clientHeight
+  }
+  function maneuver(action){
+    if(!motion()||!layers.routes||(!action&&warOwned(cur.owner)))return
+    const route=cv.querySelector('.tac-arrow-flow')
+    if(!route)return
+    const group=route.parentNode
+    const color=route.getAttribute('stroke')
+    const path=esc(route.getAttribute('d'))
+    const symbol=method==='强攻'?'<rect x="-11" y="-8" width="22" height="16" rx="2"/><path d="M-10 -7L10 7M-10 7L10 -7"/>':
+      method==='断补'?'<path d="M-10 -8L0 0L-10 8M0 -8L10 0L0 8"/>':
+      '<rect x="-11" y="-7" width="22" height="14"/><path d="M-11 -7L0 2L11 -7"/>'
+    group.querySelectorAll('.wl-unit').forEach(n=>n.remove())
+    const count=method==='强攻'?3:2
+    for(let i=0;i<count;i++){
+      group.insertAdjacentHTML('beforeend',`<g class="wl-unit" stroke="${color}" fill="#10191d" stroke-width="2.7" opacity="0">
+        ${symbol}<animateMotion path="${path}" dur="${action?'.78s':'1.7s'}" begin="indefinite" repeatCount="${action?1:'indefinite'}"/>
+        <animate attributeName="opacity" values="0;1;1;0" keyTimes="0;.05;.91;1" dur="${action?'.78s':'1.7s'}" begin="indefinite" repeatCount="${action?1:'indefinite'}"/></g>`)
+      for(const anim of group.lastElementChild.querySelectorAll('animateMotion,animate'))anim.beginElementAt?.(i*(action ? .13 : .42))
     }
-    cv.querySelectorAll('[data-node]').forEach(el => {
-      el.onclick = e => {
-        e.stopPropagation()
-        selectNode(el.dataset.node)
-      }
-    })
-    applyTransform()
   }
-
-  function selectNode(name) {
-    selectedName = name
-    const cur = nodeMap[name] || nodes[0]
-    const geo = window.FedWargameMap?.NODE_GEO?.[cur.name] || {}
-    document.querySelectorAll('#warNodeBtns button').forEach(el => el.classList.toggle('active', el.dataset.node === cur.name))
-    const mine = isPlayerWarOwner(cur.owner)
-    const effDef = cur.def + cur.terrain - (cur.defSupplyCut ? 3 : 0)
-
-    $('#warDetail').innerHTML = `<div class="war-detail-card">
-      <div class="between">
-        <div>
-          <div class="meta">${esc(geo.code || 'SEC')} · ${esc(geo.sectorName || '首都战区')} · ${cur.owner === '白鹰乔装行动队' ? '白鹰乔装行动队已接管' : mine ? '我方已控制' : esc(cur.owner || '守备部队') + '控制'}${cur.defSupplyCut && !mine ? ' · 补给线已切断' : ''}</div>
-          <h3>${esc(cur.name)} <small>基础防力 ${cur.def} · 地形掩体 +${cur.terrain}${cur.defSupplyCut && !mine ? ' · 断补 -3' : ''}（综合防力 ${effDef}）</small></h3>
-          <p>${esc(cur.role)}</p>
-        </div>
-        ${g.end ? '' : `<div class="roomactions">
-          <button type="button" class="red" id="warAssault" data-preview="强攻">强攻夺点 · 1 AP</button>
-          <button type="button" id="warCut" data-preview="断补">切断补给 · 1 AP</button>
-          <button type="button" id="warDefect" data-preview="策反">政治策反 · 1 AP</button>
-        </div>`}
-      </div>
-      <div class="war-forces">
-        <div class="wf-box">
-          <div class="between"><b>${esc(String(cur.owner || '').includes('白鹰') && !mine ? cur.owner : (geo.unitTag || '守备部队'))}（守方）</b><span class="${cur.defSupplyCut ? 'bad' : ''}">${cur.defSupplyCut ? '补给中断' : '补给正常'}</span></div>
-          <div class="between"><small>残余兵力</small><em>${esc(cur.defStrength)}%</em></div>
-          <div class="bar"><i style="width:${Math.max(0, Math.min(100, cur.defStrength))}%"></i></div>
-          <div class="between"><small>部队士气</small><em>${esc(cur.defMorale)}</em></div>
-          <div class="bar"><i style="width:${Math.max(0, Math.min(100, cur.defMorale))}%"></i></div>
-        </div>
-        <div class="wf-box mine">
-          <div class="between"><b>${weActive ? '白鹰乔装行动队（约' + esc(g.whiteEagle.headcount || 380) + '人 · 攻方）' : '我方进攻集群（攻方）'}</b><span class="good">推算攻力 ${atkPower} vs 防力 ${effDef}</span></div>
-          <div class="between"><small>残余兵力</small><em>${esc(cur.atkStrength)}%</em></div>
-          <div class="bar"><i style="width:${Math.max(0, Math.min(100, cur.atkStrength))}%"></i></div>
-          <div class="between"><small>部队士气</small><em>${esc(cur.atkMorale)}</em></div>
-          <div class="bar"><i style="width:${Math.max(0, Math.min(100, cur.atkMorale))}%"></i></div>
-        </div>
-      </div>
-      ${!martial ? `<div class="war-warn">警戒提示：当前局势紧张度（${esc(w.局势紧张度)}）尚未达到 60 戒严线。此时下达军推命令将被视作武装政变，触发「紧张度 +18、合法性 -15、未结盟委员态度 -10」的剧烈反噬；建议先通过政治博弈或危机升级，或做好一举夺权准备后再动手。</div>` : ''}
-    </div>`
-
-    if ($('#warAssault')) $('#warAssault').onclick = () => delegate('军推', { node: cur.name, method: '强攻' })
-    if ($('#warCut')) $('#warCut').onclick = () => delegate('军推', { node: cur.name, method: '断补' })
-    if ($('#warDefect')) $('#warDefect').onclick = () => delegate('军推', { node: cur.name, method: '策反' })
-    document.querySelectorAll('#warDetail [data-preview]').forEach(btn => {
-      btn.onmouseenter = () => {
-        if (previewMethod !== btn.dataset.preview) {
-          previewMethod = btn.dataset.preview
-          renderMap()
-        }
-      }
-    })
-    renderMap()
+  function panel(prev){
+    const mine=warOwned(cur.owner), risk=warRisk(cur.owner,w.局势紧张度)
+    const eff=cur.def+cur.terrain-(cur.defSupplyCut?3:0)
+    const blocked = g.end?'本局已结束':g.eve?.active?'最高主席在任':!$('#send')?'请返回最新轮次':mine?'我方已控制':pr.AP.当前<1?'行动点不足':''
+    const bars=(side,title)=>`<div class="wl-force ${side}"><b>${esc(title)}</b>${['Strength','Morale'].map((attr,i)=>{
+      const k=side+attr,n=cur[k],old=prev?.[k]
+      const changed=old!=null&&old!==n&&(side==='atk'||prev.owner===cur.owner)
+      return `<div><span>${i?'士气':'兵力'}</span><i><u style="width:${Math.max(0,Math.min(100,n))}%"></u></i><em>${changed?esc(old)+' → ':''}${esc(n)}${i?'':'%'}</em></div>`
+    }).join('')}</div>`
+    detail.innerHTML=`<div class="wl-title"><small>${esc(FedWargameMap.NODE_GEO[cur.name].code)}　/　${esc(cur.owner)}</small><h3>${esc(cur.name)}</h3><p>${esc(cur.role)}</p></div>
+      <div class="wl-methods">${Object.entries(tactics).map(([m,v],i)=>`<button type="button" id="${['warAssault','warCut','warDefect'][i]}" data-preview="${m}" aria-pressed="${m===method}">${v[0]}</button>`).join('')}</div>
+      <p class="wl-hint">${tactics[method][1]}</p>
+      <div class="wl-risk ${risk==='越权调兵'?'warn':''}">${risk}${risk==='越权调兵'?' · 紧张度 +18、合法性 −15、未结盟委员态度 −10':risk==='正当平叛'?' · 免越权惩罚':''}</div>
+      <button type="button" id="warCommit" ${blocked||pending||playing?'disabled':''}>${blocked||('下令'+method+' · 1 AP')}</button>
+      ${bars('atk',(we?'白鹰行动队':'我方集群')+' · 预计攻力 '+strength)}
+      ${mine?'':bars('def','守方 · 防力 '+cur.def+' + 地形 '+cur.terrain+(cur.defSupplyCut?' − 断补 3':'')+' = '+eff)}
+      <details><summary>更多指令</summary><button id="warDraft" ${blocked?'disabled':''}>转入书记处补充命令</button></details>`
+    room.querySelectorAll('#warNodeBtns button').forEach(btn=>btn.setAttribute('aria-pressed',btn.dataset.node===cur.name))
   }
-
-  // 图层开关、缩放与拖拽平移交互
-  document.querySelectorAll('.war-layers button').forEach(btn => {
-    btn.onclick = () => {
-      const key = btn.dataset.layer
-      layers[key] = !layers[key]
-      btn.classList.toggle('active', layers[key])
-      renderMap()
+  function preview(){
+    cancel()
+    draw();panel();maneuver(false)
+    radio('路线预演 · '+method,cur.name+'　/　'+(warOwned(cur.owner)?'我方控制':cur.defSupplyCut?'守军补给中断':'守军补给正常'))
+  }
+  // Coordinates live in the same SVG as the sector, so effects track pan and zoom.
+  function contact(){
+    const {x,y}=FedWargameMap.NODE_GEO[cur.name]
+    const sg=cv.querySelector('svg')
+    const color=method==='强攻'?'#ffab78':method==='断补'?'#ffd78b':'#8ad8ff'
+    const mark=method==='强攻'?
+      Array.from({length:12},(_,i)=>`<path transform="rotate(${i*30})" d="M0 -37V-${61+i%3*12}" stroke-width="4"/>`).join(''):
+      method==='断补'?'<path d="M-30 -28L29 28M-30 28L29 -28" stroke-width="8"/>':
+      '<circle r="23"/><circle r="43"/><circle r="64"/>'
+    sg.insertAdjacentHTML('beforeend',`<g pointer-events="none" transform="translate(${x} ${y})"><g class="wl-impact" fill="none" stroke="${color}" stroke-width="3">${mark}</g></g>`)
+    window.ActionFX?.sound?.(method==='强攻'?128:method==='断补'?310:680,.18)
+  }
+  function stamp(){
+    const geo=FedWargameMap.NODE_GEO[cur.name]
+    const tag=document.createElement('div')
+    tag.className='wl-stamp'+(result.good?' won':'')
+    tag.style.left=geo.x/10+'%'
+    tag.style.top=(geo.y+(geo.y<300?100:-94))/6.2+'%'
+    tag.innerHTML=`<b>${esc(result.label)}</b><small>${method==='策反'?'检定 '+esc(ev.total)+' / '+esc(ev.dc):'攻 '+esc(ev.atkTotal)+'　守 '+esc(ev.defTotal)}</small>`
+    cv.append(tag)
+    later(2350,()=>tag.remove())
+    window.ActionFX?.sound?.(result.good?465:135,.24)
+  }
+  function inspect(e){
+    const n=get(e.target.closest('[data-node]')?.dataset.node)
+    const tip=vp.querySelector('.wl-tip')
+    if(!n||pending||playing||drag){tip.hidden=true;return}
+    const mine=warOwned(n.owner)
+    const bounds=vp.getBoundingClientRect()
+    tip.hidden=false
+    tip.textContent=n.name+' · '+n.owner+'　兵力 '+(mine?n.atkStrength:n.defStrength)+'%　士气 '+(mine?n.atkMorale:n.defMorale)+(n.defSupplyCut&&!mine?' · 断补':'')
+    tip.style.left=Math.max(3,Math.min(bounds.width-tip.offsetWidth-5,e.clientX-bounds.left+12))+'px'
+    tip.style.top=(e.clientY-bounds.top>60?e.clientY-bounds.top-44:e.clientY-bounds.top+20)+'px'
+  }
+  function report(replay=false){
+    if(!last)return
+    cancel()
+    cur=last;method=ev.mode
+    focusTarget()
+    const finish=()=>{
+      playing=false
+      draw();panel(first)
+      room.classList.remove('wl-playing')
+      radio(cur.name+' · '+result.label,result.detail,result.good?'won':'held')
+      if(!motion())return
+      stamp()
+      const node=cv.querySelector('.war-node.selected')
+      if(!node)return
+      const ring=node.querySelector('.war-ring')
+      const color=result.good?'#8ef0bb':'#f79c75'
+      node.insertAdjacentHTML('beforeend',`<circle class="wl-wave" cx="${ring.getAttribute('cx')}" cy="${ring.getAttribute('cy')}" r="31" stroke="${color}" stroke-width="4" fill="none"/>`)
+      if(method==='强攻')cv.querySelector('svg').animate([{translate:'0'},{translate:'-4px 2px'},{translate:'4px -2px'},{translate:'0'}],{duration:250})
+      if(first)for(const [i,k] of ['atkStrength','atkMorale','defStrength','defMorale'].entries()){
+        if(i>=2&&first.owner!==cur.owner)continue
+        detail.querySelectorAll('.wl-force u')[i]?.animate([{width:first[k]+'%'},{width:cur[k]+'%'}],{duration:780})
+      }
+    }
+    if(!motion()){finish();return}
+    playing=true
+    room.classList.add('wl-playing')
+    draw(prior||nodes)
+    panel()
+    maneuver(true)
+    radio((replay?'战况回放 · ':'战报 · ')+cur.name,tactics[method][2])
+    later(735,contact)
+    later(680,()=>radio(method+' · '+cur.name,method==='强攻'?'双方接战':method==='断补'?'补给线争夺':'守军回应密电'))
+    later(1160,finish)
+  }
+  async function issue(){
+    if(pending||busy||detail.querySelector('#warCommit').disabled)return
+    cancel()
+    pending=true
+    window.ActionFX?.sound?.(395,.12)
+    room.classList.add('wl-pending')
+    detail.querySelector('#warCommit').disabled=true
+    detail.querySelector('#warCommit').textContent='已发令 · 等待战报'
+    radio(cur.name+' · '+method,'命令已发出，等待裁定…')
+    draw();maneuver(false)
+    try{
+      await issueOrder({node:cur.name,method,view:{zoom,x,y,layers},room})
+    }finally{
+      if(room.isConnected){
+        pending=false
+        room.classList.remove('wl-pending')
+        panel()
+        radio('未完成','请核对指令与当前局势')
+      }
+    }
+  }
+  room.addEventListener('click',e=>{
+    const b=e.target.closest('button,[data-node]')
+    if(!b||pending)return
+    if(b.id==='warReplay'){report(true);return}
+    if(b.id==='warCommit'){issue();return}
+    if(b.id==='warDraft'){delegate('军推',{node:cur.name,method});return}
+    if(b.dataset.node){
+      cur=get(b.dataset.node)
+      focusTarget();preview()
+      window.ActionFX?.sound?.(545,.075)
+      return
+    }
+    if(b.dataset.preview){
+      window.ActionFX?.sound?.(360,.07)
+      method=b.dataset.preview
+      preview()
+      detail.querySelector('[aria-pressed="true"]').focus({preventScroll:true})
+      return
+    }
+    if(b.dataset.layer){
+      const key=b.dataset.layer
+      layers[key]=!layers[key]
+      b.classList.toggle('active',layers[key])
+      b.setAttribute('aria-pressed',layers[key])
+      preview();return
+    }
+    if(b.id==='warZoomIn'||b.id==='warZoomOut'||b.id==='warZoomReset'){
+      zoom=b.id==='warZoomReset'?1:Math.max(1,Math.min(2.5,zoom+(b.id==='warZoomIn' ? .25 : -.25)))
+      if(zoom===1){x=0;y=0}else focusTarget()
+      transform()
     }
   })
-  $('#warZoomIn').onclick = () => { zoom = Math.min(2.1, +(zoom + 0.25).toFixed(2)); applyTransform() }
-  $('#warZoomOut').onclick = () => { zoom = Math.max(1, +(zoom - 0.25).toFixed(2)); if (zoom === 1) { panX = 0; panY = 0 } applyTransform() }
-  $('#warZoomReset').onclick = () => { zoom = 1; panX = 0; panY = 0; applyTransform() }
-
-  const vp = $('#warViewport')
-  if (vp) {
-    let dragging = false, sx = 0, sy = 0
-    vp.onpointerdown = e => {
-      if (e.target.closest('[data-node]')) return
-      dragging = true; sx = e.clientX - panX; sy = e.clientY - panY
-      vp.classList.add('dragging')
-    }
-    vp.onpointermove = e => {
-      if (!dragging) return
-      const limX = (zoom - 1) * 320 + 60, limY = (zoom - 1) * 200 + 40
-      panX = Math.max(-limX, Math.min(limX, e.clientX - sx))
-      panY = Math.max(-limY, Math.min(limY, e.clientY - sy))
-      applyTransform()
-    }
-    const stopDrag = () => { dragging = false; vp.classList.remove('dragging') }
-    vp.onpointerup = stopDrag
-    vp.onpointerleave = stopDrag
+  room.querySelectorAll('[data-layer]').forEach(b=>{
+    b.classList.toggle('active',layers[b.dataset.layer])
+    b.setAttribute('aria-pressed',layers[b.dataset.layer])
+  })
+  let drag
+  vp.onpointerleave=()=>{vp.querySelector('.wl-tip').hidden=true}
+  vp.onpointerdown=e=>{vp.querySelector('.wl-tip').hidden=true;if(zoom>1){drag=[e.clientX,e.clientY,x,y];vp.classList.add('dragging')}}
+  vp.onpointermove=e=>{
+    if(!drag){if(e.pointerType==='mouse')inspect(e);return}
+    const dx=e.clientX-drag[0],dy=e.clientY-drag[1]
+    if(Math.abs(dx)+Math.abs(dy)<6)return
+    vp.setPointerCapture(e.pointerId)
+    const limit=(zoom-1)/2
+    x=Math.max(-limit*vp.clientWidth,Math.min(limit*vp.clientWidth,drag[2]+dx))
+    y=Math.max(-limit*vp.clientHeight,Math.min(limit*vp.clientHeight,drag[3]+dy))
+    transform()
   }
-
-  document.querySelectorAll('#warNodeBtns button').forEach(el => el.onclick = () => selectNode(el.dataset.node))
-  selectNode(selectedName)
+  vp.onpointerup=vp.onpointercancel=()=>{drag=null;vp.classList.remove('dragging')}
+  if(battle&&last)report()
+  else preview()
 }
