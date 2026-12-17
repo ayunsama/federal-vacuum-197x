@@ -103,10 +103,18 @@
     const slotIdx = ((Number(seatIndex) || 0) + (Number(rotationOffset) || 0)) % 7
     const seatCfg = Array.isArray(base.seatModels) ? (base.seatModels[slotIdx] || {}) : {}
     const useCustomUrl = !!(seatCfg.url && seatCfg.url.trim())
-    const url = useCustomUrl ? seatCfg.url.trim() : String(base.url || '')
+    const seatHasModel = !!(seatCfg.model && seatCfg.model.trim())
+    const agentApiUrl = String(base.agentUrl || '').trim()
+    // 未单独指定模型与接口的席位沿用副模型，因此同步沿用副模型接口
+    const useAgentApi = !useCustomUrl && !seatHasModel && !!agentApiUrl
+    const rootUrl = useAgentApi ? agentApiUrl : String(base.url || '')
+    const rootKey = useAgentApi
+      ? String(base.agentKey || (safeOrigin(agentApiUrl) === safeOrigin(base.url) ? (base.key || '') : ''))
+      : String(base.key || '')
+    const url = useCustomUrl ? seatCfg.url.trim() : rootUrl
     const key = seatCfg.key
       ? seatCfg.key
-      : (!useCustomUrl || safeOrigin(url) === safeOrigin(base.url) ? String(base.key || '') : '')
+      : (!useCustomUrl || safeOrigin(url) === safeOrigin(rootUrl) ? rootKey : '')
     const model = (seatCfg.model && seatCfg.model.trim())
       ? seatCfg.model.trim()
       : String(base.agent || base.model || '').trim()
@@ -119,6 +127,8 @@
       key,
       model,
       agent: model,
+      agentUrl: '',
+      agentKey: '',
       seatSlot: slotIdx,
       displayLabel,
       hasIndependentModel: !!(seatCfg.model && seatCfg.model.trim())

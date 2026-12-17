@@ -570,7 +570,16 @@
         temperature:agent ? .45 : number('storyTemp',.86,0,2),timeout:Math.round(number('timeoutSec',hydrogen?150:90,10,300)*1000),
         retries:Math.floor(number('retryCount',2,0,2))}
     }
+    /** 副模型独立接口：配置了副接口地址时，副模型（agent=true）请求改走该地址与独立密钥；同源且未填独立密钥则复用主密钥 */
+    function withAgentApi(c){
+      const au=String(c?.agentUrl||'').trim()
+      if(!au)return c
+      const originOf=u=>{try{return new URL(String(u||'').trim()).origin}catch{return ''}}
+      const ak=String(c.agentKey||'').trim()
+      return {...c,url:au,key:ak||(originOf(au)===originOf(c.url)?c.key:''),agentUrl:'',agentKey:''}
+    }
     async function llm(c,system,payload,agent=false){
+      if(agent)c=withAgentApi(c)
       const settings=modelSettings(c,agent)
       for(let n=0;;n++){
         const started=Date.now()

@@ -1065,7 +1065,12 @@ $('#models').onclick=()=>{
  <div id="modeHintBox" class="mode-hint-box"></div>
  <label>OpenAI 兼容主接口根地址（含 /v1）<div class="model-url-row"><input id="url" type="text" autocomplete="off" value="${esc(c.url)}"><button type="button" id="fetchModels">拉取模型列表</button></div></label>
  ${combo('model','主叙事导演模型（写正史、旁白与后日谈）',c.model,false)}
- <div id="sharedAgentWrap">${combo('agent','共同代理模型（多代理模式下政敌默认共用，留空复用叙事模型）',c.agent,true)}</div>
+ <div id="sharedAgentWrap">${combo('agent','副模型 / 共同代理模型（多代理下政敌共用；其他模式用于选项补全与议案解析；留空复用叙事模型）',c.agent,true)}
+ <div class="agent-api-box">
+  <label>副模型独立接口地址（选填，留空复用主接口；填写后副模型改走此接口）<div class="model-url-row"><input id="agentUrl" type="text" autocomplete="off" value="${esc(c.agentUrl||'')}" placeholder="例如 https://api.deepseek.com/v1"><button type="button" id="fetchAgentModels">拉取副模型列表</button></div></label>
+  ${field('副模型 API Key',`<input id="agentKey" type="password" autocomplete="new-password" value="" placeholder="${c.hasAgentKey?'已设置，留空沿用':'选填；与主接口同源时留空复用主密钥'}">`)}
+  <label><input id="clearAgent" type="checkbox"> 清除已保存的副模型密钥</label>
+ </div></div>
  ${field('主接口 API Key',`<input id="key" type="password" autocomplete="new-password" value="${esc(c.key||'')}" placeholder="${c.hasKey?'已设置，留空沿用':''}">`)}
  <label><input id="clear" type="checkbox"> 清除此进程中的主密钥</label>
  <div id="symSeatsWrap" class="sym-seats-wrap" ${c.mode==='multi_sym'?'':'hidden'}>
@@ -1079,7 +1084,7 @@ $('#models').onclick=()=>{
  <p>Gemini 4 Hydrogen 默认 8192 / 3072 Tokens、低推理、150 秒。其他模型默认 4096 / 1024、90 秒，不发送推理参数。重试与选项补全可能增加用量。</p>
  <div class="row">${[['storyLimit','叙事上限',1024,32768],['judgeLimit','判定上限',256,16384],['storyTemp','叙事温度',0,2],['timeoutSec','超时秒数',10,300],['retryCount','自动重试',0,2]].map(([key,label,min,max])=>field(label,`<input type="number" min="${min}" max="${max}" step="${key==='storyTemp'?0.01:1}" id="${key}" placeholder="自动" value="${esc(c[key]||'')}">`)).join('')}
  ${field('推理强度',sel('effort',[['auto','自动'],['off','不发送'],['low','低'],['medium','中'],['high','高']],c.effort||'auto'))}</div></details>
- <div class="row">${field('基调',sel('tone',[['realist','冷峻写实'],['thriller','铁幕悬疑'],['anime-ensemble','二次元群像']],c.tone))}${field('文风',sel('style',[['chronicle','政治实录'],['noir','密室谍战'],['epic','宏大群像']],c.style))}${field('视角',sel('pov',[['second','第二人称'],['third','第三人称']],c.pov))}${field('难度',sel('difficulty',[['normal','常轨'],['hard','高压'],['story','剧情']],c.difficulty))}</div><br><button id="apply" class="red">应用设置</button> <button id="test">测试叙事模型</button> <button id="testAgent">测试共同代理</button><p id="feedback"></p>`)
+ <div class="row">${field('基调',sel('tone',[['realist','冷峻写实'],['thriller','铁幕悬疑'],['anime-ensemble','二次元群像']],c.tone))}${field('文风',sel('style',[['chronicle','政治实录'],['noir','密室谍战'],['epic','宏大群像']],c.style))}${field('视角',sel('pov',[['second','第二人称'],['third','第三人称']],c.pov))}${field('难度',sel('difficulty',[['normal','常轨'],['hard','高压'],['story','剧情']],c.difficulty))}</div><br><button id="apply" class="red">应用设置</button> <button id="test">测试叙事模型</button> <button id="testAgent">测试副模型</button><p id="feedback"></p>`)
  function syncModeUI(){
   const mVal=val('mode')
   const isSym=mVal==='multi_sym',isSharedMulti=mVal==='multi'
@@ -1091,8 +1096,8 @@ $('#models').onclick=()=>{
   }
   $('#modeHintBox').textContent=hintMap[mVal]||''
   $('#symSeatsWrap').hidden=!isSym
-  if($('#sharedAgentWrap'))$('#sharedAgentWrap').hidden=!isSharedMulti
-  if($('#testAgent'))$('#testAgent').hidden=!isSharedMulti
+  if($('#sharedAgentWrap'))$('#sharedAgentWrap').hidden=mVal==='demo'
+  if($('#testAgent'))$('#testAgent').hidden=mVal==='demo'
  }
  $('#mode').onchange=syncModeUI;syncModeUI()
  function collectSeatModels(){
@@ -1202,20 +1207,33 @@ $('#models').onclick=()=>{
    $('#feedback').textContent='已拉取 '+res.models.length+' 个可用模型，请在下方下拉框选择'
   }catch(e){$('#feedback').textContent=e.message}
  })
+ $('#fetchAgentModels').onclick=()=>task(async()=>{
+  const au=val('agentUrl').trim()
+  const cfg={url:au||val('url').trim()||c.url,key:val('agentKey').trim()||(au?'':val('key').trim()),clear:$('#clearAgent').checked}
+  $('#feedback').textContent='正在从副模型接口拉取可用模型列表…'
+  try{
+   const res=await api('models',{cfg,agentApi:true})
+   saveModelsForUrl(cfg.url,res.models)
+   modelList=getModelsForUrl(cfg.url,[...res.models,...modelList])
+   refillSelects()
+   if(!val('agent').trim()&&res.models.length){$('#agent').value=res.models[0];$('#agentPick').value=res.models[0]}
+   $('#feedback').textContent='副模型接口已拉取 '+res.models.length+' 个可用模型，请在「副模型」下拉框选择'
+  }catch(e){$('#feedback').textContent=e.message}
+ })
  for(const id of ['test','testAgent'])$('#'+id).onclick=()=>task(async()=>{
- const cfg={...Object.fromEntries('storyLimit judgeLimit storyTemp timeoutSec retryCount effort'.split(' ').map(k=>[k,val(k)])),url:val('url').trim()||c.url,model:val('model').trim(),agent:val('agent').trim(),key:val('key').trim(),clear:$('#clear').checked,testAgent:id==='testAgent'}
+ const cfg={...Object.fromEntries('storyLimit judgeLimit storyTemp timeoutSec retryCount effort'.split(' ').map(k=>[k,val(k)])),url:val('url').trim()||c.url,model:val('model').trim(),agent:val('agent').trim(),key:val('key').trim(),agentUrl:val('agentUrl').trim(),agentKey:val('agentKey').trim(),clearAgent:$('#clearAgent').checked,clear:$('#clear').checked,testAgent:id==='testAgent'}
  if(!cfg.model)throw Error('请输入或选择叙事模型')
  if(cfg.clear)cfg.key=''
  $('#feedback').textContent='正在发送一条测试请求…'
- try{await api('test',{cfg});$('#feedback').textContent=(cfg.testAgent?'共同代理':'叙事')+'模型已返回有效 JSON，请应用设置'}catch(e){$('#feedback').textContent=e.message}
+ try{await api('test',{cfg});$('#feedback').textContent=(cfg.testAgent?'副':'叙事')+'模型已返回有效 JSON，请应用设置'}catch(e){$('#feedback').textContent=e.message}
  })
  $('#apply').onclick=()=>task(async()=>{
- let cfg=Object.fromEntries('url model agent key mode tone style difficulty pov storyLimit judgeLimit storyTemp timeoutSec retryCount effort'.split(' ').map(k=>[k,val(k).trim()]))
+ let cfg=Object.fromEntries('url model agent agentUrl agentKey key mode tone style difficulty pov storyLimit judgeLimit storyTemp timeoutSec retryCount effort'.split(' ').map(k=>[k,val(k).trim()]))
  cfg.seatModels=collectSeatModels()
  if(cfg.mode!=='demo'&&!cfg.model)throw Error('请输入或选择叙事模型名称')
  if(!cfg.url)cfg.url=c.url
  if(new URL(cfg.url).origin!==new URL(c.url).origin&&!cfg.key)$('#clear').checked=true
- cfg.clear=$('#clear').checked;data.config=await api('config',{cfg});$('dialog').close();modeName();if($('#send'))$('#send').previousElementSibling.textContent=(modes.find(x=>x[0]===cfg.mode)?.[1]||cfg.mode)+' · 自动存档';if(directorOpen)renderDirectorDrawer()
+ cfg.clear=$('#clear').checked;cfg.clearAgent=$('#clearAgent').checked;data.config=await api('config',{cfg});$('dialog').close();modeName();if($('#send'))$('#send').previousElementSibling.textContent=(modes.find(x=>x[0]===cfg.mode)?.[1]||cfg.mode)+' · 自动存档';if(directorOpen)renderDirectorDrawer()
  })
 }
 function modeName(){const cur=modes.find(a=>a[0]===data.config.mode)||modes[0];$('#models').innerHTML=esc(cur[1])+ico('settings','ico-r')}
