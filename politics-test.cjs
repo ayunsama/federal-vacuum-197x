@@ -4,6 +4,7 @@ process.env.PORT = '19780'
 require('./server.cjs')
 const file = tmp + '/slot1.json', saved = () => JSON.parse(fs.readFileSync(file))
 const requests = []
+let agentCount = 0, peak = 0, draftSponsor
 const mainHits = [], agentHits = []
 const agentMock = http.createServer(async (q, r) => {
   let raw = ''; for await (const c of q) raw += c
@@ -30,7 +31,10 @@ const mock = http.createServer(async (q, r) => {
       targets: ['亚历山德拉·格雷戈里']
     }
   } else if (obj.姓名) {
-    v = { intent: '巩固地方支持', judgment: '谨慎观望', speech: '我希望看到细目。', action: '拉票串联', bloc: '中央党务系统' }
+    peak = Math.max(peak, ++agentCount)
+    await new Promise(resolve => setTimeout(resolve, 60))
+    agentCount--
+    v = { motion: obj.姓名 === draftSponsor ? { type: 'ally_joint_law', title: '联合保供案' } : null, intent: '巩固地方支持', judgment: '谨慎观望', speech: '我希望看到细目。', action: '拉票串联', bloc: '中央党务系统' }
   } else {
     v = { body: '记录员停下了笔。', options: ['继续'] }
   }
@@ -126,13 +130,63 @@ async function api(op, o = {}) {
   // 验证多代理模式
   const cfg = { mode: 'multi', model: 'test', url: 'http://127.0.0.1:19781/v1' }
   await api('config', { cfg })
+  const fixture = saved()
+  const [sponsor, friend, idle] = names
+  draftSponsor = sponsor
+  fixture.motionPeriod = null
+  fixture.pendingMotion = null
+  fixture.motionCooldowns = {}
+  fixture.locations[sponsor] = '联邦大厦'
+  for (const n of names) {
+    fixture.rivalAP[n].cur = n === idle ? 0 : 1
+    fixture.sd.主席团成员[n].对玩家态度 = [sponsor, friend].includes(n) ? 60 : -50
+    delete fixture.pacts[n]
+  }
+  fixture.sd.地方与部门票仓['中央党务系统'].倾向 = 0
+  fs.writeFileSync(file, JSON.stringify(fixture))
   await act('游说委员')
-  assert.equal(requests.length, 7)
-  assert(requests.filter(q => Array.isArray(q.独立记忆?.history) && q.独立记忆.history.length > 0).length >= 1)
-  assert.equal(g.seats[names[0]].speech, '我希望看到细目。')
+  const agents = requests.filter(q => q.姓名)
+  assert.equal(agents.length, 5)
+  assert.equal(peak, 5)
+  assert(!agents.some(q => q.姓名 === idle))
+  assert(agents.some(q => q.独立记忆.history.length > 0))
+  assert.equal(g.seats[sponsor].speech, '我希望看到细目。')
+  const after = saved()
+  assert.equal(after.pendingMotion.title, '联合保供案')
+  assert.equal(after.rivalAP[sponsor].cur, 0)
+  assert(g.log.at(-1).receipts.some(r => r.includes('友军助力') && r.includes(friend)))
+  assert.equal(names.slice(3).filter(n => after.profiles[n].history.some(x => x.startsWith('第' + after.turn + '轮 · 拉票串联'))).length, 2)
+  // 敌对委员可以点名限制另一席，非法目标不扣费，表决通过后只约束目标。
+  const council = require('./council.cjs')
+  const rival = structuredClone(fixture)
+  const [author, target] = names.slice(3)
+  rival.locations[author] = '联邦大厦'
+  rival.links = []
+  rival.restraints = {}
+  rival.sessions = []
+  for (const seat of Object.values(rival.sd.主席团成员)) seat.对玩家态度 = -80
+  const propose = target => council.submitAgentMotion(rival, [
+    { n: author, motion: { type: 'rival_restraint', title: '军委调令联署案', target } }
+  ], () => 0)
+  assert.equal(propose(author), null)
+  assert.equal(propose('未知委员'), null)
+  assert.equal(rival.rivalAP[author].cur, 1)
+  assert.equal(propose(target).target, target)
+  assert.equal(rival.rivalAP[author].cur, 0)
+  rival.turn++
+  assert(council.resolveRivalMotion(rival, names, '赞成', '', () => 0).passed)
+  assert.deepEqual(Object.keys(rival.restraints), [target])
+  const offset = requests.length
+  after.rivalAP[friend].cur = 1
+  fs.writeFileSync(file, JSON.stringify(after))
   g = await api('load')
   await act('休整')
-  assert(requests.slice(7).filter(a => a.独立记忆?.judgment === '谨慎观望').length === 6)
+  const next = requests.slice(offset).find(q => q.姓名 === friend)
+  assert.equal(next.独立记忆.judgment, '谨慎观望')
+  assert(!next.上轮公开记录.some(row => row.n === friend))
+  assert(next.上轮公开记录.some(row => row.n === sponsor && row.motion === '联合保供案' && row.speech === '我希望看到细目。'))
+  assert(!JSON.stringify(next.上轮公开记录).includes('谨慎观望'))
+  g = await api('import', { save: exported.save })
   await api('config', { cfg: { mode: 'demo' } })
   for (let i = 0; i < 4; i++) await act('休整')
   assert(g.bulletins.length >= 2)
