@@ -663,6 +663,7 @@
     }
     const succeeded = target.状态 !== '在任' || (ev && (ev.success || ev.passed || ev.outcome === '成功' || ev.outcome === '大成功'))
     if (succeeded) {
+      if(g.career&&!g.career.purges.includes(targetName))g.career.purges.push(targetName)
       adjustFear(g, targetName, 25, 10)
       return { ok: true, support, suspendedOnly: false }
     }
@@ -796,6 +797,7 @@
       m[who].对玩家态度 = limit(m[who].对玩家态度 + (ok ? (fragile ? 16 : 20) : -6))
       const customTerms = String(b.text || '').trim().slice(0, 400)
       const curAction = g.actionTurn ?? g.turn
+      if(ok&&g.career)g.career.allies.push(who)
       if (ok) g.pacts[who] = {
         turn: g.turn + 1,
         expiresTurn: curAction + (fragile ? 4 : 6),
@@ -1268,6 +1270,7 @@
     for (const v of decisions) {
       const { n } = v, p = g.profiles[n], a = m[n]
       if (g.pacts[n] && (a.状态 !== '在任' || a.对玩家态度 < (g.pacts[n].fragile ? -10 : 0) || (g.pacts[n].expiresTurn && curAction > g.pacts[n].expiresTurn))) {
+        if(g.career && a.状态==='在任' && (!g.pacts[n].expiresTurn||curAction<=g.pacts[n].expiresTurn))g.career.ruptures.push(n)
         delete g.pacts[n]
         g.contacts.push({ name: n, text: '第' + g.turn + '轮 · 同盟解除' })
       }
@@ -2685,6 +2688,8 @@
     ending.earnedMedals = earnedMedals
     ending.heroName = h.姓名
     ending.daysUsed = w.天数 || 7
+    const mandate=careerReport(g)
+    ending.legacyTags=[...legacyTags,mandate.legacy,mandate.fulfilled?'践行席位纲领':'纲领尚未实现']
     g.ending = ending
     g.end = ending.title
     return ending
@@ -3830,6 +3835,7 @@
     const curAction = g.actionTurn ?? g.turn
     const duration = fragile ? 6 : 8
     g.pacts ??= {}
+    if(g.career)g.career.allies.push(who)
     g.pacts[who] = {
       terms: cleanTerms,
       since: g.turn,
@@ -4752,6 +4758,11 @@
       if (!sp) continue
       const match = sp.actions.includes(kind) || (kind === '自由行动' && sp.kw.test(raw))
       if (!match) continue
+      if(d.loyalty!=null && (d.holder===heroName||d.mode==='ally')){
+        const extra=d.loyalty>=65?1:d.loyalty<45?-1:0
+        bonus+=extra
+        if(extra)notes.push(sp.name+'（内部忠诚 '+d.loyalty+' · '+(extra>0?'+1':'−1')+'）')
+      }
       if (d.mode === 'native' && d.holder === heroName) {
         bonus += 1
         notes.push(sp.name + '（本职专精 +1）')
@@ -5334,6 +5345,106 @@
     })
   }
 
+  const scenarios = [
+    ['权力真空','依照原有局势进入国丧期。'],
+    ['遗嘱疑云','开启死因专案。两份交接记录相互矛盾，红匣子是核查遗嘱的关键。'],
+    ['刺刀下的首都','军方控制三号桥和电话总局，紧张度升至 63。'],
+    ['破产的联邦','西欧金融渗透升至 78，秘密资金减半，地方支持下降。'],
+    ['红色风暴','瓦尔登工潮升至 80，地方铁路与劳工形势恶化。'],
+    ['叛徒就在其中','一名委员与境外秘密联络。成功调查该委员可揭露联络网，降低渗透。'],
+    ['最后的四十八小时','第六天，距国丧结束仅剩 48 小时，尚未取得授权。']
+  ]
+  const objectives = [
+    ['取得主席团授权','合法性达到 72'],
+    ['核验两份有效卷宗','掌握三枚红匣子密钥或合法启封'],
+    ['军警控制达到 65','控制两处首都据点或平定政变'],
+    ['西欧金融渗透低于 40','政治资本达到 65'],
+    ['发表全国讲话','瓦尔登工潮低于 40'],
+    ['维持两份盟约','局势紧张度不超过 50'],
+    ['五大湖支持度达到 30','地方代表中至少三地支持度为正']
+  ]
+  // Only the starting position is seeded. Subsequent checks use the usual dice.
+  function setupCampaign(g,names,b,seed,id) {
+    const scenario=Number(b.scenario)||0
+    if(!Number.isInteger(scenario)||!scenarios[scenario])throw Error('未知剧本')
+    let state=2166136261
+    for(const c of seed)state=Math.imul(state^c.charCodeAt(0),16777619)
+    const draw=n=>{state=(Math.imul(1664525,state)+1013904223)>>>0;return Math.floor(state/4294967296*n)}
+    const s=g.sd,w=s.世界状态,e=s.境外态势,p=s.主角.政治资源
+    g.career={id,scenario,seed,shuffle:!!b.shuffle,purges:[],captured:false,allies:[],ruptures:[]}
+    if(scenario===1||b.mystery===true)g.caseKey=draw(b.caseCount||5)
+    if(scenario===6)Object.assign(w,{天数:6,治丧倒计时小时:48,当前阶段:'全会前夕',当前纪元:'国丧第六天'})
+    ensure(g,names)
+    if(b.shuffle){
+      for(const d of Object.values(g.departments))d.loyalty=35+draw(41)
+      const actors=Object.keys(s.主席团成员)
+      createInvestigationDossier(g,actors[draw(actors.length)],draw)
+      for(const l of g.links)l.trust=limit(l.trust+draw(31)-15)
+      const l=g.links[draw(g.links.length)]
+      Object.assign(l,{allied:true,alliedUntil:5,trust:35,covert:true})
+      for(const a of Object.values(s.主席团成员))a.对玩家态度=limit(a.对玩家态度+draw(21)-10)
+      for(const bloc of Object.values(s.地方与部门票仓))bloc.倾向=limit(bloc.倾向+draw(25)-12)
+      for(const r of g.provinces)r.score=limit(r.score+draw(25)-12)
+    }
+    if(scenario===1){
+      g.story={records:[],clues:[],promises:[],trail:['交接簿称遗嘱已入柜，警卫日志却记载交接中止。']}
+      g.redBox.note=g.story.trail[0]
+      for(const [k,source,summary] of [['遗嘱交接簿','中央书记处','机要员签字确认原件已入柜。'],['官邸警卫日志','近卫值班室','交接途中奉命中止，未见原件入柜。']]){
+        s.主角.机密档案库[k]={摘要:summary,来源:source,可信度:60,目标:'',已使用:false,已销毁:false,状态:'在库',已核验:false,关联人物:[],时间:'国丧前夜'}
+      }
+    }
+    if(scenario===2){
+      w.局势紧张度=63
+      for(const node of ['三号桥','电话总局'])s.战区[node]={归属:'军方警备队'}
+    }
+    if(scenario===3){e.西欧金融渗透=78;p.秘密资金=Math.floor(p.秘密资金/2)
+      for(const r of g.provinces)r.score=limit(r.score-20)}
+    if(scenario===4){e.瓦尔登工潮=80
+      for(const r of g.provinces){r.labor=Math.min(29,r.labor);r.rail=Math.max(0,r.rail-25)}}
+    if(scenario===5){
+      const pool=Object.keys(s.主席团成员)
+      g.mole=pool[draw(pool.length)]
+      e.西欧金融渗透=60
+    }
+    s.地方与部门票仓[local].倾向=weighted(g)
+    return g
+  }
+  function careerReport(g){
+    const s=g.sd,p=s.主角.政治资源,e=s.境外态势||{},w=s.世界状态,c=g.career||{}
+    const owned=Object.values(g.departments||{}).filter(d=>d.holder===s.主角.姓名).length
+    const allies=Object.keys(g.pacts||{}).length,nodes=countPlayerWarNodes(g)
+    const yes=g.lastPlenumReport?.yes??null
+    const won=['S','A','B'].includes(g.ending?.tier)
+    const title=g.ending?.id==='military_junta_seizure'?'军管委员会摄政者':won?'联邦总书记':g.end?'任期结束':g.ratified?'候任总书记':
+      owned>=2&&p.军警控制>=65&&g.auth?'实际最高领导人':g.auth?'代理主席':
+      allies>=2?'中央实力派':owned>=2?'实权委员':'主席团委员'
+    const tests=[
+      [!!g.auth,p.合法性>=72],
+      [Object.values(s.主角.机密档案库||{}).filter(f=>f.已核验&&!f.已销毁&&!f.伪造确认).length>=2,g.redBox?.ownedCount>=3||g.redBox?.status==='opened_original'],
+      [p.军警控制>=65,nodes>=2||g.endgameCoup?.result==='defeated'],
+      [e.西欧金融渗透<40,p.政治资本>=65],
+      [g.broadcast?.usedCount>0,e.瓦尔登工潮<40],
+      [allies>=2,w.局势紧张度<=50],
+      [g.provinces?.[0]?.score>=30,(g.provinces||[]).filter(r=>r.score>0).length>=3]
+    ][g.i]||[]
+    const fulfilled=tests.length===2&&tests.every(Boolean)
+    const legacy=fulfilled?['法统守护者','档案守门人','首都卫士','财政改革者','工人代言人','共治倡议者','地方自治派'][g.i]:
+      g.i===4&&e.瓦尔登工潮>=70?'背离工人运动':owned>=3?'集权派':allies>=2?'联盟政治家':nodes>=2?'军事强人':'务实派'
+    return {title,owned,allies,nodes,yes,won,legacy,fulfilled,goal:goals[g.i],tests,criteria:objectives[g.i],
+      pawns:Object.keys(g.recruitedPawns||{}).length,purges:c.purges?.length||0,
+      coup:g.endgameCoup?.result==='defeated',scenario:scenarios[c.scenario||0][0]}
+  }
+  function auditSnapshot(g){
+    const s=g.sd,p=s.主角.政治资源
+    const office=careerReport(g)
+    return {全会预估:previewPlenum(g).estYes,政治地位:office.title,授权:g.auth?'已获':'待定',纲领进度:office.tests.filter(Boolean).length+'/2',首都据点:office.nodes,
+      盟约:office.allies,收编人物:office.pawns,工潮:s.境外态势?.瓦尔登工潮,金融渗透:s.境外态势?.西欧金融渗透,战备:s.境外态势?.罗斯拉维亚战备,
+      合法性:p.合法性,政治资本:p.政治资本,军警控制:p.军警控制,秘密资金:p.秘密资金,紧张度:s.世界状态.局势紧张度,
+      ...Object.fromEntries(Object.entries(g.departments||{}).map(([k,d])=>[DEPT_SPECS[k]?.name||k,d.holder||'空缺'])),
+      ...Object.fromEntries(Object.entries(s.主席团成员).map(([n,a])=>[n.split('·').at(-1)+'态度',a.对玩家态度]))}
+  }
+
+
   const MEDAL_SPECS = [
     { id: 'iron_law', name: '法统独尊', icon: '★', desc: '达成任意 S 级真结局通关' },
     { id: 'bloodless_crown', name: '不流血的加冕', icon: '🕊', desc: '未攻占任何首都军推节点且全会过半当选' },
@@ -5355,10 +5466,10 @@
     const ext = g.sd?.境外态势 || {}
     const heroName = g.sd?.主角?.姓名 || ''
     const ownedDepts = Object.values(g.departments || {}).filter(d => d.holder === heroName && (d.mode === 'native' || d.mode === 'concurrent')).length
-    const purgedCount = Object.values(g.sd?.主席团成员 || {}).filter(a => a.状态 !== '在任').length
+    const purgedCount = g.career?.purges?.length || 0
 
     if (ending?.tier === 'S') out.push('iron_law')
-    if (won && countPlayerWarNodes(g) === 0) out.push('bloodless_crown')
+    if (won && g.ratified && g.career?.captured===false && countPlayerWarNodes(g) === 0) out.push('bloodless_crown')
     if (g.endgameCoup?.result === 'defeated') out.push('midnight_crusher')
     if (g.redBox?.status === 'opened_original') out.push('redbox_keeper')
     if (g.redBox?.status === 'forged_success') out.push('redbox_forger')
@@ -5677,7 +5788,7 @@
   }
 
   return {
-    ensure, prepare, sync, privateView, finish, brief, relation, stance, publicStance,
+    setupCampaign,careerReport,auditSnapshot,scenarios,objectives,goals,ensure, prepare, sync, privateView, finish, brief, relation, stance, publicStance,
     contact, voices, getSchedule, dossierChains, createInvestigationDossier, tickProvinces, ensureDossiers,
     ensureLocations, updateLocations, applyDirectorLocations, presenceMap, CAPITAL_LOCATIONS, deptName,
     refillRivalAP, spendRivalAP, createAllyMotion, maybeProposeRivalMotion, resolveRivalMotion, checkPendingMotion, sanitizeArchiveTitles,
