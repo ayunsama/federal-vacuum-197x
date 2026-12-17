@@ -1373,6 +1373,27 @@ body.ui-focus-mode .rail{max-width:820px;margin:0 auto 10px}
 .entity-chip .ec-hint{font-weight:400;font-size:.82em;color:#7d5b3e;margin-left:1px}
 .entity-chip.ec-npc{border-bottom-color:#4b6f8a}
 .entity-chip.ec-aide{border-bottom-color:#7d6b56}
+.entity-chip.ec-dept,.entity-chip.ec-inst{border-bottom-color:#5a7f6c;font-weight:500}
+.fo-inline-btn{display:inline-block;margin-left:6px;padding:2px 9px;border-radius:4px;border:1px solid #b59259;background:#2b261d;color:#f5d89e;font-size:12px;cursor:pointer}
+.fo-inline-btn:hover{background:#3a3224}
+.dept-guide-modal{color:#ece3d2}
+.dg-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:10px}
+.dg-card{padding:11px 12px;border-radius:8px;background:#1a2023;border:1px solid #4e534d;cursor:pointer;display:grid;gap:6px;transition:border-color .15s ease}
+.dg-card:hover{border-color:#dfb871}
+.dg-card.is-mine{border-color:#c69b53;background:#242118}
+.dg-head{display:flex;align-items:center;gap:10px}
+.dg-head img{width:46px;height:46px;border-radius:6px;object-fit:cover;border:1px solid #7d6b4d;flex-shrink:0}
+.dg-head>div{flex:1;min-width:0}
+.dg-head b{font-size:14px;color:#fff4e2}
+.dg-head small{display:block;font-size:11px;color:#c7baa3;margin-top:2px}
+.dg-tag{font-size:11px;padding:1px 6px;border-radius:4px;background:#2c2920;border:1px solid #8a7350;color:#e8c584}
+.dg-card p{margin:0;font-size:12px;line-height:1.55;color:#e0d6c5}
+.dg-card .dg-game{color:#cbe0d0}
+.dg-inst-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:8px}
+.dg-inst{padding:9px 11px;border-radius:6px;background:#181e21;border:1px solid #41484b}
+.dg-inst b{font-size:13px;color:#f3d293}
+.dg-inst small{font-weight:400;color:#bdb19b}
+.dg-inst p{margin:4px 0 0;font-size:12px;line-height:1.5;color:#d8cebd}
 .talk-clickable{cursor:pointer;transition:opacity .15s ease}
 .talk-clickable:hover{opacity:.82;text-decoration:underline;text-decoration-style:dashed}
 .entity-read-tip{margin-top:12px;padding-top:8px;border-top:1px dashed #c7b699;font-size:12px;color:#7b664f}

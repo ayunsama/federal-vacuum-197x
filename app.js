@@ -2091,6 +2091,63 @@ const SEAT_PLAIN_POWER={
  '海因里希·克劳斯':{shortRole:'中央军委',plain:'军中老帅，对军官团与老干部票仓极具号召力，能制衡装甲部队并左右军方立场。'},
  '帕维尔·斯通':{shortRole:'五大湖工业区',plain:'坐镇钢铁与工人产区，牵动四大加盟共和国地方代表团票仓，是全会61票的关键压舱石。'}
 }
+const DEPT_PLAIN_GUIDE={
+ secretariat:{
+  id:'secretariat',name:'中央书记处',shortTag:'党务与议程中枢',
+  aliases:['中央书记处','书记处'],
+  duty:'联邦中枢的日常运转总枢纽，主管中央全会日程排座、120名代表资格复核、人事任命审核与中央红头文件印信。',
+  inGame:'掌控书记处等于握住了「程序合法性」：发起主席团表决、起草修正案、核验真伪卷宗和拉拢系统票仓时都有硬核检定加成，且能左右议程节奏。',
+  facilities:'联邦大厦机要收发室、全会会务组、中央档案复核处'
+ },
+ security:{
+  id:'security',name:'国家保卫部',shortTag:'情报与审查机器',
+  aliases:['国家保卫部','保卫部','灰楼'],
+  duty:'俗称「灰楼」，主管国家安全、秘密档案库、电话监听网、官邸门禁政审以及对高官立案的「隔离审查」（双规抓人）。',
+  inGame:'专门用来挖黑料、识破对手密谋和送政敌下台：调查政敌、核验/销毁卷宗、发起隔离审查均有强力加成；一旦被对手借此拿到实证，极易被立案拿下。',
+  facilities:'灰楼地下档案库、内卫旅警卫部队、首都秘密监听网'
+ },
+ guards:{
+  id:'guards',name:'近卫军防务部',shortTag:'首都实兵与装甲威慑',
+  aliases:['近卫军防务部','近卫装甲一师','近卫一师','近卫集群','近卫师','首都警备司令部','国防部'],
+  duty:'直辖驻守华盛顿外环的近卫装甲一师与城防哨卡，负责首都战备戒严、三号桥交通封控与紧急武装维稳。',
+  inGame:'全场最直接的「枪杆子」：大幅拉高军警控制度，在首都军推抢占节点和对外白令海威慑中极具优势；若把执掌者逼到绝境，对方可能直接开坦克入城掀桌子。',
+  facilities:'近卫军基地、外环三号桥防线、首都城防值班室'
+ },
+ cabinet:{
+  id:'cabinet',name:'联邦政务院',shortTag:'经济财政与行政拨款',
+  aliases:['联邦政务院','政务院','财政部'],
+  duty:'联邦最高行政与经济管理机关，管全国粮食煤钢配给、国库财政拨款、地方补贴调度以及对西欧财团的外汇信贷谈判。',
+  inGame:'全场最大的「钱袋子」：掌控大量秘密资金与政治资本，擅长用拨款和外汇稳控地方工潮、拉拢经济票仓、跟西欧谈贷款，或在表决前砸钱疏通摇摆席。',
+  facilities:'联邦财政国库、全国物资配给署、对外经贸信贷司'
+ },
+ propaganda:{
+  id:'propaganda',name:'中央宣传部',shortTag:'舆论喉舌与定调机器',
+  aliases:['中央宣传部','中宣部','宣传部','宣创处','《真理灯塔报》','真理灯塔报','中央广播塔','广播塔'],
+  duty:'掌控《真理灯塔报》头版社论、首都中央广播塔与全国意识形态口径，决定讣告怎么写、谁排在治丧名单前排、外界如何看待中枢变动。',
+  inGame:'打舆论战与合法性大义的核心：公开政敌黑料卷宗、议场公开发言、安抚全国工潮和发起全国广播讲话都有加成，能把对手的实权打成“违宪越权”。',
+  facilities:'《真理灯塔报》报社、中央广播塔、内参清样核发室'
+ },
+ military:{
+  id:'military',name:'中央军事委员会',shortTag:'全军统帅与军委元老',
+  aliases:['中央军事委员会','中央军委','军委','总参谋部','总参'],
+  duty:'联邦最高军事领导机关，统筹总参谋部、各战区调兵权限与战时老将体系，负责边境战备（白令海）并从法理上节制首都部队。',
+  inGame:'既管军心法统也管全军调度：提升军警控制与合法性，在军事动员、应对突发危机和白令海威慑中优势显著，同时能以军委名义震慑近卫师不许妄动。',
+  facilities:'联邦总参谋部、战区指挥值班室、老将军联席会'
+ },
+ industry:{
+  id:'industry',name:'地方工业铁路委',shortTag:'地方票仓与煤粮命脉',
+  aliases:['地方工业铁路委','五大湖工业区','五大湖共和国','十月重工'],
+  duty:'代表以匹兹堡重工业为首的四大加盟共和国地方势力，管钢铁工厂、工人代表团与通往华盛顿的铁路煤粮干线。',
+  inGame:'决战第 7 天全会 61 票的压舱石：直接牵动地方代表团能否准点进京与投票倾向，擅长地方稳控、平息罢工和拉拢地方票仓。',
+  facilities:'匹兹堡十月重工、四大共和国铁路干线、联合车站代表专列'
+ }
+}
+const INST_PLAIN_GUIDE=[
+ {key:'inst:presidium',name:'主席团',aliases:['主席团'],role:'中枢七人核心决策机构',plain:'联邦最高常设权力核心，由掌握党、政、军、情报、宣传、地方的 7 位委员组成。维尔纳逝世后，你必须先在这里争取至少 4 票授权，才能合法主持中枢。'},
+ {key:'inst:plenum',name:'中央全会',aliases:['中央全会','全会'],role:'120 席最高权力表决大会',plain:'由党政军各系统与四大加盟共和国共 120 名代表组成，定于国丧第 7 天召开。拿到 61 票以上追认即可正式当选联邦最高领导人（合法接班胜利）。'},
+ {key:'inst:redbox',name:'红匣子',aliases:['红匣子','红色密码匣'],role:'先主席临终密档匣',plain:'锁着最高主席卡尔·维尔纳生前遗嘱与人事备份的绝密密码匣，需要集齐书记处、军方、保卫部三方密钥才可合法启封，一旦当众打开将大幅扭转法统大义。'},
+ {key:'inst:telecom',name:'电话总局',aliases:['电话总局','红色总机'],role:'首都加密通信枢纽',plain:'掌管华盛顿全部红色加密直线电话的转接与记录。若收编总局局长沃尔特·芬奇或在军推中占领此地，就能物理监听政敌暗中串联。'}
+]
 const AIDE_ROLE_CATALOG=[
  {match:/书记处.*(副手|秘书|参谋)/,name:'书记处机要副手',id:'secretariat_aide',dept:'中央书记处',plain:'协助处理主席团议程排座、代表资格复核与机要签发流转，熟悉中枢一切程序细则。'},
  {match:/(内务部|保卫部).*(副手|专员|干事)/,name:'保卫部行动专员',id:'interior_aide',dept:'国家保卫部（灰楼）',plain:'负责门禁核验、秘密监听与档案封存，直接听命于保卫部系统。'},
@@ -2144,6 +2201,12 @@ function buildEntityRegistry(){
   const cat=AIDE_ROLE_CATALOG.find(a=>a.match.test(extra))
   if(cat)aliases.push({text:extra,key:'aide:'+cat.id})
  }
+ for(const d of Object.values(DEPT_PLAIN_GUIDE)){
+  add('dept:'+d.id,{type:'dept',key:'dept:'+d.id,deptId:d.id,name:d.name,short:d.name,role:d.shortTag,shortRole:'',plain:d.duty,inGame:d.inGame,facilities:d.facilities},d.aliases)
+ }
+ for(const ins of INST_PLAIN_GUIDE){
+  add(ins.key,{type:'inst',key:ins.key,name:ins.name,short:ins.name,role:ins.role,shortRole:'',plain:ins.plain},ins.aliases)
+ }
  aliases.sort((a,b)=>b.text.length-a.text.length)
  return {map,aliases}
 }
@@ -2187,7 +2250,7 @@ function openEntityCard(key,fallbackName='',fallbackId='',fallbackTier=''){
   }
  }
  const s=g?.sd||{},m=s.主席团成员||{},h=s.主角||{},w=s.世界状态||{}
- const avatarSrc=info.id==='chairman'?'img/chairman.webp':(info.id&&window.FedMeta&&info.type==='seat'?FedMeta.resolveExprSrc(info.id,'',info.name):info.id?`img/${info.id}.png`:'')
+ const avatarSrc=info.type==='dept'?(g?.deptSpecs?.[info.deptId]?.art||window.FedCouncil?.DEPT_SPECS?.[info.deptId]?.art||''):info.id==='chairman'?'img/chairman.webp':(info.id&&window.FedMeta&&info.type==='seat'?FedMeta.resolveExprSrc(info.id,'',info.name):info.id?`img/${info.id}.png`:'')
  const avatarHtml=avatarSrc?`<img class="ec-avatar" src="${esc(avatarSrc)}" alt="${esc(info.name)}" onerror="this.style.display='none'">`:''
  let detailHtml='',actionsHtml=''
  if(info.type==='seat'){
@@ -2206,13 +2269,43 @@ function openEntityCard(key,fallbackName='',fallbackId='',fallbackTier=''){
   </div>
   <div class="ec-plain"><b>一句话看懂他管什么：</b>${esc(info.plain)}</div>
   ${seat?.pressure?`<div class="ec-note"><b>近期政治诉求：</b>${esc(seat.pressure)}</div>`:''}`
+  const ownDeptSpec=Object.values(g?.deptSpecs||window.FedCouncil?.DEPT_SPECS||{}).find(d=>d.owner===info.name)
+  const deptJumpBtn=ownDeptSpec?`<button type="button" onclick="$('dialog').close();openEntityCard('dept:${esc(ownDeptSpec.id)}')">查看「${esc(ownDeptSpec.name)}」职能 →</button>`:''
   if(!isSelf&&mem?.状态==='在任'&&!g?.end){
    actionsHtml=`<div class="ec-actions">
     <button type="button" onclick="$('dialog').close();openPrivateChat('${esc(info.name)}')">${ico('phone')}红机私聊（0 AP）</button>
     <button type="button" class="red" onclick="$('dialog').close();focusPickTargetAction('自由讨论','${esc(info.name)}')">当面 / 专线交谈（0 AP）</button>
     <button type="button" onclick="$('dialog').close();focusPickTargetAction('调查政敌','${esc(info.name)}')">调查其底细（1 AP）</button>
+    ${deptJumpBtn}
    </div>`
+  }else if(deptJumpBtn){
+   actionsHtml=`<div class="ec-actions">${deptJumpBtn}</div>`
   }
+ }else if(info.type==='dept'){
+  const liveDept=g?.departments?.[info.deptId]
+  const sp=g?.deptSpecs?.[info.deptId]||window.FedCouncil?.DEPT_SPECS?.[info.deptId]||{}
+  const holderName=liveDept?.mode==='vacant'?'职位空缺（可发起人事任命接管）':(liveDept?.holder||sp.owner||'待定')
+  const modeMap={native:'本职执掌',concurrent:'兼任执掌',ally:'盟友代管',vacant:'空缺待任命'}
+  const modeLabel=liveDept?.mode?(modeMap[liveDept.mode]||'在任执掌'):'在任执掌'
+  detailHtml=`<div class="ec-stats">
+   <span><b>核心定位</b>${esc(info.role)}</span>
+   <span><b>当前掌管者</b>${esc(holderName)}（${esc(modeLabel)}）</span>
+   ${sp.perkLabel?`<span><b>掌控实权加成</b><em class="ec-att good">${esc(sp.perkLabel)}</em></span>`:''}
+  </div>
+  <div class="ec-plain"><b>这个部门平时干什么：</b>${esc(info.plain)}</div>
+  <div class="ec-note"><b>在游戏里有什么用：</b>${esc(info.inGame)}</div>
+  ${info.facilities?`<div class="ec-note"><b>关键要害与下属单位：</b>${esc(info.facilities)}</div>`:''}`
+  if(liveDept?.holder&&liveDept.mode!=='vacant'){
+   actionsHtml=`<div class="ec-actions"><button type="button" onclick="$('dialog').close();openEntityCard('seat:${esc(liveDept.holder)}')">查看当前主管「${esc(liveDept.holder.split('·').at(-1))}」→</button><button type="button" onclick="$('dialog').close();openDeptGuideModal()">查看全部七大部门速查表</button></div>`
+  }else{
+   actionsHtml=`<div class="ec-actions"><button type="button" onclick="$('dialog').close();openDeptGuideModal()">查看全部七大部门速查表</button></div>`
+  }
+ }else if(info.type==='inst'){
+  detailHtml=`<div class="ec-stats">
+   <span><b>机构/核心概念</b>${esc(info.role)}</span>
+  </div>
+  <div class="ec-plain"><b>通俗说明：</b>${esc(info.plain)}</div>`
+  actionsHtml=`<div class="ec-actions"><button type="button" onclick="$('dialog').close();openDeptGuideModal()">查看中枢七大部门职能速查表 →</button></div>`
  }else if(info.type==='npc'){
   const recruited=!!g?.recruitedPawns?.[info.name]
   detailHtml=`<div class="ec-stats">
@@ -2235,7 +2328,7 @@ function openEntityCard(key,fallbackName='',fallbackId='',fallbackTier=''){
   <div class="ec-plain"><b>职责说明：</b>${esc(info.plain)}</div>`
  }
  modal(`<div class="entity-modal">
-  <div class="ec-head">${avatarHtml}<div><div class="ec-tag">${info.type==='seat'?'主席团核心成员':info.type==='npc'?'中枢实权配角 / 副手':info.type==='chairman'?'最高主席档案':'中枢部门副手 / 幕僚'}</div><h3>${esc(info.name)}</h3><small>${esc(info.role)}</small></div></div>
+  <div class="ec-head">${avatarHtml}<div><div class="ec-tag">${info.type==='seat'?'主席团核心成员':info.type==='npc'?'中枢实权配角 / 副手':info.type==='dept'?'联邦中枢七大部门职能':info.type==='inst'?'联邦中枢核心机构':info.type==='chairman'?'最高主席档案':'中枢部门副手 / 幕僚'}</div><h3>${esc(info.name)}</h3><small>${esc(info.role)}</small></div></div>
   ${detailHtml}${actionsHtml}
  </div>`)
 }
@@ -2255,6 +2348,26 @@ window.focusPickNpcAction=function(npcName){
  delegate('接触配角',{other:npcName})
  $('#choice')?.scrollIntoView({behavior:'smooth',block:'center'})
  $('#text')?.focus()
+}
+window.openDeptGuideModal=function(){
+ const specs=g?.deptSpecs||window.FedCouncil?.DEPT_SPECS||{}
+ const cards=Object.values(DEPT_PLAIN_GUIDE).map(d=>{
+  const live=g?.departments?.[d.id],sp=specs[d.id]||{}
+  const holder=live?.mode==='vacant'?'职位空缺':(live?.holder||sp.owner||'待定')
+  const isMine=holder===g?.sd?.主角?.姓名
+  return `<div class="dg-card ${isMine?'is-mine':''}" onclick="$('dialog').close();openEntityCard('dept:${esc(d.id)}')">
+   <div class="dg-head">${sp.art?`<img src="${esc(sp.art)}" alt="" onerror="this.style.display='none'">`:''}<div><div class="between"><b>${esc(d.name)}</b><span class="dg-tag">${esc(d.shortTag)}</span></div><small>当前主管：${esc(holder)}${isMine?'（你的本职/兼任）':''}</small></div></div>
+   <p><b>管什么：</b>${esc(d.duty)}</p>
+   <p class="dg-game"><b>怎么用：</b>${esc(sp.perkLabel?sp.perkLabel+'。':'')}${esc(d.inGame)}</p>
+  </div>`
+ }).join('')
+ const insts=INST_PLAIN_GUIDE.map(x=>`<div class="dg-inst"><b>${esc(x.name)} · <small>${esc(x.role)}</small></b><p>${esc(x.plain)}</p></div>`).join('')
+ modal(`<div class="dept-guide-modal">
+  <div class="between" style="margin-bottom:10px"><div><small>联邦体制 1 分钟看懂</small><h3 style="margin:2px 0">中枢七大部门与核心机构职能手册</h3></div></div>
+  <div class="dg-grid">${cards}</div>
+  <div class="meta" style="margin:14px 0 6px">四个必懂的核心政治机构</div>
+  <div class="dg-inst-grid">${insts}</div>
+ </div>`)
 }
 window.openFocusOverview=function(){
  if(!g||!g.sd)return
@@ -2288,6 +2401,12 @@ window.openFocusOverview=function(){
    <button type="button" onclick="$('dialog').close();openWargameMap()">${ico('compass')}首都军推</button>
    <button type="button" onclick="$('dialog').close();cabinet()">${ico('seal')}权力架构</button>
   </div>
+  <div class="meta" style="margin:12px 0 6px">中枢七大核心部门职能速查（点击看该部门管什么、归谁管、有何实权）</div>
+  <div class="fo-npc-chips">${Object.values(DEPT_PLAIN_GUIDE).map(d=>{
+   const live=g.departments?.[d.id],holder=live?.mode==='vacant'?'空缺':(live?.holder||window.FedCouncil?.DEPT_SPECS?.[d.id]?.owner||'').split('·').at(-1)
+   const isMine=live?.holder===h.姓名
+   return `<button type="button" class="fo-npc-chip ${isMine?'recruited':''}" onclick="$('dialog').close();openEntityCard('dept:${esc(d.id)}')"><b>${esc(d.name)}</b><small>${esc(d.shortTag)} · ${esc(holder)}</small></button>`
+  }).join('')}</div>
   <div class="meta" style="margin:12px 0 6px">主席团其余六席（点击任意一位查看实权与快捷互动）</div>
   <div class="fo-seat-grid">${seatsHtml}</div>
   <div class="meta" style="margin:12px 0 6px">中枢关键副手与配角（已收编 ${recruitedCnt} / ${pawns.length}，点击查看收编效果）</div>
@@ -2309,7 +2428,7 @@ function renderRoleOnboardingCard(){
   <div class="fo-lines">
    <div><b>你的身份：</b>${esc(h.姓名)}（${esc(h.职务)}）—— ${esc(pd.plain||h.简介||'执掌中枢关键部门，在七日国丧期内争取最高领导权。')}</div>
    <div><b>取胜目标：</b>先在主席团凑够 <b>4 票授权</b>，再在第 7 天中央全会拿下 <b>61 票过半</b>${g.eve?.active?'（当前为风暴前夜第 0 天，入夜后正式开启国丧 7 天倒计时）':''}。</div>
-   <div><b>遇到不熟的人名：</b>直接点击正文或对白里<b>带虚线的人名、中枢配角与部门副手</b>，当场弹出“他是谁、管什么、对你好感多少”。</div>
+   <div><b>遇到不熟的人名或部门：</b>直接点击正文或对白里<b>带虚线的人名、中枢副手、以及书记处/保卫部等机构名称</b>，当场弹出「它是干什么的、归谁管、怎么用」。 <button type="button" class="fo-inline-btn" onclick="openDeptGuideModal()">查看七大部门职能速查手册 →</button></div>
   </div>
  </section>`
 }
