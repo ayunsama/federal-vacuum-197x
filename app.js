@@ -2331,7 +2331,7 @@ function openEntityCard(key,fallbackName='',fallbackId='',fallbackTier=''){
   }
  }else if(info.type==='inst'||info.type==='lore'){
   detailHtml=`<div class="ec-stats">
-   <span><b>词条分类</b>${esc(info.cat?info.cat+' · '+info.role:info.role)}</span>
+   <span><b>词条分类</b>${esc(info.role)}</span>
   </div>
   <div class="ec-plain"><b>详细说明与历史由来：</b>${esc(info.plain)}</div>
   ${info.inGame?`<div class="ec-note"><b>在游戏局势中的影响：</b>${esc(info.inGame)}</div>`:''}`
