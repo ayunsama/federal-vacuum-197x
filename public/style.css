@@ -1282,3 +1282,7 @@ body.title-menu main{width:100%;max-width:none;margin:0;padding:0}
 .cabSetup label,.cabSetup summary{color:#e0c89d!important}
 .cabSetup small{color:#e6daca}
 .cabSetup select,.cabSetup input:not([type=checkbox]){background:#f2e7d3!important;color:#2a2420!important}
+
+.paper .openingBrief{line-height:1.6;border-left:3px solid #854c31;padding:10px 15px;background:#6b47220b;margin-bottom:16px;font:15px/1.7 serif;overflow-wrap:anywhere}
+.paper .openingBrief div{display:flex;flex-wrap:wrap;gap:2px 22px;color:#342a20}
+.paper .openingBrief small{color:#73523d;font-size:13px}

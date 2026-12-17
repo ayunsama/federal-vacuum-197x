@@ -14,6 +14,32 @@ const rt=createRuntime({
 const council=require('./public/engine/council.js')
 const start=(scenario,i=0)=>rt.start({mode:'preset',i,scenario,seed:'12AB',shuffle:true})
 async function test(){
+ const titles=new Set()
+ for(let scenario=0;scenario<7;scenario++){
+  for(const late of scenario===6?[true]:[false,true]){
+   const g=rt.start({mode:'preset',i:2,scenario,late})
+   const climate=g.sd.世界状态.政治气候
+   rt.ensureCommit(g)
+   const restored=rt.view(rt.normalizeSave(structuredClone(g)))
+   assert.equal(restored.sd.世界状态.政治气候,climate)
+   const v=restored.log[0]
+   titles.add(v.title)
+   assert.equal(v.opening.day,scenario===6?6:late?3:1)
+   assert.equal(v.opening.hours,scenario===6?48:late?120:168)
+   assert.ok(v.blocks.some(b=>b.type==='speech'))
+   assert.equal(v.options.length,4)
+   assert.ok(require('fs').existsSync('./public/img/'+v.cg+'.png'))
+  }
+ }
+ assert.equal(titles.size,13)
+ const opts={mode:'preset',i:2,scenario:2}
+ const cfg={mode:'single',model:'test',url:'https://example.invalid/v1'}
+ const fallback=await rt.startWithNarrative(opts,cfg)
+ assert.equal(fallback.log[0].title,'三号桥的探照灯')
+ assert.match(fallback.log[0].opening.source,/未完成/)
+ const preview=await rt.startWithNarrative(opts,{mode:'demo'})
+ assert.equal(preview.log[0].opening.source,'剧本序幕')
+ console.log('13 distinct prologues, persisted state, assets and fallback OK')
  for(let scenario=0;scenario<7;scenario++){
   for(let i=0;i<7;i++){
    const g=start(scenario,i),other=start(scenario,i)

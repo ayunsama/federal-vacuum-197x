@@ -331,7 +331,7 @@ async function api(b) {
     let g;
     if (b.op === 'start') {
       check(!old || b.overwrite, '已有存档');
-      g = rt.start(b);
+      g = await rt.startWithNarrative(b, cfg);
     } else if (b.op === 'undo') {
       check(old && old.turn === b.turn && old.id === b.id, '进度已变，请重新读档');
       g = rt.undo(old);

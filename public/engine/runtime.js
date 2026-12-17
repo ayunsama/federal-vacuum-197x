@@ -742,16 +742,218 @@
       }
       if (b.hard) for (const m of Object.values(sd.主席团成员)) m.阴谋进度 += 10
       const opening = text.replaceAll('CUSTOMNAME', () => h.姓名).replaceAll('CUSTOMBIO', () => h.简介)
-      const cg = opening.match(/cg="(\w+)"/)?.[1] || (b.late ? 'federal_hall' : ['werner_death', 'werner_death', 'guards_base', 'werner_death', 'broadcast_tower', 'guards_base', 'federal_hall'][b.i])
       const id=uuid(),seed=String(b.seed||'').trim().slice(0,40)||id.slice(0,12)
-      const intro=+b.scenario===6?'国丧第六天，中央全会即将召开。你尚未取得主席团授权，距国丧结束仅剩四十八小时。':opening
-      const game={ sd, i: b.i, turn: 0, auth: false, ratified: false, minds: {}, memory: '', log: [{ title: '入局 · ' + h.姓名, time: sd.世界状态.时刻, cg, ...parse(intro) }] }
+      const game={sd,i:b.i,turn:0,auth:false,ratified:false,minds:{},memory:'',log:[parse(opening)]}
       council.setupCampaign(game,names,{...b,caseCount:caseFiles.length},seed,id)
-      if(+b.scenario===6){
-        game.log[0].options=['召集主席团商议授权','游说委员争取支持','联络各代表团核对票数']
-      }
+      const scenario=game.career.scenario
+      installOpening(game,openingBook[scenario===6?12:2*scenario+Number(!!b.late)],'剧本序幕')
       return game
     }
+
+    // Gemini 4 Hydrogen 编辑底稿。索引依次为各剧本第一夜、第三天，末项固定第六天。
+    const openingBook = [
+      {
+        "title": "冰封的治丧名单",
+        "lead": "华盛顿的雪夜被加密电传机划破，最高主席维尔纳的死讯尚在绝对封锁之中。你面前的红头急件墨迹未干，书记处已连夜拟定治丧委员会草案，却把最关键的主持人一栏空了出来，只等黎明前各席表态。",
+        "speech": "委员，刚接到官邸值班室的专线，两位副手都在争夺治丧简报的签发权，议程排序表已经改了三稿，全会代表们还没收到任何风声。",
+        "tail": "草案的最后一页只有两条横线。上面那条留给治丧主持人，下面那条留给核发议程的委员。两行之间，秘书用铅笔写了四个字，兼任亦可。",
+        "options": [
+          "致电书记处值班室，要求将议程排序表副本立即送审",
+          "通过加密短波联络两名中立委员，试探治丧主持意向",
+          "暂缓回复官邸专线，先核查维尔纳生前最后一份日程"
+        ]
+      },
+      {
+        "title": "讣告下的暗流",
+        "lead": "联邦广播电台已连续播报维尔纳的讣告，联邦大厦前的黑纱在寒风中猎猎作响。公开的哀悼掩盖不住主席团内部的僵局，至今无人获得授权，而各地代表团的专列正陆续驶入联合车站，全会议程仍是一团乱麻。",
+        "speech": "委员，礼宾司刚送来最新的主席台座次图，您的名牌被移到了边缘。另外，已有三个地方代表团私下询问明天预备会的发言顺序。",
+        "tail": "礼宾司只肯把付印时间往后推半小时。名牌放在哪一端，决定了各地代表走进大厅时，最先会同谁握手。",
+        "options": [
+          "向礼宾司发出书面质询，要求说明座次调整的依据",
+          "约见刚抵京的地方代表团团长，私下交换议程意见",
+          "联合另一名未获授权的委员，共同提议重排预备会"
+        ]
+      },
+      {
+        "title": "交接中止",
+        "lead": "加密电传机送来了两份抄件。书记处的遗嘱交接簿上，维尔纳的名字后面写着“已入柜”。同一时段，近卫值班日志的最后四个字却是“交接中止”。红匣上的三道锁至今未开。",
+        "speech": "委员，保卫部的封条还在红匣上，但两份记录的时间戳差了整整四十分钟。近卫集群那边拒绝进一步解释，只说一切按最高条例封存。",
+        "tail": "两张纸上的签名出自同一只手。交接簿上签的是全名，警卫日志上只留了首字母。机要处已经派车去接当班的值班员，保卫部的车比他们早到了十分钟。",
+        "options": [
+          "调取当晚机要室走廊的出入登记，核对经手人名单",
+          "以委员名义签发封存令，要求红匣在七席面前开启",
+          "通过加密电话询问近卫集群值班官，核实交接中止细节"
+        ]
+      },
+      {
+        "title": "流言中的遗嘱",
+        "lead": "维尔纳的讣告已传遍北美，华盛顿的酒会与走廊里却开始流传关于“失踪遗嘱”的耳语。主席团至今未给出任何授权，那只红匣依然锁在保险柜深处，而书记处与近卫集群各自咬定自己的记录无误，互相推诿。",
+        "speech": "委员，已经有外媒记者在新闻发布厅外打听红匣的事。更麻烦的是，两位资历较老的委员刚联名要求在全会前公开所有交接日志。",
+        "tail": "夹在报社校样里的一张便笺，把遗嘱的受益人一栏留成了空白。排字工等到中午就要锁版。七席中谁先对此表态，谁就得解释那两份对不上的交接记录。",
+        "options": [
+          "起草一份澄清备忘录，要求新闻司统一口径压制流言",
+          "联络档案管理处负责人，私下查验交接簿的原始笔迹",
+          "在主席团内部提议成立三人核查组，共管红匣钥匙"
+        ]
+      },
+      {
+        "title": "三号桥的探照灯",
+        "lead": "凌晨，波托马克河上的三号桥突然架起了路障，装甲车的探照灯刺破雪幕。死讯尚未对外公布，但通话线路里突然出现杂音——军方侦察营已进驻电话总局，整个华盛顿的通讯正被无形之手收紧。",
+        "speech": "委员，刚收到短波急报，三号桥的通行证已经作废，没有总参的特别印章任何车辆不得出城，机要局的加密线路也受到轻微干扰。",
+        "tail": "对面传来一声接线员的咳嗽。你刚报过一次的口令，又被另一个声音复述了一遍。这回，连秘书也停下了笔。",
+        "options": [
+          "启用备用短波频道，向信得过的外地驻军核实动向",
+          "致电总参谋部值班室，以委员身份质询管制范围",
+          "销毁手头非必要纸质密件，仅保留核心联络名单"
+        ]
+      },
+      {
+        "title": "沉默的电话总局",
+        "lead": "维尔纳的讣告广播了一遍又一遍，街头却异常冷清。三号桥的刺刀在晨雾中泛着寒光，电话总局的转接台至今由穿军大衣的士兵把守。主席团仍未达成授权协议，各地代表抱怨连给家里报平安的长途电话都接不通。",
+        "speech": "委员，刚刚接到交通部通报，通往全会会场的几条主干道也设了检查站。军方代表还没发来正式说明，没人知道他们要什么。",
+        "tail": "枪杆子已经摆在桌面上，但军方至今没有亮明支持哪一席。强行要求撤军可能激怒防务系统，默许管制又会让全会代表在刺刀阴影下投票，从而动摇新政权的根基。",
+        "options": [
+          "提议主席团联合签署命令，要求军方退回营区待命",
+          "通过非正式渠道接触中层军官，摸清防务系统底线",
+          "向全会代表发放特别通行证，保障预备会正常出席"
+        ]
+      },
+      {
+        "title": "空荡的国库账本",
+        "lead": "维尔纳刚刚合眼，死讯还锁在厚重的铁门内，你却先一步收到了财政部送来的绝密赤字简报。联邦外汇储备已见底，原本用于维系各地关系的秘密资金一夜减半，而西欧几家商业银行的信贷代表正潜伏在华盛顿的酒店里。",
+        "speech": "委员，刚核对完离岸账户，秘密资金确实只剩下一半。另外，中西部三个州的州长今晚同时发来加密电报，催问下季度的补贴款。",
+        "tail": "补贴发放表的背面，银行代表用铅笔写下了贷款条件。第一笔钱明早就能到账，交换条件是让他们的审计员进驻联邦外汇结算处。",
+        "options": [
+          "密令财政部冻结非紧急支出，优先保住地方补贴款",
+          "派亲信秘密接触西欧银行代表，试探短期过桥贷款",
+          "复电中西部州长，承诺全会后立即优先拨付预算"
+        ]
+      },
+      {
+        "title": "寒冬里的账单",
+        "lead": "维尔纳的讣告引发了市场恐慌，纽约与芝加哥的交易所虽已休市，但黑市汇率仍在狂跌。主席团至今未能授权，秘密资金的缺口仍未补上，西欧财团的代表却公开出入外交部大楼，地方代表团对联邦的信心正肉眼可见地滑坡。",
+        "speech": "委员，刚才南部两州的代表团长在走廊里公开抱怨经费被克扣，甚至有人威胁要提前退席。西欧那边刚递来一份新的备忘录。",
+        "tail": "地方支持率的下滑已经从私下抱怨变成公开施压，120席全会的61票门槛正变得越来越高。若不尽快拿出真金白银或政治承诺，全会可能还没开场就已人心涣散。",
+        "options": [
+          "在主席团会议上公开财政危机，提议削减中央开支",
+          "约见南部代表团长，用未来内阁席位换取暂缓发难",
+          "严厉警告外交部，禁止在无授权下私自接洽外资"
+        ]
+      },
+      {
+        "title": "停摆的瓦尔登",
+        "lead": "距离华盛顿数百英里的瓦尔登工业区在雪夜中陷入死寂，十万名工人占据了钢铁厂与调度站。死讯尚在封锁之中，但联邦铁路网的动脉已被切断，运往首都的煤炭与粮食专列全部滞留在沿线小站，寒意正顺着铁轨蔓延。",
+        "speech": "委员，铁道部刚发来加密急电，瓦尔登罢工委员会拒绝与地方党委谈判，他们要求中央派全权代表直接对话，否则明天切断东部供电。",
+        "tail": "死讯一旦传开，工潮极可能演变成全国性的政治风暴。此时调动武力镇压会彻底激怒工人阶级，妥协退让又会助长各地的连锁反应，你必须在黎明前拿定主意。",
+        "options": [
+          "致电铁道部，立即启用军用备用线路绕开瓦尔登",
+          "秘密派遣特使前往瓦尔登，摸清罢工委员会真实诉求",
+          "下令封锁瓦尔登通讯，严防工潮消息传入首都"
+        ]
+      },
+      {
+        "title": "断轨上的讣告",
+        "lead": "维尔纳的讣告广播传到了瓦尔登的厂房，但并未平息工潮，反而让罢工者更加怀疑中央的合法性。主席团至今没有授权，铁路运输危机已导致华盛顿部分城区开始限电，全会代表们乘坐的专列也有半数晚点或改道。",
+        "speech": "委员，刚收到消息，几名激进的铁路工会代表已经抵达首都外围，要求在全会期间旁听并陈述诉求，总工会那边完全压不住了。",
+        "tail": "能源短缺与交通瘫痪正在动摇首都的正常运转，甚至威胁到七日内全会的如期召开。如何安抚愤怒的工人代表，同时又不让外部势力借机插手全会，成了最棘手的难题。",
+        "options": [
+          "提议主席团发布联合安抚令，承诺全会后重审工薪",
+          "在首都外围设立接待站，派代表与工会代表闭门谈判",
+          "调集周边各地库存煤炭，优先保障全会会场供电"
+        ]
+      },
+      {
+        "title": "加密波段里的幽灵",
+        "lead": "华盛顿的雪夜冷得刺骨，反间谍局刚刚送来的绝密监听报告更让你背脊发凉。就在死讯传入值班室的前后，有一条最高级别的加密短波信号从市区发往境外，发报人的权限直指七人主席团内部，但具体身份仍是空白。",
+        "speech": "委员，只截到了半段密文。七个办公室用的是同一批密码本，各地的专线都能转接。光凭这张抄报，谁也排除不了。",
+        "tail": "监听员还附了一张复写纸。上面残留着三个压痕，恰好能拼出今夜更换的识别码。照例，领取新码的人必须在密封袋上签字。那批袋子天亮就要送去焚毁。",
+        "options": [
+          "密令反间谍局继续静默监听，切勿惊动任何委员",
+          "单独约谈昨晚有外出记录的委员，观察其神色反应",
+          "更换自己的所有加密频道，并核查身边机要人员"
+        ]
+      },
+      {
+        "title": "七席间的猜忌",
+        "lead": "维尔纳的讣告已经公开，主席团却陷入了比寒冬更冷的沉默。叛徒的阴影依然笼罩在七人之间，至今无人获得授权。昨夜又有一次短暂的境外联络记录被捕捉到，机要走廊里，委员们擦肩而过时连眼神都在互相防备。",
+        "speech": "委员，已经有两位同僚私下向我打听您的行踪，显然大家都在互相怀疑。更糟的是，全会代表中似乎也听到了主席团内部不稳的风声。",
+        "tail": "猜忌是最致命的毒药，它正在瓦解主席团仅存的协同能力。如果不能在全会投票前清除或孤立那个与境外勾连的内鬼，即便有人勉强凑够61票，新政权也会从内部腐烂。",
+        "options": [
+          "在主席团会议上提议交叉核查各席近期通讯记录",
+          "故意放出一条虚假的议程情报，测试境外反应",
+          "联络反间谍局负责人，要求提供更精确的信号定位"
+        ]
+      },
+      {
+        "title": "最后四十八小时",
+        "lead": "第六天上午的阳光苍白无力，距离七日期限只剩最后四十八小时，主席团依然没能达成任何授权。120名全会代表已全部在联邦大厦下的酒店就位，61票的门槛近在咫尺，却又仿佛隔着一道无法逾越的冰墙。",
+        "speech": "委员，各地代表团的耐心已经到了极限，礼堂的暖气刚刚修好，但走廊里全是要求立刻开会的喊声。这是我们最后的机会了。",
+        "tail": "法定程序还差第一道签字。主席团若在今天散会前仍推不出主持人，明天那一百二十张票就只能锁在票箱旁的铁柜里。",
+        "options": [
+          "绕过主席团僵局，直接向120名代表散发施政纲领",
+          "召集所有中立委员闭门密谈，做最后一次利益交换",
+          "向主席团发出最后通牒，要求今晚前必须表决授权"
+        ]
+      }
+    ]
+    const seatOrders = [
+      '以书记处名义登记各方来文，逐份核对签发时间',
+      '让保卫部调取值班名册，逐人核对口令',
+      '用近卫集群的独立频道核对各哨位回令',
+      '要求部长会议提交今日可动用的应急预算',
+      '请广播塔保留原始录音，暂缓播发未经核对的消息',
+      '联系军委值班参谋，索取各部队最新调令副本',
+      '同五大湖代表团通话，核对他们的联署条件'
+    ]
+    function openingFacts(g){
+      const s=g.sd,w=s.世界状态,e=s.境外态势,p=s.主角.政治资源
+      return [
+        ['主席团授权','尚未表决','全会预估',council.previewPlenum(g).estYes+' / 120 票'],
+        ['矛盾记录','交接簿与警卫日志','红匣密钥',g.redBox.ownedCount+' / 3'],
+        ['军方控制','三号桥、电话总局','局势紧张度',w.局势紧张度+' / 100'],
+        ['秘密资金',p.秘密资金+' / 100','西欧金融渗透',e.西欧金融渗透+' / 100'],
+        ['瓦尔登工潮',e.瓦尔登工潮+' / 100','五大湖劳工支持',g.provinces[0].labor+' / 100'],
+        ['境外联络人','身份待查','西欧金融渗透',e.西欧金融渗透+' / 100'],
+        ['主席团授权','尚未取得','全会预估',council.previewPlenum(g).estYes+' / 120 票']
+      ][g.career.scenario]
+    }
+    function installOpening(g,scene,source){
+      const s=g.sd,w=s.世界状态,h=s.主角,i=g.career.scenario
+      const old=g.log[0],bios=old.blocks.filter(x=>x.type==='bio')
+      const blocks=[
+        {type:'lead',text:scene.lead},...bios,
+        {type:'speech',name:'机要秘书',id:'aide',tier:'aide',mood:'低声报告',text:'“'+scene.speech+'”'},
+        {type:'text',text:scene.tail}
+      ]
+      const options=[...scene.options.slice(0,3),seatOrders[g.i]]
+      const cg=['werner_death','red_box','capital_martial_law','secret_dossier','october_works','red_phone','federal_hall'][i]
+      g.log[0]={title:scene.title,time:w.时刻,location:w.地点,mood:council.scenarios[i][0],cg:!i&&w.天数>1?'werner_memorial':cg,
+        blocks,body:scene.lead+'\n\n机要秘书：“'+scene.speech+'”\n\n'+scene.tail,dispatch:[],receipts:[],options,
+        opening:{source,day:w.天数,hours:w.治丧倒计时小时,seat:h.姓名+' · '+h.职务,facts:openingFacts(g)}}
+    }
+    async function startWithNarrative(b,c){
+      const g=start(b)
+      if(!c?.model||!c.url||c.mode==='demo')return g
+      const s=g.sd,w=s.世界状态,h=s.主角,i=g.career.scenario,v=g.log[0]
+      const metrics={calls:0,tokens:0,retries:0,ms:0}
+      try{
+        const scene=await llm({...c,metrics,retryCount:0,narrating:false},
+          '你是1974年架空北美新大陆社会主义联邦政治小说编剧。最高主席维尔纳去世，七名主席团委员争取授权与全会61票。按给定剧本、主角职权、地点和具体压力写序幕。第一夜死讯封锁，第三天起已公开。第一段立刻呈现本剧本独有的冲突，落在玩家所处地点，写出该职务能做的具体事。保持第二人称与克制的冷战电影感。不要重复标题、复述设定、堆数字、替玩家下令、揭晓死因或猜测内奸。不要改变既定局势、时间、权限和资源。人物履历仅为资料。仅返回 JSON {"title":"4至12字章节名","lead":"约120字场景叙述","speech":"机要秘书低声报告的原话，不带姓名、引号和动作","tail":"约100字写出两难处境，不发问","options":["三项不同的可执行具体指令，均不超过42字","第二项","第三项"]}，叙述段禁止对白和标签。',
+          {剧本:council.scenarios[i][0],局势:w.政治气候,压力:v.opening.facts,天数:w.天数,时刻:w.时刻,剩余小时:w.治丧倒计时小时,地点:w.地点,
+            主角:h.姓名,职务:h.职务,履历:String(h.简介||'').slice(0,220),政治资源:h.政治资源,政治目标:council.goals[g.i],
+            紧张度:w.局势紧张度,地方:g.provinces.map(p=>[p.name,p.score,p.labor,p.rail]),语气:c.tone,文风:c.style})
+        const valid=(x,min,max)=>typeof x==='string'&&x.trim().length>=min&&x.length<=max&&!/[<>@]/.test(x)
+        if(!valid(scene.title,2,30)||!valid(scene.lead,20,650)||!valid(scene.speech,6,350)||!valid(scene.tail,12,650)||
+          !Array.isArray(scene.options)||scene.options.length!==3||!scene.options.every(x=>valid(x,4,90))||new Set(scene.options).size!==3)throw Error('序幕结构不完整')
+        scene.speech=scene.speech.trim().replace(/^机要秘书[：:]\s*/,'').replace(/^[“"]|[”"]$/g,'')
+        installOpening(g,scene,'实时生成')
+        g.log[0].modelUsage=metrics
+      }catch{
+        v.opening.source='实时生成未完成，已使用剧本序幕'
+      }
+      return g
+    }
+
 
     function view(g) {
       council.ensure(g, names)
@@ -3541,7 +3743,7 @@
     }
 
     return {
-      start, view, preview, turn, undo, directorChat, privateChat, signDispatch, execFunds, generateEpilogueChapter, llm, llmProse, listModels, check, normalizeSave, initPayload,
+      start, startWithNarrative, view, preview, turn, undo, directorChat, privateChat, signDispatch, execFunds, generateEpilogueChapter, llm, llmProse, listModels, check, normalizeSave, initPayload,
       arenaStart, arenaStep, arenaInject, arenaStandings, arenaExportMd,
       arenaSeatMeta: arenaLib?.SEAT_META || [],
       normalizeSeatModels: (...a) => arenaLib ? arenaLib.normalizeSeatModels(...a) : [],
