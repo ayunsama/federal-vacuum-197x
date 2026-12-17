@@ -1313,7 +1313,7 @@ body.title-menu main{width:100%;max-width:none;margin:0;padding:0}
 .eveOrder button,.eveOrder select{width:100%;text-align:left;margin:4px 0 10px;white-space:normal}
 .eveOrder button small{display:block}
 .eveOrder details summary{color:#e29981}
-@media(max-width:740px){
+ @media(max-width:740px){
  .eveGrid{grid-template-columns:1fr;gap:10px}
  .eveChair{display:flex;align-items:center;font-size:12px}
  .eveChair img{width:39%;aspect-ratio:1}
@@ -1321,3 +1321,130 @@ body.title-menu main{width:100%;max-width:none;margin:0;padding:0}
  .eveChair h2{font-size:18px}.eveStats{font-size:11px;gap:2px}
  .eveTime{font-size:10px}.eveChair meter{margin:1px 0}
 }
+
+/* ========================================================================
+ *  V4 纵向渐进聚焦流 · 随文认人名片 · 置顶结算条 · 聚焦/参谋双模式
+ * ======================================================================== */
+.ui-mode-switch{display:inline-flex;border:1px solid #8a7352;border-radius:6px;overflow:hidden;vertical-align:middle;margin-right:4px}
+.ui-mode-switch button{border:0!important;border-radius:0!important;padding:5px 10px!important;font-size:12px!important;background:#1a2023!important;color:#c9bca6!important}
+.ui-mode-switch button.active{background:#8b3529!important;color:#fff4e2!important;font-weight:700}
+
+body.ui-focus-mode .two{grid-template-columns:minmax(0,1fr)!important;max-width:820px;margin:0 auto}
+body.ui-focus-mode aside.status:not(.drawer-open){display:none!important}
+body.ui-focus-mode .desk-wing{opacity:.42;transition:opacity .2s ease}
+body.ui-focus-mode .desk-wing:hover{opacity:.95}
+body.ui-focus-mode .rail{max-width:820px;margin:0 auto 10px}
+
+.focus-hud-bar{max-width:820px;margin:0 auto 10px;padding:10px 14px;background:#171d20f2;border:1px solid #7d6a4d;border-radius:8px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;font-size:13px;color:#e7dece}
+.focus-hud-bar .fh-left{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}
+.focus-hud-bar .fh-day{font-weight:700;color:#f3d293}
+.focus-hud-bar .fh-cd{color:#cfc3ae}
+.focus-hud-bar .fh-ap{padding:2px 9px;border-radius:999px;background:#262d31;border:1px solid #9c8258;color:#f5d79b;font-weight:600;font-size:12px}
+.focus-hud-bar .fh-res{color:#c9bfb0;font-size:12px}
+.focus-hud-bar .fh-overview-btn{padding:6px 12px;border-radius:6px;border:1px solid #b8965d;background:#27241d;color:#f4ddae;font-size:12px;font-weight:600;cursor:pointer}
+.focus-hud-bar .fh-overview-btn:hover{background:#383124}
+
+.focus-onboard{max-width:820px;margin:0 auto 12px;padding:13px 16px;background:linear-gradient(180deg,#232018,#1a1e20);border:1px solid #a88a56;border-left:4px solid #d4a657;border-radius:8px;color:#ece3d2;font-size:13px;line-height:1.65}
+.focus-onboard .fo-kicker{font-weight:700;color:#f0ca7d;letter-spacing:.04em}
+.focus-onboard .fo-close-btn{background:transparent;border:1px solid #77654a;color:#cbbba0;font-size:12px;padding:2px 8px;border-radius:4px;cursor:pointer}
+.focus-onboard .fo-lines{margin-top:8px;display:grid;gap:4px}
+.focus-onboard .fo-lines b{color:#f5dba2}
+.focus-brief-restore{max-width:820px;margin:0 auto 8px;text-align:right}
+.focus-brief-restore button{background:transparent;border:0;color:#c7b493;font-size:12px;text-decoration:underline;cursor:pointer;padding:2px 4px}
+
+/* 置顶结算变动条 */
+.settlement-banner{margin:0 0 16px;padding:12px 14px;background:#f7efd9;border:1.5px solid #9d5033;border-radius:8px;color:#2c241c}
+.settlement-banner .sb-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px;margin-bottom:8px}
+.settlement-banner .sb-title{font-weight:700;font-size:13px;color:#8c2f21;letter-spacing:.03em}
+.settlement-banner .sb-meta{display:flex;align-items:center;gap:8px;font-size:12px;color:#6c5742}
+.settlement-banner .sb-pills{display:flex;flex-wrap:wrap;gap:6px}
+.settlement-banner .sb-pill{display:inline-flex;align-items:center;gap:4px;padding:4px 9px;border-radius:6px;font-size:13px;font-weight:600;border:1px solid transparent}
+.settlement-banner .sb-pill.good{background:#e1f2e4;border-color:#5b9969;color:#1b5b2c}
+.settlement-banner .sb-pill.bad{background:#fae3df;border-color:#c65d4b;color:#8a2318}
+.settlement-banner .sb-pill em{font-style:normal;opacity:.9}
+.settlement-banner .sb-empty{font-size:13px;color:#6c5944}
+.settlement-banner .sb-details{margin-top:9px;padding-top:7px;border-top:1px dashed #c8b693}
+.settlement-banner .sb-details summary{cursor:pointer;font-size:12px;color:#785537;font-weight:600;user-select:none}
+.settlement-banner .sb-details-body{margin-top:8px;font-size:13px}
+
+/* 随文可点击人名与副手标签 */
+.entity-chip{display:inline;background:transparent;border:0;border-bottom:1.5px dashed #9b6036;color:inherit;font:inherit;font-weight:600;padding:0 2px;margin:0;cursor:pointer;border-radius:3px;transition:background .15s ease,color .15s ease}
+.entity-chip:hover{background:#d4a35933;color:#6c2414}
+.entity-chip .ec-hint{font-weight:400;font-size:.82em;color:#7d5b3e;margin-left:1px}
+.entity-chip.ec-npc{border-bottom-color:#4b6f8a}
+.entity-chip.ec-aide{border-bottom-color:#7d6b56}
+.talk-clickable{cursor:pointer;transition:opacity .15s ease}
+.talk-clickable:hover{opacity:.82;text-decoration:underline;text-decoration-style:dashed}
+.entity-read-tip{margin-top:12px;padding-top:8px;border-top:1px dashed #c7b699;font-size:12px;color:#7b664f}
+
+/* 人物/副手速查名片弹窗 */
+.entity-modal{display:grid;gap:12px;color:#ece3d2}
+.entity-modal .ec-head{display:flex;align-items:center;gap:14px;padding-bottom:10px;border-bottom:1px solid #494235}
+.entity-modal .ec-avatar{width:68px;height:68px;border-radius:8px;object-fit:cover;border:1px solid #9b8055;background:#1b2023;flex-shrink:0}
+.entity-modal .ec-tag{font-size:11px;color:#dfb871;letter-spacing:.05em;text-transform:uppercase}
+.entity-modal h3{margin:2px 0 3px;font-size:18px;color:#fff4e2}
+.entity-modal small{color:#c9bca6;font-size:13px}
+.entity-modal .ec-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:8px}
+.entity-modal .ec-stats span{display:block;padding:8px 10px;border-radius:6px;background:#1b2225;border:1px solid #3a4245;font-size:13px}
+.entity-modal .ec-stats b{display:block;font-size:11px;color:#b8ab96;margin-bottom:2px}
+.entity-modal .ec-plain,.entity-modal .ec-note{padding:10px 12px;border-radius:6px;background:#22211b;border:1px solid #6b5b41;font-size:13px;line-height:1.65}
+.entity-modal .ec-actions{display:flex;flex-wrap:wrap;gap:8px;padding-top:4px}
+.ec-att{font-style:normal;font-weight:700}
+.ec-att.good{color:#6fd18e}
+.ec-att.bad{color:#ef7668}
+.ec-att.mid{color:#e6c07b}
+
+/* 聚焦全局概览弹窗 */
+.focus-overview-modal{color:#ece3d2}
+.fo-res-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:8px;margin-bottom:10px}
+.fo-res-grid>div{background:#1b2124;border:1px solid #454d50;border-radius:6px;padding:8px 10px;display:flex;justify-content:space-between;align-items:center;font-size:12px}
+.fo-res-grid b{font-size:15px;color:#f3d293}
+.fo-shortcuts{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.fo-shortcuts button{padding:6px 10px;font-size:12px;border-radius:6px;background:#23282b;border:1px solid #6e5f47;color:#ede2cf;cursor:pointer}
+.fo-shortcuts button:hover{border-color:#d4ae6a;background:#2f2b22}
+.fo-seat-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:8px}
+.fo-seat-card{padding:10px;border-radius:8px;background:#1a2023;border:1px solid #494e4c;cursor:pointer;transition:border-color .15s ease}
+.fo-seat-card:hover{border-color:#d4ae6a}
+.fo-seat-card .fo-seat-meta{font-size:11px;color:#bcae97;margin:3px 0 5px}
+.fo-seat-card p{margin:0;font-size:12px;line-height:1.5;color:#dfd5c4}
+.fo-npc-chips{display:flex;flex-wrap:wrap;gap:6px}
+.fo-npc-chip{padding:5px 9px;border-radius:6px;background:#1a2023;border:1px solid #494e4c;color:#e8dfd0;font-size:12px;display:inline-flex;align-items:center;gap:5px;cursor:pointer}
+.fo-npc-chip small{color:#bcae97;font-size:11px}
+.fo-npc-chip.recruited{border-color:#5b9969;background:#1b2a21}
+.fo-npc-chip:hover{border-color:#d4ae6a}
+
+/* 纵向两步式决策区 */
+.focus-step-deck,.focus-step-panel{margin:10px 0 12px}
+.fs-deck-head{margin-bottom:8px}
+.fs-deck-head h3{margin:0;font-size:15px;color:#f4dfbc}
+.fs-card-list{display:grid;gap:8px}
+.fs-card{width:100%;text-align:left;padding:12px 14px;border-radius:8px;background:#1c2326!important;border:1px solid #7c6b50!important;color:#efe5d4!important;display:grid;gap:4px;cursor:pointer;transition:border-color .15s ease,transform .12s ease}
+.fs-card:hover{border-color:#dfb871!important;background:#26261f!important;transform:translateY(-1px)}
+.fs-card b{font-size:15px;color:#fff5e4;line-height:1.45}
+.fs-card small{font-size:12px;color:#c7bba7}
+.fs-badge{font-size:11px;padding:2px 7px;border-radius:4px;background:#2c2920;border:1px solid #8a7350;color:#e7c482;font-weight:600}
+.fs-badge.free{background:#1b2c22;border-color:#4d8b61;color:#8fe0a8}
+.fs-step-head{padding-bottom:8px;border-bottom:1px solid #4c463a;margin-bottom:10px}
+.fs-step-kicker{display:block;font-size:11px;color:#e3bd77;font-weight:700}
+.fs-step-tabs{display:flex;gap:6px;margin-bottom:10px}
+.fs-step-tabs button{padding:6px 12px;border-radius:6px;border:1px solid #6b5d47;background:#1b2124;color:#cfc2ad;font-size:12px;cursor:pointer}
+.fs-step-tabs button.active{background:#8b3529;border-color:#b75343;color:#fff4e2;font-weight:700}
+.fs-target-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px}
+.fs-target-card{text-align:left;padding:10px;border-radius:8px;background:#1b2225!important;border:1px solid #59554b!important;color:#ece2d0!important;cursor:pointer;display:grid;gap:5px}
+.fs-target-card:hover{border-color:#e0ba72!important;background:#26251f!important}
+.fs-target-card.is-rec{border-color:#4e865e!important}
+.fs-tc-head{display:flex;align-items:center;gap:8px}
+.fs-tc-head img{width:34px;height:34px;border-radius:6px;object-fit:cover;border:1px solid #7d6b4d;flex-shrink:0}
+.fs-tc-head>div{flex:1;min-width:0}
+.fs-tc-head b{display:block;font-size:13px;color:#fff4e2}
+.fs-tc-head small{display:block;font-size:11px;color:#bfb29b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fs-tc-loc{font-size:11px;color:#c9b89c}
+.fs-target-card p{margin:0;font-size:12px;line-height:1.45;color:#d6cbb8}
+
+.focus-send-row{margin:6px 0 10px}
+.pro-tools-fold{margin-top:8px;border:1px solid #544b3d;border-radius:8px;background:#151a1d}
+.pro-tools-fold>summary{padding:9px 12px;cursor:pointer;font-size:13px;color:#d7bc8a;font-weight:600;user-select:none}
+.pro-tools-fold .pro-tools-body{padding:0 10px 10px;display:grid;gap:8px}
+body:not(.ui-focus-mode) .pro-tools-fold{border:0;background:transparent;margin-top:4px}
+body:not(.ui-focus-mode) .pro-tools-fold>summary{display:none}
+body:not(.ui-focus-mode) .pro-tools-fold .pro-tools-body{padding:0}
