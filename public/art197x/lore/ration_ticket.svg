@@ -31,7 +31,7 @@
       <line x1="376" y1="448" x2="418" y2="452" stroke="#5a4936" stroke-width="6"/>
     
   <text x="300" y="694" text-anchor="middle" font-family="'Noto Serif SC','Source Han Serif CN','Songti SC','SimSun',serif" font-size="50" font-weight="700" letter-spacing="6" fill="#efe0be">红蓝配给券</text>
-  <text x="300" y="740" text-anchor="middle" font-family="'Segoe UI','Helvetica Neue',Arial,sans-serif" font-size="18" letter-spacing="4" fill="#b79c6d">RATION & PRIVILEGE</text>
+  <text x="300" y="740" text-anchor="middle" font-family="'Segoe UI','Helvetica Neue',Arial,sans-serif" font-size="18" letter-spacing="4" fill="#b79c6d">RATION &amp; PRIVILEGE</text>
   <line x1="86" y1="784" x2="274" y2="784" stroke="#c8ab77" stroke-opacity="0.6" stroke-width="1.5"/>
   <line x1="326" y1="784" x2="514" y2="784" stroke="#c8ab77" stroke-opacity="0.6" stroke-width="1.5"/>
   <polygon points="300.0,771.0 303.2,779.6 312.4,780.0 305.2,785.7 307.6,794.5 300.0,789.5 292.4,794.5 294.8,785.7 287.6,780.0 296.8,779.6" fill="#d8b97e"/>

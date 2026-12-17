@@ -524,7 +524,7 @@
     }
   ]
 
-  WORLD_TERMS_GUIDE.forEach(t => { t.art ??= 'art197x/lore/' + t.id + '.svg' })
+  WORLD_TERMS_GUIDE.forEach(t => { t.art ??= 'art197x/lore/' + t.id + '.svg?v=2' })
 
   return { CHAPTERS, LAST_AUDIENCES, PRESIDIUM_PROFILES, ROUTE_LABELS, WERNER_DOSSIER, PAWN_LORE, WORLD_TERMS_GUIDE, buildArchive }
 })
