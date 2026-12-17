@@ -567,7 +567,7 @@ function network() {
         <div class="intel-dossier-head">
           <div>
             <div class="intel-dossier-names">${esc(aShort)} × ${esc(bShort)}</div>
-            <small style="color:#695843">${esc(e.layer)}${e.alliedUntil ? ' · 盟约至第 ' + e.alliedUntil + ' 轮' : ''}</small>
+            <small style="color:#695843">${esc(e.layer)}${e.alliedUntil ? ' · 盟约至第 ' + e.alliedUntil + ' 行动轮（约剩 ' + Math.max(1, e.alliedUntil - (g.actionTurn || 0)) + ' 轮）' : ''}</small>
           </div>
           <span class="intel-dossier-stamp" style="color:${stColor === '#6a7982' || stColor === '#4c5459' ? '#5c5246' : stColor}">${esc(e.state)}</span>
         </div>

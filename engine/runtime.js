@@ -1756,7 +1756,19 @@
       }
       if (kind === '主席团表决' && t && !demo) {
         try {
-          const ri = await llm(c, '你是中央书记处主席团议案秘书与解析器。请根据玩家的发言、指令或口语要求，提炼出正式公文级的主席团决议标题与案文摘要，并识别其程序性质与涉及的在任主席团委员。仅返回 JSON：{title:string,summary:string,isAuth:bool,isAmendment:bool,isRestraint:bool,isPurge:bool,targets:string[]}。要求：title 必须是 6 至 18 字的庄重正式公文决议名称（如「关于启封核查七号清查令与遗嘱案」「关于对凯恩立案审查的决议」「关于限制保卫部未经报批调警权限案」「关于推举治丧委员会临时主席的决议」），严禁照抄玩家口语台词、引号对话、第一人称心理动作或截断半句话；summary 为 20 至 75 字的正式决议正文要点；isAuth=推举代理/治丧主席或主线授权；isAmendment=写入修正案或利益妥协条款；isRestraint=限制某人/某部门权限或要求报批审批；isPurge=立案审查/双规/停职/罢免/拘押；targets 从在任委员名单选取。', { 提案原文: t, 在任委员: active, 当前地点: w.地点 }, true)
+          const depts = council.ensureDepartments(g)
+          const deptMapping = Object.values(council.DEPT_SPECS || {}).map(sp => ({
+            部门: sp.name,
+            别名与据点: sp.id === 'security' ? '内务部 / 国家保卫部 / 灰楼 / 内卫警备旅'
+              : sp.id === 'secretariat' ? '中央书记处 / 组织人事 / 会议排程'
+              : sp.id === 'guards' ? '近卫军 / 第一近卫集群 / 近卫装甲师 / 三号桥'
+              : sp.id === 'cabinet' ? '政务院 / 财政外汇 / 托拉斯配给'
+              : sp.id === 'propaganda' ? '中央宣传处 / 宣传部 / 广播塔 / 真理灯塔报'
+              : sp.id === 'military' ? '中央军事委员会 / 军委 / 总参'
+              : '五大湖工业区 / 重工业地方系统',
+            当前掌管者: depts?.[sp.id]?.holder || (sp.owner + '（当前空缺）')
+          }))
+          const ri = await llm(c, '你是中央书记处主席团议案秘书与解析器。请根据玩家的发言、指令或口语要求，提炼出正式公文级的主席团决议标题与案文摘要，并识别其程序性质与涉及的在任主席团委员。仅返回 JSON：{title:string,summary:string,isAuth:bool,isAmendment:bool,isRestraint:bool,isPurge:bool,targets:string[]}。要求：title 必须是 6 至 18 字的庄重正式公文决议名称（如「关于启封核查七号清查令与遗嘱案」「关于对凯恩立案审查的决议」「关于限制保卫部未经报批调警权限案」「关于推举治丧委员会临时主席的决议」），严禁照抄玩家口语台词、引号对话、第一人称心理动作或截断半句话；summary 为 20 至 75 字的正式决议正文要点；isAuth=推举代理/治丧主席或主线授权；isAmendment=写入修正案或利益妥协条款；isRestraint=限制某人/某部门权限或要求报批审批；isPurge=立案审查/双规/停职/罢免/拘押；targets 必须严格依据【提案原文】与【部门及在任掌管者对照】锁定对应的在任委员全名（例如提“停止内务部/保卫部职权”必须锁「露西娅·凯恩」而非第一席）；若提案未指涉具体委员或部门，targets 必须返回空数组 []，严禁默认凑数填第一名！', { 提案原文: t, 在任委员: active, 部门及在任掌管者对照: deptMapping, 当前地点: w.地点 }, true)
           if (ri && typeof ri === 'object') b = { ...b, _resIntent: ri }
         } catch (err) {
           if (!/JSON/.test(err?.message || '')) throw err
@@ -2015,7 +2027,11 @@
             receipts.push('【白鹰干涉军出击】潜伏华盛顿的「' + council.WHITE_EAGLE_UNIT + '（约' + (we.headcount || 380) + '人）」乔装破门切入，军推攻力额外 +' + weBonus + '（通敌留痕 +10、罗斯战备 +4）！')
           }
           run('@wargame(节点=' + nodeInfo.name + ',攻方=' + atkNameArg + ',守方=' + targetDefName + ',方式=' + b.method + ',攻力=' + Math.round(9 + pr.军警控制 / 12 + pawnWar.bonus + weBonus + totalAssistBonus) + ',守力=' + nodeInfo.def + ',地形=' + nodeInfo.terrain + ')')
-          if(g.career&&council.isPlayerWarOwner(s.战区[nodeInfo.name]?.归属))g.career.captured=true
+          if (council.isPlayerWarOwner(s.战区[nodeInfo.name]?.归属)) {
+            if (isRebelHeld) s.战区[nodeInfo.name].rebelCleared = true
+            else delete s.战区[nodeInfo.name].rebelCleared
+            if (g.career) g.career.captured = true
+          }
           break
         }
         case '自由行动': {
