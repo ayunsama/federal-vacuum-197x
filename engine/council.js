@@ -135,41 +135,45 @@
     return g.locations
   }
 
-  function updateLocations(g, names, decisions, kind, tick, remote = false) {
+  function updateLocations(g, names, decisions, kind, tick, remote = false, summon = false) {
     ensureLocations(g, names)
     const w = g.sd.世界状态, m = g.sd.主席团成员
     const alerts = []
+    const remoteCallers = []
     const curLoc = CAPITAL_LOCATIONS.includes(w.地点) ? w.地点 : '一号官邸'
     const isCouncilVenueAction = ['议场发言', '主席团表决'].includes(kind)
     const isCongressAction = kind === '全会表决'
+    const shouldSummon = !remote && !!summon
     const meetingVenue = isCongressAction ? '联邦大厦' : (['一号官邸', '联邦大厦', '治丧大厅'].includes(curLoc) ? curLoc : '联邦大厦')
 
-    if (!remote && isCongressAction && w.地点 !== '联邦大厦') {
+    if (shouldSummon && isCongressAction && w.地点 !== '联邦大厦') {
       w.地点 = '联邦大厦'
-      alerts.push('会场转移 · 中央全会在联邦大厦召开，你与在华盛顿的委员齐聚大会堂')
-    } else if (!remote && isCouncilVenueAction && w.地点 !== meetingVenue) {
+      alerts.push('会场转移 · 中央全会在联邦大厦召开，你前往大会堂主持全体追认程序')
+    } else if (shouldSummon && isCouncilVenueAction && w.地点 !== meetingVenue) {
       w.地点 = meetingVenue
-      alerts.push('会场转移 · 主席团紧急会议改至「' + meetingVenue + '」召开')
+      alerts.push('会场转移 · 主席团正式会议改至「' + meetingVenue + '」召开')
     }
 
     for (const [n, a] of Object.entries(m)) {
-      const idx = names.indexOf(n)
       const prevLoc = g.locations[n]
       if (a.状态 !== '在任') { g.locations[n] = '灰楼（软禁审查）'; continue }
       // 斯通赴首都时间线：第1天前期在匹兹堡，第1天中后期上专列，第2天正式抵达华盛顿
-      if (idx === 6 && isOffCapital(prevLoc)) {
+      if (n.includes('斯通') && isOffCapital(prevLoc)) {
         if (w.天数 >= 2) {
-          g.locations[n] = meetingVenue === '一号官邸' && isCouncilVenueAction ? '一号官邸' : '联邦大厦'
+          g.locations[n] = (shouldSummon && meetingVenue === '一号官邸' && isCouncilVenueAction) ? '一号官邸' : '联邦大厦'
           alerts.push('行踪动向 · ' + n + '已乘专机/专列抵达华盛顿「' + g.locations[n] + '」')
         } else if (w.治丧倒计时小时 <= 156 && prevLoc !== '赴首都专列（途中）') {
           g.locations[n] = '赴首都专列（途中）'
           alerts.push('行踪动向 · ' + n + '已离开匹兹堡，正乘专列赶赴华盛顿')
         }
+        if ((isCouncilVenueAction || isCongressAction) && g.locations[n] !== (w.地点 || meetingVenue)) {
+          remoteCallers.push(n.split('·').at(-1) + '（' + g.locations[n] + '）')
+        }
         continue
       }
       const isRebelHolding = !!(g.midgameGrabs?.[n] && !g.midgameGrabs[n].cleared)
       const isSuspendedSeat = !!g.restraints?.[n]?.suspended
-      // 主席团表决 / 议场发言尊重玩家当前所在合法会场；已武装抢占据点或遭停职抗命的委员绝不再强行传送回会场，改为留守驻地远程接入
+      // 议场发言 / 主席团表决默认不再强制瞬移调人：同场者当面交锋，异地委员留守原驻地走加密红机专线；仅在全会或主动勾选正式召集赴会时才召集常规华盛顿委员
       if (isCouncilVenueAction || isCongressAction) {
         if (isRebelHolding || isSuspendedSeat) {
           const stayLoc = isRebelHolding ? (ARMED_GRAB_SPECS[n]?.loc || prevLoc) : prevLoc
@@ -177,9 +181,13 @@
           alerts.push('远程接入 · ' + n + '因' + (isRebelHolding ? '正调兵武装占领要冲' : '处于停职抗命对峙') + '，留守「' + (g.locations[n] || prevLoc) + '」通过加密红机专线远程接入议程')
           continue
         }
-        if (prevLoc !== meetingVenue) {
-          g.locations[n] = meetingVenue
-          alerts.push('行踪动向 · ' + n + '自「' + prevLoc + '」赶赴「' + meetingVenue + '」出席会议')
+        if (shouldSummon) {
+          if (prevLoc !== meetingVenue) {
+            g.locations[n] = meetingVenue
+            alerts.push('行踪动向 · ' + n + '自「' + prevLoc + '」赶赴「' + meetingVenue + '」出席会议')
+          }
+        } else if (prevLoc !== (w.地点 || curLoc)) {
+          remoteCallers.push(n.split('·').at(-1) + '（' + prevLoc + '）')
         }
         continue
       }
@@ -202,18 +210,21 @@
       if (!keepTogether && d?.executed) {
         const act = d?.action || ''
         let targetLoc = prevLoc
-        if (act === '军警布防') targetLoc = idx === 1 ? '灰楼' : idx === 2 ? '近卫军基地' : prevLoc
-        else if (act === '窃听挖料' && idx === 1) targetLoc = '灰楼'
-        else if (act === '舆论放风' && idx === 4) targetLoc = '中央广播塔'
+        if (act === '军警布防') targetLoc = n.includes('凯恩') ? '灰楼' : n.includes('霍恩') ? '近卫军基地' : prevLoc
+        else if (act === '窃听挖料' && n.includes('凯恩')) targetLoc = '灰楼'
+        else if (act === '舆论放风' && n.includes('莫罗')) targetLoc = '中央广播塔'
         else if (tick && (act === '拉票串联' || act === '秘密交易') && w.天数 >= 2) targetLoc = w.天数 >= 3 ? '治丧大厅' : '联邦大厦'
         if (targetLoc && targetLoc !== prevLoc) {
           g.locations[n] = targetLoc
           alerts.push('行踪动向 · ' + n + '已自「' + prevLoc + '」动身前往「' + targetLoc + '」')
         }
-      } else if (tick && w.天数 === 1 && w.治丧倒计时小时 <= 162 && idx === 2 && prevLoc === '近卫军基地') {
+      } else if (tick && w.天数 === 1 && w.治丧倒计时小时 <= 162 && n.includes('霍恩') && prevLoc === '近卫军基地') {
         g.locations[n] = curLoc === '一号官邸' ? '一号官邸' : '联邦大厦'
         alerts.push('行踪动向 · ' + n + '已率随行副官自近卫军基地抵达「' + g.locations[n] + '」')
       }
+    }
+    if (remoteCallers.length) {
+      alerts.push('红机专线接入 · ' + remoteCallers.join('、') + '留守原驻地，通过加密红机专线远程接入本次' + kind + '（未强行调动到场）')
     }
     return alerts
   }
