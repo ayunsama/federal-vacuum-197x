@@ -4,7 +4,7 @@ const {createRuntime}=require('./public/engine/runtime.js')
 const rt=createRuntime({
  card:require('./data/card.json').data,preset:require('./data/preset.json'),
  starts:require('./data/start.json'),lakes:require('./data/lakes.json'),regions:require('./data/regions.json'),
- rand:n=>Math.floor(n/2),uuid:()=>crypto.randomUUID(),isBrowser:false,
+ rand:n=>n===100?0:Math.floor(n/2),uuid:()=>crypto.randomUUID(),isBrowser:false,
  evalEngine(src){
    const ctx={console};ctx.window=ctx;vm.runInNewContext(src,ctx)
    return {E:ctx.HeavyRulesEngine.createEngine(),guard:ctx.__FEDERAL_POLITICS_DAEMON__.guardPoliticsBoundaries}
@@ -14,6 +14,50 @@ const rt=createRuntime({
 const council=require('./public/engine/council.js')
 const start=(scenario,i=0)=>rt.start({mode:'preset',i,scenario,seed:'12AB',shuffle:true})
 async function test(){
+ const eveAction=(g,choice,who,confirm=false)=>rt.turn(g,{kind:'前夜',choice,who,confirm},{mode:'demo'})
+ for(let i=0;i<7;i++){
+  let g=start(7,i)
+  const before=g.sd.主角.政治资源.合法性
+  assert.equal(g.sd.最高主席.手腕,20)
+  assert.equal(g.sd.最高主席.合法性,100)
+  assert.equal(g.sd.世界状态.天数,0)
+  await assert.rejects(rt.turn(g,{kind:'军推'},{}),/主席在任/)
+  await assert.rejects(rt.turn(g,{kind:'全会表决'},{}),/主席在任/)
+  await assert.rejects(eveAction(g,'revolt'),/确认/)
+  const rebel=await eveAction(structuredClone(g),'revolt',null,true)
+  const saved=rt.normalizeSave(structuredClone(rebel))
+  assert.equal(saved.sd.主角.政治资源.合法性,Math.max(0,before-50))
+  assert.equal(saved.eve.trust,-4)
+  await assert.rejects(eveAction(saved,'order'),/撤销/)
+  assert.equal(rt.undo(saved).sd.主角.政治资源.合法性,before)
+  for(let j=0;j<4;j++){
+   rt.ensureCommit(g)
+   g=rt.normalizeSave(structuredClone(g))
+   assert.equal(rt.view(g).eve.step,j)
+   assert.equal(g.sd.最高主席.状态,'在任')
+   assert.equal(g.sd.世界状态.当前纪元,'风暴前夜')
+   g=await eveAction(g,'order')
+  }
+  assert.equal(g.eve.active,false)
+  assert.equal(g.sd.最高主席.状态,'逝世')
+  assert.equal(g.sd.世界状态.治丧倒计时小时,168)
+  assert.equal(g.log.at(-1).cg,'werner_death')
+  assert.ok(g.sd.主角.机密档案库['前夜轮值表副本'])
+  assert.equal(g.sd.主角.政治资源.合法性,Math.min(100,before+14))
+  const back=rt.undo(structuredClone(g))
+  assert.equal(back.eve.active,true)
+  assert.equal(back.sd.世界状态.时刻,'02:00')
+  g=await rt.turn(g,{kind:'休整',text:'休整'},{mode:'demo'})
+  assert.equal(g.sd.世界状态.治丧倒计时小时,162)
+ }
+ const rival=start(7)
+ const [rivalName,opponent]=Object.entries(rival.sd.主席团成员)[0]
+ opponent.阴谋进度=100
+ await eveAction(rival,'order')
+ assert.equal(opponent.状态,'隔离审查')
+ assert.equal(opponent.阴谋进度,0)
+ assert.equal(rt.view(rival).seats[rivalName].ap,0)
+ console.log('Eve: 7 seats, revolt penalties, undo, succession and clock passed')
  const titles=new Set()
  for(let scenario=0;scenario<7;scenario++){
   for(const late of scenario===6?[true]:[false,true]){

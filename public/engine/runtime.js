@@ -614,7 +614,7 @@
       if(Array.isArray(chronology))payload.客观事件编年_不可篡改=chronology.slice(-10)
       const w=g.sd.世界状态
       payload.连续性={
-        当前政治地位:council.careerReport(g).title,政治纲领:council.goals[g.i],开局背景:council.scenarios[g.career?.scenario||0][1],
+        当前政治地位:council.careerReport(g).title,政治纲领:council.goals[g.i],开局背景:g.eve&&!g.eve.active?'03:17 维尔纳已逝世，国丧开始。前夜决定保留。':council.scenarios[g.career?.scenario||0][1],
         叙事要求:'根据当前职权、盟约和人物立场调整称谓与请示方式，政治地位不赋予额外权限。不得擅自揭示秘密联络人。',
         最新交通批示:a.trail.filter(x=>/路障|设卡|通行|改道/.test(x)).at(-1),
         地点:w.地点,上次行踪:a.moves?.at(-1),会议方式:c.meeting,
@@ -726,7 +726,129 @@
       return cleaned
     }
 
+    const watches=[
+      ['20:00','晚间召见','窗外的雪盖住了官邸车道。七条专线逐一接通，维尔纳没有让秘书宣读议程。他把钢笔悬在签字栏上，先叫了你的名字。','明早有人要我换掉半个值班班子。你说，这张调令该不该签？','复核调令','合法性 +6，主席信任 +1'],
+      ['22:00','两份名单','主席办公室送回两份轮值表。纸上的骑缝章能对上，最后一班警卫的姓名却不一样。','先把原件留住。谁动了名单，我要听经手人自己说。','留存原件','取得已核验的轮值表副本'],
+      ['00:00','零点换防','总机的指示灯接连亮起。城防值班室等了十分钟，仍没收到交接回令。维尔纳在专线另一端翻开了通讯簿。','哨位一律照旧。没有我的亲笔签字，谁也不许把兵开过三号桥。','传达原令','军警控制 +6，主席信任 +1'],
+      ['02:00','最后一道命令','钢笔尖在纸面上划了两下。秘书读回命令的末行，读到签发人时，主席把听筒接了过去。','把今晚的签收簿交给书记处。早上开会，我要看见七个人的名字。','联署值班令','政治资本 +8，主席信任 +1']
+    ]
+    const chairman={姓名:'卡尔·维尔纳',职务:'最高主席',合法性:100,政治资本:100,军警控制:100,秘密资金:100,手腕:20,威望:20,机密:20,意志:20}
+    function eveEntry(g,receipts=[]){
+      const e=g.eve,w=g.sd.世界状态
+      const [time,title,lead,line]=watches[e.step]
+      const words=e.step?line:[
+        '书记处送来的调令有两份，档案编号却只有一个。你经手的到底是哪一份？',
+        '我把官邸的门交给了保卫部。今晚换班，为什么连我的秘书也得重新办证？',
+        '我看见了近卫集群的调令。告诉我，谁要你在午夜前接管桥头？',
+        '财政部拨了两笔特别勤务费。今晚只有一班警卫，另一笔给了谁？',
+        '广播塔今晚留了十分钟空白。没有我的亲笔签字，谁的稿子都不要念。',
+        '军委的老同志都认得我的签字。你替我看看，这一笔是谁仿的？',
+        '五大湖的专列已经出站了。车上的工人代表，为什么有人临走前被划掉了名字？'
+      ][g.i]
+      Object.assign(w,{天数:0,时刻:time,当前阶段:title,当前纪元:'风暴前夜',治丧倒计时小时:null,地点:'一号官邸 · 主席专线',政治气候:'最高主席在任，调兵须经本人签署',遗嘱与密档状态:'主席办公室保管'})
+      const speech={type:'speech',name:chairman.姓名,id:'chairman',tier:'presidium',text:words}
+      return {eve:true,title,time,day:0,location:w.地点,body:lead+'\n\n'+chairman.姓名+'：“'+words+'”',blocks:[{type:'lead',text:lead},speech],options:[],receipts,dispatch:[]}
+    }
+    function beginEve(g){
+      g.eve={active:true,step:0,trust:0,rebels:[],moves:[],morning:structuredClone(g.sd.世界状态)}
+      g.sd.最高主席={...chairman,状态:'在任'}
+      g.log=[eveEntry(g)]
+      return g
+    }
+    async function eveDialogue(g,c){
+      if(!c?.model||!c.url||c.mode==='demo')return g
+      const row=g.log.at(-1),h=g.sd.主角
+      try{
+        const x=await llm({...c,narrating:false,retryCount:0},'1974年冬，北美社会主义联邦。最高主席卡尔·维尔纳健在且全权执政，通过专线与一名委员交谈。依照场景改写主席的一句对白，回应这位委员的职务与上一时段的行动。口吻沉稳，保持原令，不预言死亡，不替玩家行动，不透露隐情。只返回 JSON {"speech":"20至90字，不带姓名和引号"}。',
+          {时间:row.time,情景:row.body,委员:h.姓名,职务:h.职务,最近行动:g.eve.moves.at(-1),信任:g.eve.trust})
+        if(typeof x.speech==='string'&&x.speech.length>=12&&x.speech.length<=140&&!/[<>@]|遗嘱|死讯|国丧|继位|去世|病逝|已故/.test(x.speech)){
+          row.blocks[1].text=x.speech
+          row.body=row.blocks[0].text+'\n\n'+chairman.姓名+'：“'+x.speech+'”'
+          row.live=true
+        }
+      }catch{} // Keep the authored call when the main model is unavailable.
+      return g
+    }
+    function sanction(g,n,notes){
+      const s=g.sd,e=g.eve,m=s.主席团成员
+      if(e.rebels.includes(n))return
+      e.rebels.push(n)
+      if(n===s.主角.姓名){
+        const p=s.主角.政治资源
+        for(const [k,d] of Object.entries({合法性:50,政治资本:40,军警控制:45}))p[k]=Math.max(0,p[k]-d)
+        for(const a of Object.values(m))a.对玩家态度=Math.max(-100,a.对玩家态度-35)
+        e.trust=-4
+        notes.push('调兵令被最高主席撤销。合法性 −50，政治资本 −40，军警控制 −45，各席态度 −35。')
+      }else{
+        const a=m[n]
+        a.威信=Math.max(0,(a.威信??50)-70)
+        a.阴谋进度=0
+        a.状态='隔离审查'
+        g.rivalAP[n].cur=0
+        notes.push(n+'擅调武装，主席下令隔离审查。威信 −70，阴谋进度清零。')
+      }
+    }
+    async function eveTurn(g,b,c){
+      const e=g.eve,s=g.sd,h=s.主角,p=h.政治资源,m=s.主席团成员
+      check(b.kind==='前夜'&&['order','talk','probe','revolt'].includes(b.choice),'最高主席在任，请使用前夜指令')
+      const n=b.who,a=Object.hasOwn(m,n)?m[n]:null
+      if(['talk','probe'].includes(b.choice))check(a?.状态==='在任','请选在任委员')
+      const rebel=e.rebels.includes(h.姓名)
+      check(!rebel||['probe','talk'].includes(b.choice),'已被撤销签令权')
+      if(b.choice==='revolt')check(b.confirm===true,'必须确认违抗主席调兵')
+      const snap=snapshotOf(g),notes=[],step=e.step
+      const act={order:watches[step][4],talk:'私下联络',probe:'核查动向',revolt:'武装夺权'}[b.choice]
+      if(b.choice==='revolt')sanction(g,h.姓名,notes)
+      if(b.choice==='order'){
+        if(step===1){
+          h.机密档案库['前夜轮值表副本']={来源:'主席办公室',摘要:'末班警卫存在两个签名版本，原因未明。',时间:'前夜 22:00',状态:'在库',目标:'',可信度:90,已核验:true,已使用:false,已销毁:false,关联人物:[]}
+        }else{
+          const key=['合法性','','军警控制','政治资本'][step]
+          p[key]=Math.min(100,p[key]+(step===3?8:6))
+          e.trust++
+        }
+        notes.push(act+' · '+watches[step][5])
+      }
+      if(b.choice==='talk'){
+        a.对玩家态度=Math.min(100,a.对玩家态度+12)
+        notes.push(n+' · 对你态度 +12')
+      }
+      if(b.choice==='probe'){
+        notes.push(n+' · 查得阴谋进度 '+a.阴谋进度+'，压低 20 点')
+        a.阴谋进度=Math.max(0,a.阴谋进度-20)
+      }
+      // One rival acts per watch. High plot progress can lead to an overt coup.
+      const eligible=Object.keys(m).filter(k=>m[k].状态==='在任').sort((x,y)=>m[y].阴谋进度-m[x].阴谋进度)
+      if(eligible.length){
+        const actor=eligible[0],r=m[actor]
+        r.阴谋进度=Math.min(100,r.阴谋进度+4+rand(6))
+        if(r.阴谋进度>=60&&rand(100)<35)sanction(g,actor,notes)
+        else notes.push(actor+'正在联络值班人员。')
+      }
+      e.moves.push({time:watches[step][0],act,notes:[...notes]})
+      g.turn++;e.step++
+      g._history=[...(g._history||[]),snap].slice(-MAX_HISTORY)
+      if(e.step<watches.length){
+        g.log.push(eveEntry(g,notes))
+        return eveDialogue(g,c)
+      }
+      e.active=false
+      s.最高主席.状态='逝世'
+      Object.assign(s.世界状态,e.morning)
+      delete e.morning
+      g.actionTurn=0
+      if(e.trust>=2){
+        p.合法性=Math.min(100,p.合法性+8)
+        notes.push('主席生前两次以上采纳你的签办意见，合法性 +8。')
+      }
+      const body='凌晨 03:17，一号官邸的专线断了。值班医师确认，最高主席卡尔·维尔纳已经去世。最后一道命令没有指定继承人。'
+      g.log.push({day:1,time:'凌晨 03:17',title:'主席专线中断',cg:'werner_death',location:'一号官邸',body,blocks:[{type:'lead',text:body}],receipts:notes,options:['请值班医师提交抢救记录','联络在任委员，提议召开主席团会议','封存主席办公室的值班日志',seatOrders[g.i]],dispatch:[]})
+      g.memory='前夜已结束。'+body+' 前夜记录：'+JSON.stringify(e.moves)
+      return g
+    }
+
     function start(b) {
+      if(+b.scenario===7)b={...b,late:false}
       if(+b.scenario===6)b={...b,late:true,mystery:false}
       const base = starts.find(a => a.i === b.i && a.late === !!b.late && a.mode === b.mode)
       check(base, '无效开局')
@@ -746,6 +868,7 @@
       const game={sd,i:b.i,turn:0,auth:false,ratified:false,minds:{},memory:'',log:[parse(opening)]}
       council.setupCampaign(game,names,{...b,caseCount:caseFiles.length},seed,id)
       const scenario=game.career.scenario
+      if(scenario===7)return beginEve(game)
       installOpening(game,openingBook[scenario===6?12:2*scenario+Number(!!b.late)],'剧本序幕')
       return game
     }
@@ -933,6 +1056,7 @@
     }
     async function startWithNarrative(b,c){
       const g=start(b)
+      if(g.eve?.active)return eveDialogue(g,c)
       if(!c?.model||!c.url||c.mode==='demo')return g
       const s=g.sd,w=s.世界状态,h=s.主角,i=g.career.scenario,v=g.log[0]
       const metrics={calls:0,tokens:0,retries:0,ms:0}
@@ -982,7 +1106,7 @@
       }
       council.sanitizeArchiveTitles(g)
       return {
-        ...g, mole:undefined, office:council.careerReport(g), blockedRoute:obstruction(g), caseKey: undefined, caseEnabled: g.caseKey!=null,
+        ...g, eve:g.eve?.active?{...g.eve,morning:undefined,order:watches[g.eve.step].slice(4)}:g.eve, mole:undefined, office:council.careerReport(g), blockedRoute:obstruction(g), caseKey: undefined, caseEnabled: g.caseKey!=null,
         links: factions.publicLinks(g),
         seats,
         schedule: council.getSchedule(g),
@@ -1117,6 +1241,8 @@
 
     async function turn(g,b,c){
       check(!g.end,'本局已结束')
+      if(g.eve?.active)return eveTurn(g,b,c)
+      check(b.kind!=='前夜','前夜已结束')
       if(b.kind==='专案操作')return caseAction(g,b)
       const metrics={calls:0,tokens:0,retries:0,ms:0}
       const blocked=obstruction(g)
@@ -2625,6 +2751,7 @@
     }
 
     async function directorChat(g, b, c) {
+      check(!g.eve?.active,'最高主席在任，请使用前夜指令')
       check(c && c.mode !== 'demo', '导演室元叙事对话需要接入外部大模型（请先在右上角「模型设置」选择单模型或多代理）')
       council.ensure(g, names)
       const msg = String(b.message || '').trim().slice(0, 1200)
@@ -3026,6 +3153,7 @@
      * 支持：常规私聊（AI 可主动发出结盟邀约）、当场应允/婉拒结盟邀约（acceptPact/declinePact）、已读消除（markRead）
      */
     async function privateChat(g, b, c) {
+      check(!g.eve?.active,'最高主席在任，请使用前夜指令')
       check(!g.end, '本局已结束')
       council.ensure(g, names)
       const s = g.sd, h = s.主角, w = s.世界状态, m = s.主席团成员
@@ -3266,6 +3394,7 @@
       }
       g.career??={id:g.id,scenario:0,seed:'旧档',purges:[],allies:[],ruptures:[],captured:null,partial:true}
       check(Array.isArray(g.career.purges)&&Array.isArray(g.career.allies)&&Array.isArray(g.career.ruptures)&&Number.isInteger(g.career.scenario)&&council.scenarios[g.career.scenario],'生涯记录无效')
+      if(g.eve?.active)check(g.career.scenario===7&&g.eve.step===g.turn&&watches[g.turn]&&g.eve.morning&&Array.isArray(g.eve.rebels)&&Array.isArray(g.eve.moves)&&g.sd?.最高主席,'前夜记录无效')
       const sd = g.sd
       check(sd && typeof sd === 'object', '存档缺少世界数据 sd')
       check(sd.主角 && typeof sd.主角.姓名 === 'string', '存档主角状态残缺')
@@ -3435,6 +3564,7 @@
     }
 
     async function signDispatch(g, b, c) {
+      check(!g.eve?.active,'最高主席在任，请使用前夜指令')
       check(!g.end, '本局已结束')
       council.ensure(g, names)
       check(g.pendingDispatch, '当前案头没有待签批的公文')
@@ -3545,6 +3675,7 @@
      * 秘密资金 0-AP 地下调拨通道（雇佣外围暗桩补强军警控制 / 暗线销毁密电消除通敌留痕）
      */
     function execFunds(g, b) {
+      check(!g.eve?.active,'最高主席在任，请使用前夜指令')
       check(!g.end, '本局已结束')
       council.ensure(g, names)
       const prevHistory = Array.isArray(g._history) ? g._history : []
@@ -3750,7 +3881,7 @@
       sanitizeSeatModelsPublic: (...a) => arenaLib ? arenaLib.sanitizeSeatModelsPublic(...a) : [],
       resolveSeatConfig: (...a) => arenaLib ? arenaLib.resolveSeatConfig(...a) : a[0],
       ensureCommit: g => { council.ensure(g, names); g.worldVersion = 4; g.id = uuid(); return g },
-      slotSummary: g => g ? g.sd.主角.姓名 + ' · 第' + g.sd.世界状态.天数 + '天 · ' + g.turn + '轮' : '空白'
+      slotSummary: g => g?.eve?.active ? g.sd.主角.姓名+' · 风暴前夜 '+g.sd.世界状态.时刻 : g ? g.sd.主角.姓名 + ' · 第' + g.sd.世界状态.天数 + '天 · ' + g.turn + '轮' : '空白'
     }
   }
 

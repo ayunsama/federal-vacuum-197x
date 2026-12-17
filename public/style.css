@@ -1286,3 +1286,35 @@ body.title-menu main{width:100%;max-width:none;margin:0;padding:0}
 .paper .openingBrief{line-height:1.6;border-left:3px solid #854c31;padding:10px 15px;background:#6b47220b;margin-bottom:16px;font:15px/1.7 serif;overflow-wrap:anywhere}
 .paper .openingBrief div{display:flex;flex-wrap:wrap;gap:2px 22px;color:#342a20}
 .paper .openingBrief small{color:#73523d;font-size:13px}
+
+/* 前夜 · 主席专线 */
+.eveOffice{max-width:1060px;margin:12px auto;padding:clamp(10px,2vw,25px);background:#151a1cfa;border:1px solid #887557;color:#e4dbcc;line-height:1.6}
+.eveOffice h2,.eveOffice h3{margin:3px 0 8px}
+.eveOffice small,.eveChair summary{color:#cfb284}
+.eveTime{display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px 0;margin:12px 0 20px;color:#b5b5ac;font-size:13px}
+.eveTime>div{width:100%;background:#383934;height:5px}
+.eveTime i{display:block;height:100%;background:#d2ac6a}
+.eveTime .now{color:#ffd699;font-weight:bold}
+.eveGrid{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:20px}
+.eveChair{background:#212729;align-self:start;border:1px solid #665743}
+.eveChair img{width:100%;display:block;transform:scaleX(-1)}
+.eveChair>div,.eveResources{padding:16px}
+.eveChair meter{display:block;width:100%;margin:6px auto 12px}
+.eveStats,.eveTwo{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;font-size:14px}
+.evePaper{background:#eee3ca;color:#302a22;padding:clamp(16px,2vw,26px);font:17px/1.8 serif}
+.evePaper h2,.evePaper small,.evePaper summary,.evePaper b{color:#723927}
+.evePaper blockquote{border-left:3px solid #8b4636;background:#fff6df88;margin:12px 0;padding:10px 15px}
+.evePaper details{background:transparent;border:0;color:#4d4132;font-size:14px}
+.evePaper details summary{background:transparent}
+.eveResources{font-size:14px;padding-inline:0}
+.eveOrder button,.eveOrder select{width:100%;text-align:left;margin:4px 0 10px;white-space:normal}
+.eveOrder button small{display:block}
+.eveOrder details summary{color:#e29981}
+@media(max-width:740px){
+ .eveGrid{grid-template-columns:1fr;gap:10px}
+ .eveChair{display:flex;align-items:center;font-size:12px}
+ .eveChair img{width:39%;aspect-ratio:1}
+ .eveChair>div{padding:8px;flex:1}
+ .eveChair h2{font-size:18px}.eveStats{font-size:11px;gap:2px}
+ .eveTime{font-size:10px}.eveChair meter{margin:1px 0}
+}
