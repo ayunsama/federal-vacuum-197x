@@ -1735,7 +1735,7 @@ function status(){
  ${info('我方资源 · 个人能力',personalPanel(h,g.deptBonuses)+renderHeroSkillCards(h))}
  ${renderDeptDrawer()}
  ${window.FedMeta?FedMeta.renderSidebarHub(g):''}
- <div class="rivals"><div class="meta between"><span>主席团席位　/　地点 · AP · 态度 · 阴谋 · 私聊</span>${helpBtn('rivals_panel')}</div>${Object.entries(s.主席团成员).map(([k,m])=>{const seat=g.seats?.[k];const symSeat=g.symView?.seats?.find(x=>x.name===k);const loc=seat?.location||'联邦大厦';const same=m.状态==='在任'&&loc===(w.地点||'一号官邸');const res=g.restraints?.[k];const rap=seat?.ap??2,rapMax=seat?.apMax??2;const pid=data.people.find(a=>a.姓名===k)?.id||'gregory';const pCnt=(g.privateChats?.[k]||[]).length;const canChat=m.状态==='在任'&&!g.end;const seatAvatar=window.FedMeta?FedMeta.renderExprPortrait(pid,seat?.publicStance||m.状态,k,k):img(pid);const symBadge=data?.config?.mode==='multi_sym'&&symSeat?`<span class="loc-tag sym-ai-tag" title="独立模型对称政敌：合法性 ${symSeat.legality} / 资本 ${symSeat.capital} / 军警 ${symSeat.security} / 资金 ${symSeat.funds} / 持卷 ${symSeat.dossierCount}">${esc(symSeat.modelLabel||'对称AI')}</span>`:'';return `<div class="line" title="所在地点：${esc(loc)}｜政敌剩余行动点：${esc(rap)}/${esc(rapMax)}${res?'｜受决议约束：'+esc(res.title):''}｜政治压力：${esc(seat?.pressure||'')}">${seatAvatar}<div>${esc(k.split('·').at(-1))} ${symBadge}<span class="loc-tag ${same?'here':/匹兹堡|途中|未抵京|未抵华盛顿|未抵首都/.test(loc)?'far':''}">${same?'同场·':''}${esc(loc)}</span><span class="loc-tag ${rap>0?'rap':'rap-zero'}" title="本 6 小时时段政敌剩余行动点">AP ${esc(rap)}/${esc(rapMax)}</span>${res?'<span class="loc-tag bound">受约束</span>':''}${canChat?`<button type="button" class="pc-mini-btn ${pCnt?'has-msg':''}" onclick="openPrivateChat('${esc(k)}')" title="打开与 ${esc(k)} 的一对一独立私聊小窗（0 AP，独立记忆）">${same?'密谈':'红机'}${pCnt?'·'+Math.ceil(pCnt/2):''}</button>`:''}<small>${esc(seat?.publicStance||m.状态)}${seat?.conditionMet?' · 已允条件':''}${data?.config?.mode==='multi_sym'&&symSeat?' · 合法'+symSeat.legality+' 资'+symSeat.capital+' 军'+symSeat.security+' 卷'+symSeat.dossierCount:''}</small></div><em>${esc(m.对玩家态度)}</em><span class="bar" title="阴谋 ${esc(m.阴谋进度)}%"><i style="width:${pct(m.阴谋进度)}%"></i></span></div>`}).join('')}</div>
+ <div class="rivals"><div class="meta between"><span>主席团席位　/　地点 · AP · 态度 · 阴谋 · 私聊</span>${helpBtn('rivals_panel')}</div>${Object.entries(s.主席团成员).map(([k,m])=>{const seat=g.seats?.[k];const symSeat=g.symView?.seats?.find(x=>x.name===k);const loc=seat?.location||'联邦大厦';const same=m.状态==='在任'&&loc===(w.地点||'一号官邸');const res=g.restraints?.[k];const rap=seat?.ap??2,rapMax=seat?.apMax??2;const pid=data.people.find(a=>a.姓名===k)?.id||'gregory';const ri=seatRoleInfo(k);const pCnt=(g.privateChats?.[k]||[]).length;const canChat=m.状态==='在任'&&!g.end;const seatAvatar=window.FedMeta?FedMeta.renderExprPortrait(pid,seat?.publicStance||m.状态,k,k):img(pid);const symBadge=data?.config?.mode==='multi_sym'&&symSeat?`<span class="loc-tag sym-ai-tag" title="独立模型对称政敌：合法性 ${symSeat.legality} / 资本 ${symSeat.capital} / 军警 ${symSeat.security} / 资金 ${symSeat.funds} / 持卷 ${symSeat.dossierCount}">${esc(symSeat.modelLabel||'对称AI')}</span>`:'';return `<div class="line" title="${esc(ri.label)}｜所在地点：${esc(loc)}｜政敌剩余行动点：${esc(rap)}/${esc(rapMax)}${res?'｜受决议约束：'+esc(res.title):''}｜政治压力：${esc(seat?.pressure||'')}">${seatAvatar}<div>${esc(k.split('·').at(-1))} ${symBadge}<span class="loc-tag ${same?'here':/匹兹堡|途中|未抵京|未抵华盛顿|未抵首都/.test(loc)?'far':''}">${same?'同场·':''}${esc(loc)}</span><span class="loc-tag ${rap>0?'rap':'rap-zero'}" title="本 6 小时时段政敌剩余行动点">AP ${esc(rap)}/${esc(rapMax)}</span>${res?'<span class="loc-tag bound">受约束</span>':''}${canChat?`<button type="button" class="pc-mini-btn ${pCnt?'has-msg':''}" onclick="openPrivateChat('${esc(k)}')" title="打开与 ${esc(k)}（${esc(ri.label)}）的一对一独立私聊小窗（0 AP，独立记忆）">${same?'密谈':'红机'}${pCnt?'·'+Math.ceil(pCnt/2):''}</button>`:''}<small>${ri.deptShort?esc(ri.deptShort)+' · ':''}${esc(seat?.publicStance||m.状态)}${seat?.conditionMet?' · 已允条件':''}${data?.config?.mode==='multi_sym'&&symSeat?' · 合法'+symSeat.legality+' 资'+symSeat.capital+' 军'+symSeat.security+' 卷'+symSeat.dossierCount:''}</small></div><em>${esc(m.对玩家态度)}</em><span class="bar" title="阴谋 ${esc(m.阴谋进度)}%"><i style="width:${pct(m.阴谋进度)}%"></i></span></div>`}).join('')}</div>
  ${data?.config?.mode==='multi_sym'&&g.symView?.visibleWhispers?.length?info('多模型对称截获密电 · '+g.symView.visibleWhispers.length,g.symView.visibleWhispers.slice().reverse().map(w=>`<div class="sym-whisper-item"><b>${esc(w.from.split('·').at(-1))} → ${esc(w.to.split('·').at(-1))}</b><small>第${w.turn}轮</small><p>${esc(w.message)}</p></div>`).join('')):''}
  ${renderBlocsPanel(s.地方与部门票仓)}
  ${renderDossiersPanel(h.机密档案库,h.密谋承诺,g.lastAudience)}
@@ -2436,6 +2436,25 @@ function togglePrivateChat(force){
  else renderPrivateChatDrawer()
 }
 
+function seatRoleInfo(name){
+ const pObj=data.people.find(a=>a.姓名===name)||{}
+ const specsMap=g?.deptSpecs||window.FedCouncil?.DEPT_SPECS||{}
+ const specs=Object.values(specsMap)
+ const ownDept=specs.find(d=>d.owner===name)
+ const heldDepts=Object.values(g?.departments||{}).filter(d=>d.holder===name&&d.mode!=='vacant').map(d=>specsMap[d.id]?.name).filter(Boolean)
+ const dept=heldDepts[0]||ownDept?.name||''
+ const deptShort=dept
+  .replace('中央军事委员会','军委')
+  .replace('地方工业铁路委','地方工业')
+  .replace('近卫军防务部','近卫防务')
+  .replace('中央书记处','书记处')
+  .replace('国家保卫部','保卫部')
+  .replace('联邦政务院','政务院')
+  .replace('中央宣传部','宣传部')
+ const role=pObj.职务||g?.sd?.主席团成员?.[name]?.职务||'主席团委员'
+ const label=dept&&!role.includes(dept)?`${dept} · ${role}`:role
+ return {pObj,dept,deptShort:deptShort||role.slice(0,4),role,label}
+}
 function renderPrivateChatDrawer(){
  let el=$('#privateChatDrawer')
  if(!privateChatOpen||!g){el?.remove();return}
@@ -2447,7 +2466,8 @@ function renderPrivateChatDrawer(){
  const who=privateChatTarget
  const m=s.主席团成员[who]
  const seat=g.seats?.[who]||{}
- const pObj=data.people.find(a=>a.姓名===who)||{id:'gregory',职务:'主席团委员'}
+ const ri=seatRoleInfo(who)
+ const pObj=ri.pObj?.id?ri.pObj:(data.people.find(a=>a.姓名===who)||{id:'gregory',职务:'主席团委员'})
  const loc=seat.location||'联邦大厦'
  const active=m?.状态==='在任'
  const samePlace=active&&loc===(w.地点||'一号官邸')
@@ -2466,13 +2486,14 @@ function renderPrivateChatDrawer(){
  }
  const tabs=rivals.map(n=>{
   const st=s.主席团成员[n],sp=data.people.find(a=>a.姓名===n)||{id:'gregory'}
+  const rInfo=seatRoleInfo(n)
   const cnt=(g.privateChats?.[n]||[]).length
   const locN=g.seats?.[n]?.location||'联邦大厦'
   const here=st?.状态==='在任'&&locN===(w.地点||'一号官邸')
   const off=st?.状态!=='在任'
   const hasUnread=!!unreadMap[n]
   const hasWh=!!whisperMap[n]
-  return `<button type="button" class="pc-tab ${n===who?'active':''} ${off?'off':''}" data-who="${esc(n)}" title="${esc(n)}（${esc(st?.状态||'在任')} · ${esc(locN)}）">${img(sp.id)}<span>${esc(n.split('·').at(-1))}</span>${hasUnread?'<i class="dot incoming" title="主动红机加密来电（未读）"></i>':hasWh?'<i class="dot whisper" title="有私下传话/递纸条"></i>':here?'<i class="dot here" title="同场"></i>':''}${cnt?`<em>${Math.ceil(cnt/2)}</em>`:''}</button>`
+  return `<button type="button" class="pc-tab ${n===who?'active':''} ${off?'off':''}" data-who="${esc(n)}" title="${esc(n)} · ${esc(rInfo.label)}（${esc(st?.状态||'在任')} · ${esc(locN)}）">${img(sp.id)}<span>${esc(n.split('·').at(-1))}</span><small class="pc-tab-dept">${esc(rInfo.deptShort)}</small>${hasUnread?'<i class="dot incoming" title="主动红机加密来电（未读）"></i>':hasWh?'<i class="dot whisper" title="有私下传话/递纸条"></i>':here?'<i class="dot here" title="同场"></i>':''}${cnt?`<em>${Math.ceil(cnt/2)}</em>`:''}</button>`
  }).join('')
 
  const pactCost=m&&m.对玩家态度<0?10:8
@@ -2502,7 +2523,7 @@ function renderPrivateChatDrawer(){
  }).join(''):`<div class="dir-empty">这是你与 <b>${esc(who)}</b> 的一对一加密红机频道（<b>0 AP · 不推进时间</b>）：<br>• 本频道严格保密，其余委员无从知晓；AI 委员也会在关键局势下<b>主动拨通你的红机串联或求结盟</b><br>• 谈妥条件后可在窗内当场签字立约，盟友还可在此受邀发起主席团联名提案</div>`
 
  el.innerHTML=`<div class="dir-head pc-head">
-  <div><div class="meta">一对一加密频道 · 0 AP</div><h3 class="inline-title">红机密谈 · ${esc(who)} ${helpBtn('private_chat')}</h3></div>
+  <div><div class="meta">一对一加密频道 · 0 AP${ri.dept?' · '+esc(ri.dept):''}</div><h3 class="inline-title">红机密谈 · ${esc(who)} ${helpBtn('private_chat')}</h3></div>
   <button type="button" id="pcClose">关闭 ×</button>
  </div>
  <div class="pc-tabs">${tabs}</div>
@@ -2510,6 +2531,7 @@ function renderPrivateChatDrawer(){
   ${window.FedMeta?FedMeta.renderExprPortrait(pObj.id,msgs.filter(x=>x.role==='npc').at(-1)?.mood||seat.publicStance||m?.状态||'',who,who):img(pObj.id)}
   <div class="pc-prof-body">
    <div class="pc-prof-top"><b>${esc(who)}</b><span class="pc-via ${samePlace?'here':'wire'}">${esc(viaLabel)}</span></div>
+   <div class="pc-prof-role">${esc(ri.label)}</div>
    <div class="pc-prof-stats"><span>态度 <b>${esc(m?.对玩家态度??0)}</b></span><span>阴谋 <b>${esc(m?.阴谋进度??0)}%</b></span><span>口风 <b>${esc(seat.publicStance||m?.状态||'')}</b></span></div>
    <div class="pc-prof-press">底线条件：${esc(seat.pressure||'暂无公开条件')}${seat.conditionMet?' <em>[已写入修正案]</em>':''}</div>
   </div>
