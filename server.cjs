@@ -20,6 +20,8 @@ let cfg = {
   url: process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1',
   model: process.env.OPENAI_MODEL || '',
   agent: '',
+  agentUrl: '',
+  agentKey: '',
   key: process.env.OPENAI_API_KEY || '',
   mode: 'demo',
   style: 'chronicle',
@@ -28,7 +30,7 @@ let cfg = {
   tone: 'realist',
   seatModels: []
 }
-const config = () => ({ ...cfg, key: undefined, hasKey: !!cfg.key, seatModels: rt.sanitizeSeatModelsPublic(cfg.seatModels) })
+const config = () => ({ ...cfg, key: undefined, hasKey: !!cfg.key, agentKey: undefined, hasAgentKey: !!cfg.agentKey, seatModels: rt.sanitizeSeatModelsPublic(cfg.seatModels) })
 
 const rt = createRuntime({
   card,
@@ -60,8 +62,8 @@ try {
   if (fs.existsSync(cfgFile)) {
     const saved = JSON.parse(fs.readFileSync(cfgFile, 'utf8'))
     if (saved && typeof saved === 'object') {
-      for (const k of ['url', 'model', 'agent', 'key', 'mode', 'style', 'difficulty', 'pov', 'tone', 'storyLimit', 'judgeLimit', 'storyTemp', 'timeoutSec', 'retryCount', 'effort']) {
-        if (typeof saved[k] === 'string' && (saved[k] || k === 'key' || k === 'agent')) cfg[k] = saved[k]
+      for (const k of ['url', 'model', 'agent', 'agentUrl', 'agentKey', 'key', 'mode', 'style', 'difficulty', 'pov', 'tone', 'storyLimit', 'judgeLimit', 'storyTemp', 'timeoutSec', 'retryCount', 'effort']) {
+        if (typeof saved[k] === 'string' && (saved[k] || k === 'key' || k === 'agent' || k === 'agentUrl' || k === 'agentKey')) cfg[k] = saved[k]
       }
       if (Array.isArray(saved.seatModels)) cfg.seatModels = rt.normalizeSeatModels(saved.seatModels, cfg.seatModels)
     }
@@ -103,7 +105,7 @@ const readSummary = i => {
 }
 const pickConfig = raw => {
   const out = {}
-  for (const k of ['url', 'model', 'agent', 'mode', 'style', 'difficulty', 'pov', 'tone', 'storyLimit', 'judgeLimit', 'storyTemp', 'timeoutSec', 'retryCount', 'effort']) {
+  for (const k of ['url', 'model', 'agent', 'agentUrl', 'mode', 'style', 'difficulty', 'pov', 'tone', 'storyLimit', 'judgeLimit', 'storyTemp', 'timeoutSec', 'retryCount', 'effort']) {
     if (typeof raw?.[k] === 'string') out[k] = raw[k]
   }
   return out
@@ -132,6 +134,7 @@ async function api(b) {
     const c = { ...cfg, ...patch, url: targetUrl, key: typeof b.cfg?.key === 'string' ? b.cfg.key.trim() : '' }
     if (!c.key && !b.cfg?.clear) {
       if (seatSaved?.key && (!seatSaved.url || safeOrigin(seatSaved.url) === safeOrigin(c.url))) c.key = seatSaved.key
+      else if (b.agentApi && cfg.agentUrl && cfg.agentKey && safeOrigin(cfg.agentUrl) === safeOrigin(c.url)) c.key = cfg.agentKey
       else if (safeOrigin(c.url) === safeOrigin(cfg.url)) c.key = cfg.key
     }
     return await rt.listModels(c)
@@ -140,7 +143,12 @@ async function api(b) {
     const patch = pickConfig(b.cfg)
     const c = { ...cfg, ...patch, key: typeof b.cfg?.key === 'string' ? b.cfg.key : '' }
     if (!c.key && !b.cfg?.clear && safeOrigin(c.url) === safeOrigin(cfg.url)) c.key = cfg.key
-    if (!b.cfg?.testAgent) c.agent = ''
+    if (!b.cfg?.testAgent) { c.agent = ''; c.agentUrl = ''; c.agentKey = '' }
+    else {
+      const rawAk = typeof b.cfg?.agentKey === 'string' ? b.cfg.agentKey.trim() : ''
+      c.agentUrl = typeof c.agentUrl === 'string' ? c.agentUrl.trim() : ''
+      c.agentKey = b.cfg?.clearAgent ? '' : (rawAk || (c.agentUrl && cfg.agentUrl && safeOrigin(c.agentUrl) === safeOrigin(cfg.agentUrl) ? (cfg.agentKey || '') : ''))
+    }
     const reply = await rt.llm(c, '接口测试，返回 {"ok":true}', { test: true }, true)
     check(reply.ok === true, '模型未按要求回复 JSON')
     return { ok: true }
@@ -165,8 +173,12 @@ async function api(b) {
     if (!patch.url) patch.url = cfg.url
     if (raw.clear || safeOrigin(patch.url) !== safeOrigin(cfg.url)) cfg = { ...cfg, key: '' }
     const nextKey = raw.clear ? '' : (typeof raw.key === 'string' && raw.key ? raw.key : cfg.key)
+    const nextAgentUrl = typeof patch.agentUrl === 'string' ? patch.agentUrl.trim() : (cfg.agentUrl || '')
+    const rawAgentKey = typeof raw.agentKey === 'string' ? raw.agentKey.trim() : ''
+    let nextAgentKey = raw.clearAgent ? '' : (rawAgentKey || cfg.agentKey || '')
+    if (!nextAgentUrl || (!rawAgentKey && cfg.agentUrl && safeOrigin(nextAgentUrl) !== safeOrigin(cfg.agentUrl))) nextAgentKey = ''
     const nextSeats = raw.seatModels !== undefined ? rt.normalizeSeatModels(raw.seatModels, cfg.seatModels) : cfg.seatModels
-    cfg = { ...cfg, ...patch, key: nextKey, seatModels: nextSeats }
+    cfg = { ...cfg, ...patch, key: nextKey, agentUrl: nextAgentUrl, agentKey: nextAgentKey, seatModels: nextSeats }
     persistConfig()
     return config()
   }

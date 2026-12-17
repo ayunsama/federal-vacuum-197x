@@ -12,6 +12,8 @@
     url: 'https://api.openai.com/v1',
     model: '',
     agent: '',
+    agentUrl: '',
+    agentKey: '',
     key: '',
     mode: 'demo',
     style: 'chronicle',
@@ -23,7 +25,7 @@
   try {
     const savedCfg = JSON.parse(localStorage.getItem(CFG_STORAGE_KEY) || 'null')
     if (savedCfg && typeof savedCfg === 'object') {
-      for (const k of ['url', 'model', 'agent', 'mode', 'style', 'difficulty', 'pov', 'tone', 'storyLimit', 'judgeLimit', 'storyTemp', 'timeoutSec', 'retryCount', 'effort']) {
+      for (const k of ['url', 'model', 'agent', 'agentUrl', 'mode', 'style', 'difficulty', 'pov', 'tone', 'storyLimit', 'judgeLimit', 'storyTemp', 'timeoutSec', 'retryCount', 'effort']) {
         if (typeof savedCfg[k] === 'string' && savedCfg[k].trim()) cfg[k] = savedCfg[k]
       }
       if (Array.isArray(savedCfg.seatModels)) {
@@ -41,7 +43,9 @@
   const publicCfg = rt => ({
     ...cfg,
     key: undefined,
+    agentKey: undefined,
     hasKey: !!cfg.key,
+    hasAgentKey: !!cfg.agentKey,
     seatModels: rt ? rt.sanitizeSeatModelsPublic(cfg.seatModels) : (root.FedArena ? root.FedArena.sanitizeSeatModelsPublic(cfg.seatModels) : [])
   })
   const readArena = () => {
@@ -125,7 +129,7 @@
 
   function pickConfig(raw) {
     const out = {}
-    for (const k of ['url', 'model', 'agent', 'mode', 'style', 'difficulty', 'pov', 'tone', 'storyLimit', 'judgeLimit', 'storyTemp', 'timeoutSec', 'retryCount', 'effort']) {
+    for (const k of ['url', 'model', 'agent', 'agentUrl', 'mode', 'style', 'difficulty', 'pov', 'tone', 'storyLimit', 'judgeLimit', 'storyTemp', 'timeoutSec', 'retryCount', 'effort']) {
       if (typeof raw?.[k] === 'string') out[k] = raw[k]
     }
     return out
@@ -171,6 +175,7 @@
       const c = { ...cfg, ...patch, url: targetUrl, key: typeof args.cfg?.key === 'string' ? args.cfg.key.trim() : '' }
       if (!c.key && !args.cfg?.clear) {
         if (seatSaved?.key && (!seatSaved.url || safeOrigin(seatSaved.url) === safeOrigin(c.url))) c.key = seatSaved.key
+        else if (args.agentApi && cfg.agentUrl && cfg.agentKey && safeOrigin(cfg.agentUrl) === safeOrigin(c.url)) c.key = cfg.agentKey
         else if (safeOrigin(c.url) === safeOrigin(cfg.url)) c.key = cfg.key
       }
       return await rt.listModels(c)
@@ -179,7 +184,12 @@
       const patch = pickConfig(args.cfg)
       const c = { ...cfg, ...patch, key: typeof args.cfg?.key === 'string' ? args.cfg.key : '' }
       if (!c.key && !args.cfg?.clear && safeOrigin(c.url) === safeOrigin(cfg.url)) c.key = cfg.key
-      if (!args.cfg?.testAgent) c.agent = ''
+      if (!args.cfg?.testAgent) { c.agent = ''; c.agentUrl = ''; c.agentKey = '' }
+      else {
+        const rawAk = typeof args.cfg?.agentKey === 'string' ? args.cfg.agentKey.trim() : ''
+        c.agentUrl = typeof c.agentUrl === 'string' ? c.agentUrl.trim() : ''
+        c.agentKey = args.cfg?.clearAgent ? '' : (rawAk || (c.agentUrl && cfg.agentUrl && safeOrigin(c.agentUrl) === safeOrigin(cfg.agentUrl) ? (cfg.agentKey || '') : ''))
+      }
       const reply = await rt.llm(c, '接口测试，返回 {"ok":true}', { test: true }, true)
       check(reply.ok === true, '模型未按要求回复 JSON')
       return { ok: true }
@@ -204,8 +214,12 @@
       if (!patch.url) patch.url = cfg.url
       if (raw.clear || safeOrigin(patch.url) !== safeOrigin(cfg.url)) cfg = { ...cfg, key: '' }
       const nextKey = raw.clear ? '' : (typeof raw.key === 'string' && raw.key ? raw.key : cfg.key)
+      const nextAgentUrl = typeof patch.agentUrl === 'string' ? patch.agentUrl.trim() : (cfg.agentUrl || '')
+      const rawAgentKey = typeof raw.agentKey === 'string' ? raw.agentKey.trim() : ''
+      let nextAgentKey = raw.clearAgent ? '' : (rawAgentKey || cfg.agentKey || '')
+      if (!nextAgentUrl || (!rawAgentKey && cfg.agentUrl && safeOrigin(nextAgentUrl) !== safeOrigin(cfg.agentUrl))) nextAgentKey = ''
       const nextSeats = raw.seatModels !== undefined ? rt.normalizeSeatModels(raw.seatModels, cfg.seatModels) : cfg.seatModels
-      cfg = { ...cfg, ...patch, key: nextKey, seatModels: nextSeats }
+      cfg = { ...cfg, ...patch, key: nextKey, agentUrl: nextAgentUrl, agentKey: nextAgentKey, seatModels: nextSeats }
       try {
         localStorage.setItem(CFG_STORAGE_KEY, JSON.stringify({ ...pickConfig(cfg), seatModels: rt.sanitizeSeatModelsPublic(cfg.seatModels) }))
       } catch {}

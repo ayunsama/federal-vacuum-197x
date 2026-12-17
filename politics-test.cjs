@@ -4,9 +4,21 @@ process.env.PORT = '19780'
 require('./server.cjs')
 const file = tmp + '/slot1.json', saved = () => JSON.parse(fs.readFileSync(file))
 const requests = []
+const mainHits = [], agentHits = []
+const agentMock = http.createServer(async (q, r) => {
+  let raw = ''; for await (const c of q) raw += c
+  const body = JSON.parse(raw)
+  agentHits.push({ auth: q.headers.authorization || '', model: body.model })
+  r.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ ok: true }) } }] }))
+}).listen(19782, '127.0.0.1')
 const mock = http.createServer(async (q, r) => {
   let raw = ''; for await (const c of q) raw += c
   const msg = JSON.parse(raw).messages, obj = JSON.parse(msg[1].content)
+  if (obj.test === true) {
+    mainHits.push({ auth: q.headers.authorization || '', model: JSON.parse(raw).model })
+    r.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ ok: true }) } }] }))
+    return
+  }
   requests.push(obj)
   let v
   if (obj.提案原文 && obj.部门及在任掌管者对照) {
@@ -208,6 +220,35 @@ async function api(op, o = {}) {
   assert.equal(after2.departments.secretariat.holder, '亚历山德拉·格雷戈里', '书记处不应被误置空缺')
   await api('config', { cfg: { mode: 'demo' } })
 
+  // 验证「副模型 API」：副模型可配置独立接口地址与独立密钥，且不污染主模型请求，密钥不回显
+  const MAIN_URL = 'http://127.0.0.1:19781/v1', AGENT_URL = 'http://127.0.0.1:19782/v1'
+  await api('test', { cfg: { url: MAIN_URL, model: 'main-m', agent: 'agent-m', key: 'sk-main', agentUrl: AGENT_URL, agentKey: 'sk-agent', testAgent: true } })
+  assert.equal(agentHits.at(-1).auth, 'Bearer sk-agent')
+  assert.equal(agentHits.at(-1).model, 'agent-m')
+  const mainBefore = mainHits.length
+  await api('test', { cfg: { url: MAIN_URL, model: 'main-m', agent: 'agent-m', key: 'sk-main', agentUrl: AGENT_URL, agentKey: 'sk-agent', testAgent: false } })
+  assert.equal(mainHits.length, mainBefore + 1)
+  assert.equal(mainHits.at(-1).auth, 'Bearer sk-main')
+  assert.equal(mainHits.at(-1).model, 'main-m')
+  const savedCfg = await api('config', { cfg: { mode: 'single', url: MAIN_URL, model: 'main-m', agent: 'agent-m', key: 'sk-main', agentUrl: AGENT_URL, agentKey: 'sk-agent' } })
+  assert.equal(savedCfg.agentUrl, AGENT_URL)
+  assert.equal(savedCfg.hasAgentKey, true)
+  assert.equal(savedCfg.agentKey, undefined)
+  assert.ok(!JSON.stringify(savedCfg).includes('sk-agent'))
+  // 已保存的副模型密钥在留空重测时沿用
+  const agentBefore = agentHits.length
+  await api('test', { cfg: { url: MAIN_URL, model: 'main-m', agent: 'agent-m', agentUrl: AGENT_URL, testAgent: true } })
+  assert.equal(agentHits.length, agentBefore + 1)
+  assert.equal(agentHits.at(-1).auth, 'Bearer sk-agent')
+  // 席位解析：未指定独立模型的席位沿用副模型接口，指定了独立模型的席位走主接口
+  const symCfg = { url: MAIN_URL, key: 'sk-main', model: 'main-m', agent: 'agent-m', agentUrl: AGENT_URL, agentKey: 'sk-agent', seatModels: [{ model: '', url: '', key: '' }, { model: 'own-m', url: '', key: '' }] }
+  const s0 = webRt.resolveSeatConfig(symCfg, 0, 0), s1 = webRt.resolveSeatConfig(symCfg, 1, 0)
+  assert.equal(s0.url, AGENT_URL); assert.equal(s0.key, 'sk-agent'); assert.equal(s0.model, 'agent-m')
+  assert.equal(s1.url, MAIN_URL); assert.equal(s1.key, 'sk-main'); assert.equal(s1.model, 'own-m')
+  // 清空副接口并恢复演示模式
+  const clearedCfg = await api('config', { cfg: { mode: 'demo', url: MAIN_URL, model: 'main-m', agentUrl: '', clearAgent: true } })
+  assert.equal(clearedCfg.hasAgentKey, false)
+  assert.equal(clearedCfg.agentUrl, '')
   // 3) 玩家军推正当平叛打回灰楼后，友好且刚提同盟提案的霍恩（态度 +37）绝不会莫名触发 player_blitz 抢占三号桥
   kg.sd.战区['灰楼'].归属 = '进攻部队'
   kg.sd.战区['灰楼'].rebelCleared = true
