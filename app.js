@@ -900,6 +900,10 @@ function renderKindSelect(selected='自由行动'){
  return `<select id="kind">${groupsHtml}${restHtml}</select>`
 }
 
+function plenumEstimate(g){
+ return (g.ratified?g.lastPlenumReport?.yes:null)??g.plenumPreview?.estYes??Object.values(g.sd.地方与部门票仓||{}).reduce((sum,v)=>sum+blocSupport(v),0)
+}
+
 function guideBanner(){
  if(g.end)return ''
  let hidden=false
@@ -909,7 +913,7 @@ function guideBanner(){
  const active=Object.entries(g.sd.主席团成员||{}).filter(([,a])=>a.状态==='在任')
  const support=1+active.filter(([n])=>['公开呼应','程序支持','口头友善'].includes(g.seats?.[n]?.publicStance)).length
  const threshold=Math.floor((active.length+1)/2)+1
- const estimate=(g.ratified?g.lastPlenumReport?.yes:null)??g.plenumPreview?.estYes??Object.values(g.sd.地方与部门票仓||{}).reduce((sum,v)=>sum+blocSupport(v),0)
+ const estimate=plenumEstimate(g)
  return `<section class="guide-banner compact-guide" id="guideBanner">
   <div class="gb-compact-row">
    <div class="mandate">
@@ -1239,7 +1243,7 @@ function stampSvg(kind){
 }
 function clientVersion(){
  const host={'web-static':'网页端','exe-standalone':'单文件 EXE','node-local':'本地 Node.js 服务'}
- return 'UI 2026.12.18-U · '+(host[data.hostMode]||'未知运行方式')
+ return 'UI 2026.12.18-V · '+(host[data.hostMode]||'未知运行方式')
 }
 function campaignSetup(){
  return `<div class="cabSetup">${field('开局剧本',sel('scenario',FedCouncil.scenarios.map(([n],i)=>[String(i),n])))}<small id="scenarioBrief"></small>

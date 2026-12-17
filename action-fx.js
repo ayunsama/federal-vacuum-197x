@@ -28,10 +28,11 @@ function settings(){
 }
 function clear(){
  if(!active)return
- clearTimeout(active.timer)
+ active.jobs.forEach(clearTimeout)
  active.el.remove()
  active=null
 }
+document.addEventListener('pointerdown',()=>{if(active&&!active.pending)clear()},true)
 document.addEventListener('click',e=>{
  origin={x:e.clientX,y:e.clientY,time:performance.now()}
  const btn=e.target.closest('[data-af-mode]')
@@ -48,7 +49,7 @@ document.addEventListener('click',e=>{
  if(replay){
   if(active?.pending)return
   const r=records.get(g.log[currentLogIndex])
-  if(r){const t=show(r);settle(t,r)}
+  if(r){const t=show(r,true);settle(t,r)}
   return
  }
  const card=e.target.closest('.hero-skill-card,[data-tactic],.opt,.qa-pill')
@@ -65,7 +66,7 @@ function begin(op,a,g,people){
   /^(技能|先攻|隔离审查|调查政敌|红机密谈|议场发言|起草修正案|缔结同盟|游说委员|交易卷宗)$/.test(kind)?a.who:''
  const skill=kind==='技能'?a.skill:''
  const m=g.sd.主席团成员?.[who]
- const r={kind,hero,people,skill,who,title:skill||a.opCase||kind,
+ const r={before:estimate(g),kind,hero,people,skill,who,title:skill||a.opCase||kind,
   subject:who||a.node||a.file||a.region||(kind==='拉拢票仓'?a.bloc:''),pact:!!g.pacts?.[who],plot:m?.阴谋进度,att:m?.对玩家态度,state:m?.状态,
   time:g.sd.世界状态.时刻,count:g.log.length,turn:g.turn,action:a.action}
  return show(r)
@@ -78,24 +79,110 @@ function destination(r){
  const icon=/表决|任命/.test(r.kind)?'vote':/休整|前夜/.test(r.kind)?'watch':/卷宗|专案/.test(r.kind)?'dossier':r.kind==='军推'?'map':r.kind==='公文签批'?'pen':'seal'
  return face(r,r.who)||`<img class="af-icon" src="art197x/icons/${icon}.svg" alt="">`
 }
-function show(r){
+// A flight always starts from a visible card, or from the issuing control.
+function center(node){
+ const b=node?.getBoundingClientRect()
+ if(!b||!b.width||!b.height||b.bottom<=0||b.top>=innerHeight||b.right<=0||b.left>=innerWidth)return null
+ return {x:b.left+b.width/2,y:b.top+b.height/2}
+}
+function later(t,ms,fn){
+ t.jobs.push(setTimeout(()=>{if(active===t)fn()},ms))
+}
+function estimate(g){
+ if(g.eve?.active||g.endgameCoup?.active)return null
+ return typeof plenumEstimate==='function'?plenumEstimate(g):g.plenumPreview?.estYes
+}
+function docket(r){
+ return `<div class="af-document"><em>中央书记处</em><strong>${safe(r.title)}</strong>
+ <svg viewBox="0 0 120 48" aria-hidden="true"><path pathLength="1" d="M9 36Q46 -14 39 11T16 39Q72 -4 53 24T74 18Q64 34 105 17L24 42"/></svg>
+ <i></i></div>`
+}
+function show(r,replay=false){
  clear()
  const el=document.createElement('div')
- el.className='af-stage'+(reduced()?' af-quiet':'')
+ const full=!reduced()
+ const paper=!r.skill&&/签批|议案|修正案|卷宗|表决|任命|专案|授权|审查|同盟|调查|红匣/.test(r.kind)
+ el.className='af-stage'+(full?' af-scene':' af-quiet')+(paper?' af-paper':'')
  el.setAttribute('role','status')
  el.setAttribute('aria-live','polite')
- const art=r.skill&&window.FedCombatFx?.art(r.skill)||face(r,r.hero)
+ const art=full&&paper?docket(r):r.skill&&window.FedCombatFx?.art(r.skill)||face(r,r.hero)
  el.innerHTML=`<div class="af-source">${art||'令'}</div><div class="af-copy"><small>${safe(short(r.hero))}　／　${safe(r.title)}</small><strong>${safe(short(r.subject)||'中央书记处')}</strong><span>正在处理指令…</span></div><div class="af-target">${destination(r)}</div><div class="af-line"></div>`
  if(el.showPopover)el.popover='manual'
  document.body.append(el)
  if(el.showPopover)el.showPopover()
- const t=active={el,r,pending:true,at:performance.now()}
- if(!reduced()&&origin&&origin.y&&t.at-origin.time<1000){
-  const card=el.firstElementChild,b=card.getBoundingClientRect()
-  card.animate([{transform:`translate(${origin.x-b.left-b.width/2}px,${origin.y-b.top-b.height/2}px) rotate(-16deg) scale(.6)`},{transform:'none'}],{duration:360,easing:'cubic-bezier(.18,.8,.3,1)'})
+ const t=active={el,r,pending:true,at:performance.now(),jobs:[],replay,paper}
+ if(full){
+  const hand=!replay&&r.skill&&[...document.querySelectorAll('[data-tactic],.hero-skill-card')].find(n=>(n.dataset.tactic||n.dataset.skill)===r.skill&&center(n))
+  const from=(hand&&center(hand))||(origin&&origin.y&&t.at-origin.time<1100&&origin)
+  const card=el.firstElementChild,b=center(card)
+  if(b&&from)card.animate([
+   {transform:`translate(${from.x-b.x}px,${from.y-b.y}px) rotate(-12deg) scale(.62)`},
+   {transform:'translateY(-12px) rotate(-5deg) scale(1.08)',offset:.78},
+   {transform:'none'}],{duration:410,easing:'cubic-bezier(.18,.75,.35,1)'})
+  later(t,1250,()=>{if(t.pending)el.classList.remove('af-scene')})
  }
  sound(310)
  return t
+}
+function respond(t,r){
+ const {el}=t,target=el.querySelector('.af-target'),source=el.firstElementChild
+ const miss=r.tone==='miss',strike=r.attack&&r.who!==r.hero
+ const contact=strike?270:t.paper?480:180
+ const seat=[...document.querySelectorAll('.rivals .line')].find(row=>r.who&&row.innerText.startsWith(short(r.who)))
+ el.style.setProperty('--contact',contact+'ms')
+ if(strike){
+  const dx=target.offsetLeft-source.offsetLeft-source.offsetWidth*.65
+  source.animate([{transform:'none'},{transform:'translate(-10%,8%) rotate(-13deg)',offset:.23},
+   {transform:`translate(${dx}px,-6%) rotate(13deg) scale(1.08)`,offset:.5},
+   {transform:`translate(${dx}px,-6%) rotate(13deg)`,offset:.56},{transform:'none'}],
+   {duration:540,easing:'linear'})
+  sound(460,.19)
+ }
+ if(miss)target.animate([{transform:'none'},{transform:'translate(14%,-18%) rotate(10deg)',opacity:.52},{transform:'none'}],{delay:Math.max(0,contact-170),duration:405})
+ else if(strike)target.animate([{translate:'0'},{translate:'12px -3px',filter:'brightness(2.6)'},{translate:'-6px 2px'},{translate:'3px 0'},{translate:'0'}],{delay:contact,duration:300})
+ const id=r.people.find(p=>p.姓名===r.who)?.id
+ const mood=r.expression
+ if(id&&mood&&window.FedMeta?.renderExprPortrait){
+  target.insertAdjacentHTML('beforeend',window.FedMeta.renderExprPortrait(id,mood,'',r.who,'af-mood'))
+ }
+ later(t,contact,()=>{
+  sound(miss?108:t.paper?146:230,.22)
+  if(!t.replay)seat?.animate([{backgroundColor:miss?'#963f39':'#967747',translate:'-5px 0'},{backgroundColor:'transparent',translate:'0 0'}],{duration:1150})
+  if(!miss)for(let i=0;i<14;i++){
+   const p=document.createElement('i')
+   target.append(p)
+   p.animate([{transform:'none'},{transform:`rotate(${i*26}deg) translateX(${48+i%4*18}px)`,opacity:0}],{duration:490,fill:'both'})
+  }
+ })
+ if(r.shift)later(t,contact+360,()=>ballots(t,r))
+}
+function ballots(t,r){
+ const {el}=t,up=r.shift>0
+ const track=!t.replay&&document.querySelector('.mandate-track')
+ const visible=track&&center(track)&&track.getBoundingClientRect().bottom<el.getBoundingClientRect().top&&!document.querySelector('dialog[open]')
+ const rail=document.createElement('div')
+ rail.className='af-votes'
+ rail.innerHTML=`<span>${r.ratified?'全会实得':'全会预计'}　${r.before} → ${r.after} 票</span><div><i></i></div>`
+ el.append(rail)
+ const bar=rail.querySelector('i')
+ const a=center(el.querySelector('.af-target')),b=center(visible?track:bar.parentNode)
+ const before=r.before/120*100+'%',after=r.after/120*100+'%'
+ bar.style.width=after
+ if(a&&b){
+  const base=el.getBoundingClientRect()
+  for(let i=0;i<Math.min(5,Math.abs(r.shift));i++){
+   const vote=document.createElement('em')
+   vote.className='af-ballot'
+   el.append(vote)
+   const start=up?a:b,end=up?b:a
+   const frame=(x,y,angle)=>({transform:`translate(${x-base.left}px,${y-base.top}px) rotate(${angle}deg)`})
+   vote.animate([frame(start.x,start.y,-14),frame((a.x+b.x)/2,(a.y+b.y)/2-48-i*6,22),{...frame(end.x,end.y,0),opacity:0}],{duration:460,delay:55*i,fill:'both'})
+  }
+ }
+ for(const fill of [bar,visible&&track.querySelector('i')]){
+  if(fill)fill.animate([{width:before},{width:after,filter:'brightness(1.65)'}],{duration:620,delay:320,fill:'backwards'})
+ }
+ later(t,440,()=>sound(up?760:280,.18))
 }
 function resolve(r,v,next){
  const events=v?.events||[]
@@ -143,33 +230,33 @@ function resolve(r,v,next){
  else if(!r.winner&&!skill&&member&&member.对玩家态度!=null&&r.att!=null&&member.对玩家态度!==r.att){
   detail=member.对玩家态度>r.att?'态度转暖':'态度转冷'
  }
- return {...r,verdict,tone,detail,subject:r.who||r.subject}
+ const after=estimate(next)
+ const shift=Number.isFinite(r.before)&&Number.isFinite(after)?after-r.before:0
+ const attack=skill&&['控制','攻击'].includes(skill.kind)
+ const expression=member?.状态==='被隔离'?'detained':attack&&skill.hit===true?'tense':
+  detail==='态度转冷'?'angry':detail==='态度转暖'||verdict==='结盟'?'smirk':''
+ return {...r,verdict,tone,detail,subject:r.who||r.subject,expression,attack,shift,after,ratified:!!next.ratified}
 }
 function settle(t,r){
  if(active!==t)return
  t.pending=false
- t.timer=setTimeout(()=>{
+ later(t,reduced()?0:Math.max(0,455-performance.now()+t.at),()=>{
   const el=t.el
+  const full=!reduced()
+  if(full)el.classList.add('af-scene')
   el.classList.add('af-done','af-'+r.tone)
   const target=el.querySelector('.af-target')
-  target.innerHTML=destination(r)+`<b>${safe(r.verdict)}</b>`
-  el.querySelector('strong').textContent=r.winner||[short(r.subject),r.verdict].filter(Boolean).join(' · ')
-  el.querySelector('span').textContent=r.detail||r.title
+  target.innerHTML=destination(r)+'<b>'+safe(r.verdict)+'</b>'
+  el.querySelector('.af-copy strong').textContent=r.winner||[short(r.subject),r.verdict].filter(Boolean).join(' · ')
+  el.querySelector('.af-copy span').textContent=r.detail||r.title
   if(el.showPopover){el.hidePopover();el.showPopover()}
-  if(!reduced()){
-   const seat=[...document.querySelectorAll('.rivals .line')].find(row=>r.who&&row.innerText.startsWith(short(r.who)))
-   seat?.animate([{backgroundColor:r.tone==='miss'?'#963f39':'#967747',translate:'-5px 0'},{backgroundColor:'transparent',translate:'0 0'}],{duration:1000})
-   const dx=target.offsetLeft-el.firstElementChild.offsetLeft
-   if(r.skill&&r.who!==r.hero)el.firstElementChild.animate([{transform:'none'},{transform:`translateX(${dx-34}px) rotate(9deg)`,offset:.36},{transform:'none'}],{duration:440})
-   for(let i=0;i<10;i++){
-    const p=document.createElement('i')
-    target.append(p)
-    p.animate([{transform:'none'},{transform:`rotate(${i*36}deg) translateX(${36+i%3*14}px)`,opacity:0}],{duration:430,delay:160,fill:'both'})
-   }
-  }
-  sound(r.tone==='miss'?117:205,.24)
-  t.timer=setTimeout(clear,2850)
- },reduced()?0:Math.max(0,460-performance.now()+t.at))
+  const hold=full?(r.shift?2750:1950):2600
+  later(t,hold,()=>{
+   if(full)el.animate([{opacity:1},{opacity:0}],{duration:240,fill:'forwards'})
+   later(t,full?240:0,clear)
+  })
+  if(full)respond(t,r)
+ })
 }
 function finish(t,next){
  if(!next){if(active===t)clear();return}
@@ -183,7 +270,7 @@ function finish(t,next){
 function receipt(v){
  const r=records.get(v)
  if(!r||mode===3)return ''
- return `<div class="af-receipt"><b>${safe(r.verdict)}</b><span>${safe([r.title,r.subject,r.detail].filter(Boolean).join(' · '))}</span><button type="button" data-af-replay>回放</button></div>`
+ return `<div class="af-receipt"><b>${safe(r.verdict)}</b><span>${safe([r.title,r.subject,r.detail,r.shift&&('全会'+(r.ratified?'实得':'预计')+' '+r.before+' → '+r.after+' 票')].filter(Boolean).join(' · '))}</span><button type="button" data-af-replay>回放</button></div>`
 }
 window.ActionFX={settings,begin,finish,receipt}
 })()
