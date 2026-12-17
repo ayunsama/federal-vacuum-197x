@@ -1374,6 +1374,14 @@ body.ui-focus-mode .rail{max-width:820px;margin:0 auto 10px}
 .entity-chip.ec-npc{border-bottom-color:#4b6f8a}
 .entity-chip.ec-aide{border-bottom-color:#7d6b56}
 .entity-chip.ec-dept,.entity-chip.ec-inst{border-bottom-color:#5a7f6c;font-weight:500}
+.entity-chip.ec-lore{border-bottom-color:#687e96;font-weight:500}
+.ec-quote-box{padding:11px 14px;border-radius:8px;background:linear-gradient(180deg,#292117,#1e1a15);border:1px solid #b58d52;border-left:4px solid #e0b467}
+.ec-quote-box .ec-qb-head{font-size:11px;color:#e7c27d;font-weight:700;letter-spacing:.04em;margin-bottom:6px}
+.ec-quote-box blockquote{margin:0 0 6px;padding:0;font-size:14px;line-height:1.65;color:#fff4df;font-style:italic}
+.ec-quote-box p{margin:0;font-size:12px;line-height:1.55;color:#d6cab6}
+.dg-tabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+.dg-tabs button{padding:6px 12px;border-radius:6px;border:1px solid #6b5d47;background:#1b2124;color:#d2c5b0;font-size:12px;cursor:pointer}
+.dg-tabs button.active{background:#8b3529;border-color:#b85545;color:#fff4e2;font-weight:700}
 .fo-inline-btn{display:inline-block;margin-left:6px;padding:2px 9px;border-radius:4px;border:1px solid #b59259;background:#2b261d;color:#f5d89e;font-size:12px;cursor:pointer}
 .fo-inline-btn:hover{background:#3a3224}
 .dept-guide-modal{color:#ece3d2}

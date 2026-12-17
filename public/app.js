@@ -38,7 +38,7 @@ async function task(fn){
  if(busy)return;busy=true;document.body.classList.add('busy');$('#notice').hidden=false;$('#notice').textContent='正在处理 · 请稍候'
  try{await fn()}catch(e){alert(e.message)}finally{busy=false;document.body.classList.remove('busy');$('#notice').hidden=true}
 }
-function modal(html){$('dialog section').innerHTML=html;$('dialog').showModal()}
+function modal(html){const d=$('dialog');$('dialog section').innerHTML=html;if(!d.open)d.showModal();d.scrollTop=0}
 function syncSceneBgm(){
  if(!window.FedBGM)return
  if(!g||!document.body.classList.contains('reading')){FedBGM.setScene('ambient');return}
@@ -1300,7 +1300,7 @@ function cabinet(){
    const sp=FedCouncil.DEPT_SPECS[d.id],n=d.holder,person=data.people.find(p=>p.姓名===n)
    if(!sp)return ''
    const tag=({native:'直接掌控 · 本职',concurrent:'直接掌控 · 兼任',ally:'盟友代管',vacant:'空缺'})[d.mode]||(g.pacts[n]?'政治同盟':g.seats[n]?.publicStance)
-   return `<article class="${d.holder===g.sd.主角.姓名?'cabOwned':''}" title="${esc(sp.perkLabel)}"><img src="${person?'img/'+person.id+'.png':sp.art}" alt=""><div><b>${esc(sp.name)}</b><br>${esc(n||'待任命')}<br><small>${esc(tag||'在任')}${d.loyalty!=null?' · 忠诚 '+esc(d.loyalty):''}</small></div>${d.grantedTurn?'<em>任命</em>':''}</article>`
+   return `<article class="${d.holder===g.sd.主角.姓名?'cabOwned':''}" style="cursor:pointer" onclick="openEntityCard('dept:${esc(d.id)}')" title="${esc(sp.perkLabel)}｜点击查看部门详细职能与主管档案"><img src="${person?'img/'+person.id+'.png':sp.art}" alt=""><div><b>${esc(sp.name)}</b><br>${esc(n||'待任命')}<br><small>${esc(tag||'在任')}${d.loyalty!=null?' · 忠诚 '+esc(d.loyalty):''}</small></div>${d.grantedTurn?'<em>任命</em>':''}</article>`
   }).join('')}</section>`
  }).join('')
  modal(`<div class="office cab"><small>第 ${g.turn} 轮　/　${esc(o.scenario)}${g.career?.shuffle?' · 随机局势':''} · 种子 ${esc(g.career?.seed||'旧档')}</small>
@@ -2187,11 +2187,12 @@ function buildEntityRegistry(){
  }
  add('chairman',{type:'chairman',key:'chairman',id:'chairman',name:'卡尔·维尔纳',short:'维尔纳',role:'北美社会主义联邦最高主席',shortRole:'最高主席',plain:'执掌联邦多年的最高领导人。他在任时压制七席制衡，其骤逝直接引爆七日权力真空与接班之争。'},['卡尔·维尔纳','维尔纳','老书记'])
  const pawnSpecs=g?.pawnSpecs||window.FedCouncil?.PAWN_SPECS||{}
+ const npcAvatarMap={'罗伯特·哈兰':'harlan','海伦·帕克':'parker','维克多·索科洛夫':'sokolov','塞缪尔·布鲁克斯':'brooks','戴安娜·克罗斯':'cross','奥托·韦伯':'weber'}
  for(const n of (data?.npc||[])){
   const full=n.name,short=full.split('·').at(-1),sp=pawnSpecs[full]||{}
   const key='npc:'+full
   const role=sp.role||n.role||'中枢配角'
-  add(key,{type:'npc',key,id:n.id,name:full,short,role,shortRole:role.split(/[·、/]/)[0].slice(0,6),instant:sp.instant||'',passive:sp.passive||'',plain:n.raw?String(n.raw).replace(/\s+/g,' ').slice(0,160):role},[full,short])
+  add(key,{type:'npc',key,id:npcAvatarMap[full]||n.id,name:full,short,role,shortRole:role.split(/[·、/]/)[0].slice(0,6),instant:sp.instant||'',passive:sp.passive||'',raw:n.raw||'',plain:n.raw?String(n.raw).replace(/\s+/g,' ').slice(0,160):role},[full,short])
  }
  for(const a of AIDE_ROLE_CATALOG){
   const key='aide:'+a.id
@@ -2206,6 +2207,9 @@ function buildEntityRegistry(){
  }
  for(const ins of INST_PLAIN_GUIDE){
   add(ins.key,{type:'inst',key:ins.key,name:ins.name,short:ins.name,role:ins.role,shortRole:'',plain:ins.plain},ins.aliases)
+ }
+ for(const term of (window.FedCodex?.WORLD_TERMS_GUIDE||[])){
+  add('lore:'+term.id,{type:'lore',key:'lore:'+term.id,loreId:term.id,cat:term.cat,name:term.name,short:term.name,role:term.cat+'词条 · '+term.short,shortRole:'',plain:term.detail,inGame:term.inGame},term.aliases||[term.name])
  }
  aliases.sort((a,b)=>b.text.length-a.text.length)
  return {map,aliases}
@@ -2255,22 +2259,33 @@ function openEntityCard(key,fallbackName='',fallbackId='',fallbackTier=''){
  let detailHtml='',actionsHtml=''
  if(info.type==='seat'){
   const isSelf=info.name===h.姓名
+  const pIdx=(data?.people||[]).findIndex(x=>x.姓名===info.name)
+  const prof=pIdx>=0?(window.FedCodex?.PRESIDIUM_PROFILES?.[pIdx]||{}):{}
+  const route=pIdx>=0?(window.FedCodex?.ROUTE_LABELS?.[pIdx]||''):''
   const mem=m[info.name],seat=g?.seats?.[info.name],ri=seatRoleInfo(info.name)
   const loc=isSelf?(w.地点||'一号官邸'):(seat?.location||'联邦大厦')
   const att=mem?Number(mem.对玩家态度??0):null
   const attCls=att==null?'':att>=15?'good':att<=-15?'bad':'mid'
   const statusTxt=isSelf?'当前由你扮演':(mem?.状态||'在任')+(g?.pacts?.[info.name]?' · 我方同盟':'')+(g?.restraints?.[info.name]?' · 受决议约束':'')
+  const relSummary=isSelf
+   ?'当前主角本人 · '+(route||'主席团核心')
+   :(g?.pacts?.[info.name]?'已与你缔结正式政治同盟，共同推进核心议案。':att>=25?'对你持友善合作态度，是当前可重点争取的同盟对象。':att<=-20?'与你的政治路线或利益冲突尖锐，极可能暗中串联阻击你。':'与你处于审慎试探与利益博弈阶段，取决于你开出的条件与筹码。')
+  const selfAudience=isSelf?(window.FedCodex?.LAST_AUDIENCES?.[g?.i]||null):null
   detailHtml=`<div class="ec-stats">
-   <span><b>职务部门</b>${esc(ri.label||info.role)}</span>
+   <span><b>职务与派系路线</b>${esc(ri.label||info.role)}${route?' · '+esc(route):''}</span>
    <span><b>当前所在</b>${esc(loc)}</span>
    <span><b>政治状态</b>${esc(statusTxt)}</span>
    ${att!=null?`<span><b>对你的态度</b><em class="ec-att ${attCls}">${att>0?'+':''}${att}（${esc(seat?.publicStance||mem.状态)}）</em></span>`:''}
-   ${mem?`<span><b>阴谋警觉</b>${esc(mem.阴谋进度||0)}% ｜ 威信 ${esc(mem.威信??50)}</span>`:''}
+   ${mem?`<span><b>阴谋警觉与威信</b>阴谋 ${esc(mem.阴谋进度||0)}% ｜ 威信 ${esc(mem.威信??50)}</span>`:''}
   </div>
-  <div class="ec-plain"><b>一句话看懂他管什么：</b>${esc(info.plain)}</div>
-  ${seat?.pressure?`<div class="ec-note"><b>近期政治诉求：</b>${esc(seat.pressure)}</div>`:''}`
+  <div class="ec-plain"><b>负责什么与实权筹码：</b>${esc(info.plain)}${prof.leverage?' '+esc(prof.leverage):''}</div>
+  <div class="ec-note"><b>与你的关系：</b>${esc(relSummary)}${seat?.pressure?' 近期核心诉求：'+esc(seat.pressure):''}</div>
+  ${prof.bio?`<div class="ec-note"><b>生平经历与由来：</b>${esc(prof.bio)}</div>`:''}
+  ${prof.werner?`<div class="ec-note"><b>与先主席卡尔·维尔纳的渊源：</b>${esc(prof.werner)}</div>`:''}
+  ${prof.tension?`<div class="ec-note"><b>核心矛盾与处事底色：</b>${esc(prof.tension)}</div>`:''}
+  ${selfAudience?`<div class="ec-quote-box"><div class="ec-qb-head">先主席卡尔·维尔纳生前最后一面 · ${esc(selfAudience.time)}</div><blockquote>${esc(selfAudience.quote)}</blockquote><p>${esc(selfAudience.memo)}</p></div>`:''}`
   const ownDeptSpec=Object.values(g?.deptSpecs||window.FedCouncil?.DEPT_SPECS||{}).find(d=>d.owner===info.name)
-  const deptJumpBtn=ownDeptSpec?`<button type="button" onclick="$('dialog').close();openEntityCard('dept:${esc(ownDeptSpec.id)}')">查看「${esc(ownDeptSpec.name)}」职能 →</button>`:''
+  const deptJumpBtn=ownDeptSpec?`<button type="button" onclick="openEntityCard('dept:${esc(ownDeptSpec.id)}')">查看「${esc(ownDeptSpec.name)}」职能 →</button>`:''
   if(!isSelf&&mem?.状态==='在任'&&!g?.end){
    actionsHtml=`<div class="ec-actions">
     <button type="button" onclick="$('dialog').close();openPrivateChat('${esc(info.name)}')">${ico('phone')}红机私聊（0 AP）</button>
@@ -2279,8 +2294,21 @@ function openEntityCard(key,fallbackName='',fallbackId='',fallbackTier=''){
     ${deptJumpBtn}
    </div>`
   }else if(deptJumpBtn){
-   actionsHtml=`<div class="ec-actions">${deptJumpBtn}</div>`
+   actionsHtml=`<div class="ec-actions">${deptJumpBtn}<button type="button" onclick="openEntityCard('chairman')">查看卡尔·维尔纳档案</button></div>`
   }
+ }else if(info.type==='chairman'){
+  const wd=window.FedCodex?.WERNER_DOSSIER||{}
+  const myProf=window.FedCodex?.PRESIDIUM_PROFILES?.[g?.i]||{}
+  const myAud=window.FedCodex?.LAST_AUDIENCES?.[g?.i]||null
+  detailHtml=`<div class="ec-stats">
+   <span><b>历史定位</b>${esc(wd.role||info.role)}</span>
+   <span><b>当前状态</b>${esc(g?.sd?.最高主席?.状态==='在任'?'在任统筹中枢（风暴前夜）':'已逝世 · 凌晨 03:17')}</span>
+  </div>
+  <div class="ec-plain"><b>生平由来：</b>${esc(wd.origin||info.plain)}</div>
+  ${wd.milestones?`<div class="ec-note"><b>执政二十八年关键大事：</b>${esc(wd.milestones)}</div>`:''}
+  ${myProf.werner?`<div class="ec-note"><b>生前与你的关系（${esc(h.姓名||'你')}）：</b>${esc(myProf.werner)}</div>`:''}
+  ${myAud?`<div class="ec-quote-box"><div class="ec-qb-head">生前最后一面对你说过的话 · ${esc(myAud.time)}</div><blockquote>${esc(myAud.quote)}</blockquote><p>${esc(myAud.memo)}</p></div>`:''}`
+  actionsHtml=`<div class="ec-actions"><button type="button" onclick="openDeptGuideModal('history')">查看联邦编年史与核心体制词典 →</button></div>`
  }else if(info.type==='dept'){
   const liveDept=g?.departments?.[info.deptId]
   const sp=g?.deptSpecs?.[info.deptId]||window.FedCouncil?.DEPT_SPECS?.[info.deptId]||{}
@@ -2296,25 +2324,33 @@ function openEntityCard(key,fallbackName='',fallbackId='',fallbackTier=''){
   <div class="ec-note"><b>在游戏里有什么用：</b>${esc(info.inGame)}</div>
   ${info.facilities?`<div class="ec-note"><b>关键要害与下属单位：</b>${esc(info.facilities)}</div>`:''}`
   if(liveDept?.holder&&liveDept.mode!=='vacant'){
-   actionsHtml=`<div class="ec-actions"><button type="button" onclick="$('dialog').close();openEntityCard('seat:${esc(liveDept.holder)}')">查看当前主管「${esc(liveDept.holder.split('·').at(-1))}」→</button><button type="button" onclick="$('dialog').close();openDeptGuideModal()">查看全部七大部门速查表</button></div>`
+   actionsHtml=`<div class="ec-actions"><button type="button" onclick="openEntityCard('seat:${esc(liveDept.holder)}')">查看当前主管「${esc(liveDept.holder.split('·').at(-1))}」→</button><button type="button" onclick="openDeptGuideModal('depts')">查看全部七大部门速查表</button></div>`
   }else{
-   actionsHtml=`<div class="ec-actions"><button type="button" onclick="$('dialog').close();openDeptGuideModal()">查看全部七大部门速查表</button></div>`
+   actionsHtml=`<div class="ec-actions"><button type="button" onclick="openDeptGuideModal('depts')">查看全部七大部门速查表</button></div>`
   }
- }else if(info.type==='inst'){
+ }else if(info.type==='inst'||info.type==='lore'){
   detailHtml=`<div class="ec-stats">
-   <span><b>机构/核心概念</b>${esc(info.role)}</span>
+   <span><b>词条分类</b>${esc(info.cat?info.cat+' · '+info.role:info.role)}</span>
   </div>
-  <div class="ec-plain"><b>通俗说明：</b>${esc(info.plain)}</div>`
-  actionsHtml=`<div class="ec-actions"><button type="button" onclick="$('dialog').close();openDeptGuideModal()">查看中枢七大部门职能速查表 →</button></div>`
+  <div class="ec-plain"><b>详细说明与历史由来：</b>${esc(info.plain)}</div>
+  ${info.inGame?`<div class="ec-note"><b>在游戏局势中的影响：</b>${esc(info.inGame)}</div>`:''}`
+  actionsHtml=`<div class="ec-actions"><button type="button" onclick="openDeptGuideModal('${info.cat==='地理'||info.cat==='境外'?'geo':'history'}')">打开联邦世界词典与七大部门手册 →</button></div>`
  }else if(info.type==='npc'){
   const recruited=!!g?.recruitedPawns?.[info.name]
+  const pl=window.FedCodex?.PAWN_LORE?.[info.name]||{}
+  const rawFields=Object.fromEntries([...String(info.raw||'').matchAll(/\[([^|\]]+)\|([^\]]+)\]/g)].map(([,k,v])=>[k.trim(),v.trim()]))
   detailHtml=`<div class="ec-stats">
-   <span><b>中枢职务</b>${esc(info.role)}</span>
+   <span><b>身份职务</b>${esc(info.role)}</span>
+   <span><b>初始依附阵营</b>${esc(rawFields['依附']||'中枢实务系统')}</span>
    <span><b>棋子状态</b><em class="ec-att ${recruited?'good':'mid'}">${recruited?'✓ 已被你收编效力':'尚未收编（可接触拉拢）'}</em></span>
+   ${rawFields['操控']?`<span><b>接触难度</b>${esc(rawFields['操控'])}</span>`:''}
   </div>
+  <div class="ec-plain"><b>负责什么：</b>${esc(pl.duty||info.plain)}</div>
+  ${pl.origin?`<div class="ec-note"><b>经历与由来：</b>${esc(pl.origin)}</div>`:''}
+  ${pl.relation?`<div class="ec-note"><b>跟你的关系与拉拢思路：</b>${esc(pl.relation)}</div>`:''}
+  ${rawFields['筹码']?`<div class="ec-note"><b>手中核心筹码：</b>${esc(rawFields['筹码'])}${rawFields['弱点']?' ｜ 弱点：'+esc(rawFields['弱点']):''}</div>`:''}
   ${info.instant?`<div class="ec-plain"><b>收编即时收益：</b>${esc(info.instant)}</div>`:''}
-  ${info.passive?`<div class="ec-note"><b>长期在位光环：</b>${esc(info.passive)}</div>`:''}
-  ${!info.instant&&!info.passive?`<div class="ec-plain">${esc(info.plain)}</div>`:''}`
+  ${info.passive?`<div class="ec-note"><b>长期在位光环：</b>${esc(info.passive)}</div>`:''}`
   if(!recruited&&!g?.end){
    actionsHtml=`<div class="ec-actions">
     <button type="button" class="red" onclick="$('dialog').close();focusPickNpcAction('${esc(info.name)}')">立即前往接触收编（1 AP）→</button>
@@ -2323,12 +2359,12 @@ function openEntityCard(key,fallbackName='',fallbackId='',fallbackTier=''){
  }else{
   detailHtml=`<div class="ec-stats">
    <span><b>身份归属</b>${esc(info.role)}</span>
-   <span><b>角色定位</b>${info.type==='chairman'?'联邦最高领袖':'中枢实务副手 / 幕僚'}</span>
+   <span><b>角色定位</b>中枢实务副手 / 幕僚</span>
   </div>
   <div class="ec-plain"><b>职责说明：</b>${esc(info.plain)}</div>`
  }
  modal(`<div class="entity-modal">
-  <div class="ec-head">${avatarHtml}<div><div class="ec-tag">${info.type==='seat'?'主席团核心成员':info.type==='npc'?'中枢实权配角 / 副手':info.type==='dept'?'联邦中枢七大部门职能':info.type==='inst'?'联邦中枢核心机构':info.type==='chairman'?'最高主席档案':'中枢部门副手 / 幕僚'}</div><h3>${esc(info.name)}</h3><small>${esc(info.role)}</small></div></div>
+  <div class="ec-head">${avatarHtml}<div><div class="ec-tag">${info.type==='seat'?'主席团核心成员':info.type==='npc'?'中枢实权棋子 / 副手':info.type==='dept'?'联邦中枢七大部门职能':info.type==='lore'?'联邦世界书词条':info.type==='inst'?'联邦中枢核心机构':info.type==='chairman'?'最高主席绝密档案':'中枢部门副手 / 幕僚'}</div><h3>${esc(info.name)}</h3><small>${esc(info.role)}</small></div></div>
   ${detailHtml}${actionsHtml}
  </div>`)
 }
@@ -2349,24 +2385,40 @@ window.focusPickNpcAction=function(npcName){
  $('#choice')?.scrollIntoView({behavior:'smooth',block:'center'})
  $('#text')?.focus()
 }
-window.openDeptGuideModal=function(){
+window.openDeptGuideModal=function(activeTab='depts'){
  const specs=g?.deptSpecs||window.FedCouncil?.DEPT_SPECS||{}
+ const terms=window.FedCodex?.WORLD_TERMS_GUIDE||[]
  const cards=Object.values(DEPT_PLAIN_GUIDE).map(d=>{
   const live=g?.departments?.[d.id],sp=specs[d.id]||{}
   const holder=live?.mode==='vacant'?'职位空缺':(live?.holder||sp.owner||'待定')
   const isMine=holder===g?.sd?.主角?.姓名
-  return `<div class="dg-card ${isMine?'is-mine':''}" onclick="$('dialog').close();openEntityCard('dept:${esc(d.id)}')">
+  return `<div class="dg-card ${isMine?'is-mine':''}" onclick="openEntityCard('dept:${esc(d.id)}')">
    <div class="dg-head">${sp.art?`<img src="${esc(sp.art)}" alt="" onerror="this.style.display='none'">`:''}<div><div class="between"><b>${esc(d.name)}</b><span class="dg-tag">${esc(d.shortTag)}</span></div><small>当前主管：${esc(holder)}${isMine?'（你的本职/兼任）':''}</small></div></div>
    <p><b>管什么：</b>${esc(d.duty)}</p>
    <p class="dg-game"><b>怎么用：</b>${esc(sp.perkLabel?sp.perkLabel+'。':'')}${esc(d.inGame)}</p>
   </div>`
  }).join('')
- const insts=INST_PLAIN_GUIDE.map(x=>`<div class="dg-inst"><b>${esc(x.name)} · <small>${esc(x.role)}</small></b><p>${esc(x.plain)}</p></div>`).join('')
+ const geoTerms=terms.filter(t=>t.cat==='地理'||t.cat==='境外')
+ const histTerms=terms.filter(t=>t.cat==='历史'||t.cat==='体制')
+ const renderTermCards=list=>list.map(t=>`<div class="dg-card" onclick="openEntityCard('lore:${esc(t.id)}')">
+  <div class="between"><b>${esc(t.name)}</b><span class="dg-tag">${esc(t.cat)}</span></div>
+  <p><b>概况：</b>${esc(t.detail)}</p>
+  <p class="dg-game"><b>局势影响：</b>${esc(t.inGame)}</p>
+ </div>`).join('')
+ const insts=INST_PLAIN_GUIDE.map(x=>`<div class="dg-inst" style="cursor:pointer" onclick="openEntityCard('${esc(x.key)}')"><b>${esc(x.name)} · <small>${esc(x.role)}</small></b><p>${esc(x.plain)}</p></div>`).join('')
+ const tabBody=activeTab==='geo'
+  ? `<div class="dg-grid">${renderTermCards(geoTerms)}</div>`
+  : activeTab==='history'
+  ? `<div class="dg-inst" style="margin-bottom:10px;cursor:pointer;border-color:#b89256" onclick="openEntityCard('chairman')"><b>卡尔·维尔纳 · <small>先主席绝密档案（点击查看他生前与你的关系及最后一面原话 →）</small></b><p>${esc(window.FedCodex?.WERNER_DOSSIER?.origin||'')}</p></div><div class="dg-grid">${renderTermCards(histTerms)}</div><div class="meta" style="margin:14px 0 6px">四个必懂的核心政治机构</div><div class="dg-inst-grid">${insts}</div>`
+  : `<div class="dg-grid">${cards}</div><div class="meta" style="margin:14px 0 6px">四个必懂的核心政治机构</div><div class="dg-inst-grid">${insts}</div>`
  modal(`<div class="dept-guide-modal">
-  <div class="between" style="margin-bottom:10px"><div><small>联邦体制 1 分钟看懂</small><h3 style="margin:2px 0">中枢七大部门与核心机构职能手册</h3></div></div>
-  <div class="dg-grid">${cards}</div>
-  <div class="meta" style="margin:14px 0 6px">四个必懂的核心政治机构</div>
-  <div class="dg-inst-grid">${insts}</div>
+  <div class="between" style="margin-bottom:10px"><div><small>联邦体制与世界书速查</small><h3 style="margin:2px 0">中枢七大部门、加盟共和国与世界词典</h3></div></div>
+  <div class="dg-tabs">
+   <button type="button" class="${activeTab==='depts'?'active':''}" onclick="openDeptGuideModal('depts')">中枢七大部门</button>
+   <button type="button" class="${activeTab==='geo'?'active':''}" onclick="openDeptGuideModal('geo')">四大共和国与境外势力</button>
+   <button type="button" class="${activeTab==='history'?'active':''}" onclick="openDeptGuideModal('history')">大坍塌·历史与核心词典</button>
+  </div>
+  ${tabBody}
  </div>`)
 }
 window.openFocusOverview=function(){
@@ -2376,7 +2428,7 @@ window.openFocusOverview=function(){
  const seatsHtml=Object.entries(m).map(([n,a])=>{
   const seat=g.seats?.[n],ri=seatRoleInfo(n),pd=SEAT_PLAIN_POWER[n]||{}
   const att=Number(a.对玩家态度??0)
-  return `<div class="fo-seat-card" onclick="$('dialog').close();openEntityCard('seat:${esc(n)}')">
+  return `<div class="fo-seat-card" onclick="openEntityCard('seat:${esc(n)}')">
    <div class="between"><b>${esc(n.split('·').at(-1))} · <small>${esc(ri.deptShort||pd.shortRole||'')}</small></b><span class="ec-att ${att>=15?'good':att<=-15?'bad':'mid'}">态度 ${att>0?'+':''}${att}</span></div>
    <div class="fo-seat-meta">${esc(seat?.location||'联邦大厦')} · ${esc(seat?.publicStance||a.状态)} · 阴谋 ${esc(a.阴谋进度||0)}%</div>
    <p>${esc(pd.plain||'')}</p>
@@ -2393,19 +2445,21 @@ window.openFocusOverview=function(){
    <div><span>局势紧张度</span><b>${esc(w.局势紧张度)}/100</b></div>
   </div>
   <div class="fo-shortcuts">
-   <button type="button" onclick="$('dialog').close();meeting()">${ico('council')}主席团会议厅</button>
-   <button type="button" onclick="$('dialog').close();$('#map')?.click()">${ico('map')}联邦地图</button>
-   <button type="button" onclick="$('dialog').close();network()">${ico('relations')}人物关系网</button>
-   <button type="button" onclick="$('dialog').close();vault()">${ico('dossier')}机密档案库</button>
-   <button type="button" onclick="$('dialog').close();briefing()">${ico('briefing')}中央简报</button>
-   <button type="button" onclick="$('dialog').close();openWargameMap()">${ico('compass')}首都军推</button>
-   <button type="button" onclick="$('dialog').close();cabinet()">${ico('seal')}权力架构</button>
+   <button type="button" onclick="meeting()">${ico('council')}主席团会议厅</button>
+   <button type="button" onclick="$('#map')?.click()">${ico('map')}联邦地图</button>
+   <button type="button" onclick="network()">${ico('relations')}人物关系网</button>
+   <button type="button" onclick="vault()">${ico('dossier')}机密档案库</button>
+   <button type="button" onclick="bulletin()">${ico('press')}中央简报</button>
+   <button type="button" onclick="combatPanel()">${ico('lock')}战术交锋</button>
+   <button type="button" onclick="wargamePanel()">${ico('compass')}首都军推</button>
+   <button type="button" onclick="cabinet()">${ico('seal')}权力架构</button>
+   <button type="button" onclick="openDeptGuideModal('depts')">${ico('archive')}部门与世界词典</button>
   </div>
   <div class="meta" style="margin:12px 0 6px">中枢七大核心部门职能速查（点击看该部门管什么、归谁管、有何实权）</div>
   <div class="fo-npc-chips">${Object.values(DEPT_PLAIN_GUIDE).map(d=>{
    const live=g.departments?.[d.id],holder=live?.mode==='vacant'?'空缺':(live?.holder||window.FedCouncil?.DEPT_SPECS?.[d.id]?.owner||'').split('·').at(-1)
    const isMine=live?.holder===h.姓名
-   return `<button type="button" class="fo-npc-chip ${isMine?'recruited':''}" onclick="$('dialog').close();openEntityCard('dept:${esc(d.id)}')"><b>${esc(d.name)}</b><small>${esc(d.shortTag)} · ${esc(holder)}</small></button>`
+   return `<button type="button" class="fo-npc-chip ${isMine?'recruited':''}" onclick="openEntityCard('dept:${esc(d.id)}')"><b>${esc(d.name)}</b><small>${esc(d.shortTag)} · ${esc(holder)}</small></button>`
   }).join('')}</div>
   <div class="meta" style="margin:12px 0 6px">主席团其余六席（点击任意一位查看实权与快捷互动）</div>
   <div class="fo-seat-grid">${seatsHtml}</div>
@@ -2413,7 +2467,7 @@ window.openFocusOverview=function(){
   <div class="fo-npc-chips">${pawns.map(n=>{
    const rec=!!g.recruitedPawns?.[n.name]
    const role=(g.pawnSpecs?.[n.name]?.role||n.role||'').split(/[·、/]/)[0]
-   return `<button type="button" class="fo-npc-chip ${rec?'recruited':''}" onclick="$('dialog').close();openEntityCard('npc:${esc(n.name)}')"><b>${esc(n.name.split('·').at(-1))}</b><small>${esc(role)}${rec?' · 已收编':''}</small></button>`
+   return `<button type="button" class="fo-npc-chip ${rec?'recruited':''}" onclick="openEntityCard('npc:${esc(n.name)}')"><b>${esc(n.name.split('·').at(-1))}</b><small>${esc(role)}${rec?' · 已收编':''}</small></button>`
   }).join('')}</div>
  </div>`)
 }
