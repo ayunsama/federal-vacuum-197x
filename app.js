@@ -1243,7 +1243,7 @@ function stampSvg(kind){
 }
 function clientVersion(){
  const host={'web-static':'网页端','exe-standalone':'单文件 EXE','node-local':'本地 Node.js 服务'}
- return 'UI 2026.12.18-W · '+(host[data.hostMode]||'未知运行方式')
+ return 'UI 2026.12.18-X · '+(host[data.hostMode]||'未知运行方式')
 }
 function campaignSetup(){
  return `<div class="cabSetup">${field('开局剧本',sel('scenario',FedCouncil.scenarios.map(([n],i)=>[String(i),n])))}<small id="scenarioBrief"></small>
@@ -2094,6 +2094,9 @@ function resolveStaffPortrait(id,name){
 }
 function openingBrief(a){
  if(!a)return ''
+ // 前夜尚未启动治丧倒计时，旧存档也没有普通剧本的 facts。
+ if(a.day===0 && a.hours==null)return '<section class="openingBrief"><small>'+esc(a.seat)+'　·　风暴前夜</small><div><span>最高主席　<b>卡尔·维尔纳在任</b></span><span>召见地点　<b>一号官邸</b></span></div></section>'
+ if(!Array.isArray(a.facts)||a.facts.length<4)return ''
  const [first,x,second,y]=a.facts
  return '<section class="openingBrief"><small>'+esc(a.seat)+'　·　第 '+esc(a.day)+' 天　·　余 '+esc(a.hours)+' 小时</small><div><span>'+esc(first)+'　<b>'+esc(x)+'</b></span><span>'+esc(second)+'　<b>'+esc(y)+'</b></span></div><small>'+esc(a.source)+'</small></section>'
 }
