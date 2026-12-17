@@ -19,8 +19,6 @@
 .af-miss{--ink:#f08b75}
 .af-target b{position:absolute;bottom:1px;right:-6px;transform:rotate(-10deg);white-space:nowrap;padding:3px 6px;border:3px double currentColor;background:#251715ee;color:var(--ink);font:900 17px/1 serif;animation:af-stamp .32s .14s both}
 .af-target i{position:absolute;width:3px;height:3px;background:var(--ink);opacity:1}
-.af-hit .af-target{animation:af-impact .36s .14s}
-.af-miss .af-target{animation:af-dodge .42s}
 .af-quiet *{animation:none!important}
 .af-receipt{display:flex;align-items:center;gap:10px;padding:6px 0;border-block:1px solid #90764b55;font:14px/1.5 system-ui;color:#53412c;margin-bottom:12px}
 .af-receipt b{border:3px double currentColor;padding:1px 6px;color:#843d30;white-space:nowrap}
@@ -28,7 +26,52 @@
 .af-receipt button{font-size:12px;padding:4px 8px;white-space:nowrap}
 @keyframes af-wire{from{background-position:-75%}to{background-position:175%}}
 @keyframes af-stamp{from{transform:scale(2) rotate(-19deg);opacity:0}65%{transform:scale(.88) rotate(-10deg)}}
-@keyframes af-impact{25%{translate:6px 1px;filter:brightness(2)}55%{translate:-4px 0}}
-@keyframes af-dodge{45%{translate:9px -6px;rotate:7deg;opacity:.5}}
 @media(max-width:480px){.af-stage{grid-template-columns:44px minmax(0,1fr) 48px;gap:9px;padding:8px 10px}.af-source,.af-target{height:54px}.af-copy strong{font-size:15px}.af-target b{font-size:14px}}
 .af-stage img.af-icon{width:32px;height:32px;margin:6px auto auto;object-fit:contain}
+
+/* Central action tableau. Long model waits return to the compact telegraph. */
+.af-stage.af-scene{
+ --card:clamp(76px,17vw,146px);--contact:180ms;
+ top:43%;transform:translateY(-50%);width:min(680px,93vw);
+ grid-template-columns:var(--card) minmax(0,1fr) var(--card);
+ padding:clamp(10px,2vw,24px);gap:clamp(8px,2vw,22px);
+ background:radial-gradient(ellipse at 12% 0%,#6c4c2d66,transparent 65%),linear-gradient(115deg,#201e1a,#10161b 72%,#24262b);
+ box-shadow:0 20px 52px #000b,inset 0 0 0 5px #15171a,inset 0 0 0 6px #c5a36a55;
+}
+.af-scene::backdrop{background:radial-gradient(ellipse,#0b0d1033,#03050878);animation:af-in .18s both}
+.af-scene .af-source,.af-scene .af-target{height:calc(var(--card)*1.37);border:2px solid #bd9b62;box-shadow:0 7px 16px #000a,inset 0 0 0 3px #241e19}
+.af-scene .af-target{animation:af-present .35s both}
+.af-scene .af-source img.fv-plate{object-fit:contain;background:#12120f}
+.af-scene .af-copy{text-align:center}
+.af-scene .af-copy>*{white-space:normal;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+.af-scene .af-copy small{font-size:clamp(12px,1.42vw,15px);padding-bottom:9px;letter-spacing:.08em;border-bottom:1px solid #b59a6366}
+.af-scene .af-copy strong{font-size:clamp(18px,2.3vw,28px);line-height:1.35;padding:10px 0;color:#fff0d1}
+.af-scene .af-copy span{font-size:clamp(12px,1.5vw,16px);color:#e0d2b9;-webkit-line-clamp:3}
+.af-scene.af-done .af-copy strong,.af-scene.af-done .af-copy span,.af-scene .af-mood{animation:af-in .23s var(--contact) both}
+.af-scene .af-target b{font-size:clamp(17px,2.3vw,27px);border-width:4px;padding:6px 9px;bottom:5%;right:-7%;animation:af-stamp .32s var(--contact) both;z-index:1}
+.af-scene .af-target i{width:7px;height:2px}
+.af-scene img.af-icon{width:55%;height:55%;margin:18% auto auto}
+.af-document{position:absolute;inset:0;overflow:hidden;background:repeating-linear-gradient(transparent 0 9%,#57381824 9% 9.6%),linear-gradient(120deg,#fff3d7,#d1b584);color:#4b3320;text-align:center;box-shadow:inset 0 0 12px #7e562666}
+.af-scene .af-document{animation:af-unfold .4s both}
+.af-document em,.af-document strong{display:block;margin:10% 4% 0;font:700 clamp(10px,1.4vw,16px)/1.35 serif}
+.af-document em{color:#913d2b;border-bottom:2px solid;font-size:clamp(10px,1.25vw,13px)}
+.af-document svg{position:absolute;inset:auto 5% 6%;width:90%;fill:none;stroke:#283649;stroke-width:2.5;stroke-dasharray:1;stroke-dashoffset:1}
+.af-done .af-document path{animation:af-sign .43s both}
+.af-document i{position:absolute;left:4%;bottom:9%;width:6%;height:50%;transform:rotate(32deg);transform-origin:bottom;background:linear-gradient(#b28c3d 5%,#1b1918 5% 24%,#dda756 24% 30%,#151512 30% 85%,#e0bb68 85%);clip-path:polygon(0 0,100% 0,100% 86%,50% 100%,0 86%);opacity:0}
+.af-done .af-document i{animation:af-pen .45s both}
+.af-votes{position:absolute;inset:calc(100% + 6px) 5% auto;display:flex;align-items:center;gap:10px;background:#171d21fa;color:#f2d5a1;border:1px solid #84693f;padding:10px;font-size:13px;animation:af-in .2s both}
+.af-votes div{flex:1;height:6px;background:#514839}
+.af-votes i{display:block;height:100%;background:#e4c083}
+.af-ballot{position:absolute;left:0;top:0;width:18px;height:13px;background:linear-gradient(#ead6ac 30%,#a43c2d 30% 46%,#ead6ac 46%);box-shadow:0 1px 5px black;z-index:3}
+@keyframes af-present{from{opacity:0;transform:perspective(500px) rotateY(-40deg)}}
+@keyframes af-in{from{opacity:0}to{opacity:1}}
+@keyframes af-unfold{from{transform:perspective(500px) rotateX(80deg);transform-origin:top}}
+@keyframes af-sign{to{stroke-dashoffset:0}}
+@keyframes af-pen{0%{opacity:1;left:7%}32%{bottom:22%}55%{bottom:12%}84%{opacity:1;left:78%;bottom:18%}100%{left:88%;bottom:21%;opacity:0}}
+@media(max-width:520px){
+ .af-stage.af-scene{--card:21vw;padding:10px;gap:8px}
+ .af-scene .af-copy small{padding-bottom:4px;letter-spacing:0}
+ .af-scene .af-copy strong{font-size:16px;padding:5px 0}
+ .af-scene .af-target b{font-size:15px;padding:3px}
+}
+@media(max-height:480px){.af-stage.af-scene{--card:72px;padding:10px;top:40%;width:min(520px,94vw)}}

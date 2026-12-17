@@ -21,7 +21,7 @@ const source = fs.readFileSync(__dirname+'/public/app.js','utf8')
 const box = {}
 const context = {window:globalThis, esc:String, g:{sd:{主角:actors[2]}}, $:()=>box, document:{querySelectorAll:()=>[]}}
 vm.runInNewContext(source.slice(source.indexOf('function buildSkillInspectorHtml'),source.indexOf('function status()'))+
-  source.slice(source.indexOf('function guideBanner()'),source.indexOf('function formatArchiveBody')),context)
+  source.slice(source.indexOf('function plenumEstimate(g)'),source.indexOf('function formatArchiveBody')),context)
 assert.match(context.guideBanner(),/调查老书记之死[\s\S]*获得主席团授权[\s\S]*获得61票过半上位/)
 const deck = context.renderHeroSkillCards(actors[2])
 for (let i=0;i<3;i++) assert.ok(deck.includes('web/horn'+i+'.webp'))
