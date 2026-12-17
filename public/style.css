@@ -436,6 +436,8 @@ dialog:has(.tut-shell) section{height:100%;display:flex;flex-direction:column}
 .pc-tab img{width:28px;height:28px;border-radius:50%;object-fit:cover;border:1px solid #d4b27444}
 .pc-tab.active{background:#231b18;border-color:var(--gold);color:#f5dfb0}
 .pc-tab.off{opacity:.42}
+.pc-tab-dept{font-size:9.5px;line-height:1.15;color:#8f9aa0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.pc-tab.active .pc-tab-dept{color:#d4b274}
 .pc-tab .dot.here{position:absolute;top:4px;left:4px;width:6px;height:6px;border-radius:50%;background:#5ca984}
 .pc-tab em{position:absolute;top:2px;right:3px;font:700 9.5px Consolas,monospace;padding:0 4px;background:#ad3b30;color:#fff;border-radius:8px;line-height:1.4}
 .pc-profile{display:flex;gap:10px;align-items:center;padding:10px 14px;background:#141a1e;border-bottom:1px solid #ffffff14}
@@ -443,6 +445,7 @@ dialog:has(.tut-shell) section{height:100%;display:flex;flex-direction:column}
 .pc-prof-body{min-width:0;flex:1}
 .pc-prof-top{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
 .pc-prof-top b{font:700 13.5px var(--serif);color:#f0dec0}
+.pc-prof-role{font-size:11.5px;color:#d4b274;margin-top:2px;line-height:1.35}
 .pc-via{font:10.5px Consolas,monospace;padding:1px 6px;border-radius:2px}
 .pc-via.here{background:#193528;border:1px solid #49b37c55;color:#9de8c2}
 .pc-via.wire{background:#341917;border:1px solid #ad3b3066;color:#f1b4aa}
