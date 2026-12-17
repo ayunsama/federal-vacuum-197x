@@ -82,6 +82,7 @@
       if (e.allied && e.alliedUntil && curTurn >= e.alliedUntil) {
         e.allied = false
         e.alliedUntil = null
+        e.covert = false
         e.publicNote = '原有盟约期满，双方暂缓联合行动'
       }
     }
@@ -101,7 +102,7 @@
         e.publicNote = n.split('·').at(-1) + '与' + b.split('·').at(-1) + '达成临时同盟（有效期至第' + e.alliedUntil + '行动轮）'
         detail = '缔结限时盟约，下次表决相互影响'; visibility = 'public'
       } else if (action === '背叛') {
-        e.allied = false; e.alliedUntil = null; e.debt = null; e.debtReason = ''; e.trust = -45
+        e.covert = false; e.allied = false; e.alliedUntil = null; e.debt = null; e.debtReason = ''; e.trust = -45
         plot(v, -15); plot(a, 6)
         e.publicNote = '盟约破裂，双方在走廊与会议室公然翻脸'
         e.betrayalEvidence = {
@@ -164,12 +165,13 @@
       const history = e.history.filter(x => x.known)
       const rumors = e.history.filter(x => !x.known && x.rumored)
       const isActive = active(g, e)
-      const state = !isActive ? '离任' : e.allied ? '结盟' : history.at(-1)?.action || (e.rumorRevealed || rumors.length ? '流言' : '未明')
-      const layer = !isActive ? '离任' : e.allied || history.some(x => x.layer === 'public') ? '公开关系' : history.length ? '已知秘密' : (e.rumorRevealed || rumors.length) ? '流言关系' : '绝密未明'
+      const visibleAlliance=e.allied&&!e.covert
+      const state = !isActive ? '离任' : visibleAlliance ? '结盟' : history.at(-1)?.action || (e.rumorRevealed || rumors.length ? '流言' : '未明')
+      const layer = !isActive ? '离任' : visibleAlliance || history.some(x => x.layer === 'public') ? '公开关系' : history.length ? '已知秘密' : (e.rumorRevealed || rumors.length) ? '流言关系' : '绝密未明'
       const debtVisible = history.some(x => x.action === '交易') ? e.debt : null
       return {
         a: e.a, b: e.b, state, layer,
-        alliedUntil: e.allied ? e.alliedUntil : null,
+        alliedUntil: visibleAlliance ? e.alliedUntil : null,
         publicNote: e.publicNote,
         rumor: (e.rumorRevealed || rumors.length || history.length) ? e.rumorNote : '尚无可靠流言，需派人调查',
         resourceExchange: history.length ? e.resourceExchange : '需调查后确认双方资源筹码',
@@ -184,6 +186,7 @@
     let k = 0
     for (const e of g.links) {
       if ([e.a, e.b].includes(n)) {
+        if(e.covert&&e.allied){e.covert=false;e.publicNote='调查证实双方有秘密盟约';k++}
         e.rumorRevealed = true
         for (const x of e.history) {
           if (!x.known) { x.known = true; x.layer = 'secret'; k++ }

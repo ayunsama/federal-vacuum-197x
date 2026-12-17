@@ -614,6 +614,8 @@
       if(Array.isArray(chronology))payload.客观事件编年_不可篡改=chronology.slice(-10)
       const w=g.sd.世界状态
       payload.连续性={
+        当前政治地位:council.careerReport(g).title,政治纲领:council.goals[g.i],开局背景:council.scenarios[g.career?.scenario||0][1],
+        叙事要求:'根据当前职权、盟约和人物立场调整称谓与请示方式，政治地位不赋予额外权限。不得擅自揭示秘密联络人。',
         最新交通批示:a.trail.filter(x=>/路障|设卡|通行|改道/.test(x)).at(-1),
         地点:w.地点,上次行踪:a.moves?.at(-1),会议方式:c.meeting,
         待签批:g.pendingDispatch?.title,道路受阻:obstruction(g),避免重复:a.motifs,
@@ -725,6 +727,7 @@
     }
 
     function start(b) {
+      if(+b.scenario===6)b={...b,late:true,mystery:false}
       const base = starts.find(a => a.i === b.i && a.late === !!b.late && a.mode === b.mode)
       check(base, '无效开局')
       const { sd, text } = structuredClone(base), h = sd.主角
@@ -740,7 +743,14 @@
       if (b.hard) for (const m of Object.values(sd.主席团成员)) m.阴谋进度 += 10
       const opening = text.replaceAll('CUSTOMNAME', () => h.姓名).replaceAll('CUSTOMBIO', () => h.简介)
       const cg = opening.match(/cg="(\w+)"/)?.[1] || (b.late ? 'federal_hall' : ['werner_death', 'werner_death', 'guards_base', 'werner_death', 'broadcast_tower', 'guards_base', 'federal_hall'][b.i])
-      return { sd, ...(b.mystery===true?{caseKey:rand(caseFiles.length)}:{}), i: b.i, turn: 0, auth: false, ratified: false, minds: {}, memory: '', log: [{ title: '入局 · ' + h.姓名, time: sd.世界状态.时刻, cg, ...parse(opening) }] }
+      const id=uuid(),seed=String(b.seed||'').trim().slice(0,40)||id.slice(0,12)
+      const intro=+b.scenario===6?'国丧第六天，中央全会即将召开。你尚未取得主席团授权，距国丧结束仅剩四十八小时。':opening
+      const game={ sd, i: b.i, turn: 0, auth: false, ratified: false, minds: {}, memory: '', log: [{ title: '入局 · ' + h.姓名, time: sd.世界状态.时刻, cg, ...parse(intro) }] }
+      council.setupCampaign(game,names,{...b,caseCount:caseFiles.length},seed,id)
+      if(+b.scenario===6){
+        game.log[0].options=['召集主席团商议授权','游说委员争取支持','联络各代表团核对票数']
+      }
+      return game
     }
 
     function view(g) {
@@ -770,7 +780,7 @@
       }
       council.sanitizeArchiveTitles(g)
       return {
-        ...g, blockedRoute:obstruction(g), caseKey: undefined, caseEnabled: g.caseKey!=null,
+        ...g, mole:undefined, office:council.careerReport(g), blockedRoute:obstruction(g), caseKey: undefined, caseEnabled: g.caseKey!=null,
         links: factions.publicLinks(g),
         seats,
         schedule: council.getSchedule(g),
@@ -917,6 +927,8 @@
           b={...b,kind:'休整',text:mode+'参会，等待通行。'}
         }
       }
+      council.ensure(g,names)
+      const before=council.auditSnapshot(g)
       const result=await resolveTurn(g,b,{...c,metrics,meeting:mode==='委托'?'委托'+b.who+'代读':mode})
       const v=result.log.at(-1)
       if(result.story?.hold&&result.sd.世界状态.治丧倒计时小时<=result.story.hold.until){
@@ -924,6 +936,10 @@
         result.story.hold=null
       }
       if(metrics.calls)v.modelUsage=metrics
+      if(result.career && Object.values(result.sd.战区||{}).some(n=>council.isPlayerWarOwner(n?.归属)))result.career.captured=true
+      const after=council.auditSnapshot(result)
+      v.audit=Object.keys(after).filter(k=>before[k]!==after[k]).map(k=>[k,before[k],after[k]])
+      v.publicNews=(result.links||[]).flatMap(l=>l.history||[]).filter(x=>x.turn===result.turn&&x.known&&x.layer==='public').map(x=>x.n+'与'+x.b+' · '+x.action)
       recordTurn(result,b)
       return result
     }
@@ -1534,6 +1550,13 @@
           if (roll('机密')) {
             const weberOn = !!g.recruitedPawns?.['奥托·韦伯']
             m[who].阴谋进度 = Math.max(0, m[who].阴谋进度 - (weberOn ? 28 : 22))
+            if(g.mole===who){
+              delete g.mole
+              g.career.exposed=who
+              s.境外态势.西欧金融渗透=Math.max(0,s.境外态势.西欧金融渗透-20)
+              h.机密档案库['境外联络密电']={目标:who,可信度:95,已核验:true,已使用:false,已销毁:false,摘要:'查获与境外联络员的双向电报。',来源:'反间调查',状态:'在库'}
+              receipts.push('境外联络网已查明 · '+who+'，西欧金融渗透 −20。')
+            }
             const got = council.createInvestigationDossier(g, who, rand)
             const hits = factions.investigate(g, who)
             receipts.push('取得《' + got.key + '》（归入「' + got.chain + '」' + (got.possiblyFake ? ' · 来源存疑建议先核验' : '') + '），压制阴谋' + (weberOn ? '（韦伯深挖加持 −28）' : '') + '。查获秘密往来 ' + hits + ' 条')
@@ -1729,6 +1752,7 @@
             receipts.push('【白鹰干涉军出击】潜伏华盛顿的「' + council.WHITE_EAGLE_UNIT + '（约' + (we.headcount || 380) + '人）」乔装破门切入，军推攻力额外 +' + weBonus + '（通敌留痕 +10、罗斯战备 +4）！')
           }
           run('@wargame(节点=' + nodeInfo.name + ',攻方=' + atkNameArg + ',守方=' + targetDefName + ',方式=' + b.method + ',攻力=' + Math.round(9 + pr.军警控制 / 12 + pawnWar.bonus + weBonus + totalAssistBonus) + ',守力=' + nodeInfo.def + ',地形=' + nodeInfo.terrain + ')')
+          if(g.career&&council.isPlayerWarOwner(s.战区[nodeInfo.name]?.归属))g.career.captured=true
           break
         }
         case '自由行动': {
@@ -2173,7 +2197,7 @@
               ? '【多模型对称对抗模式已启用】你此刻拥有与主角对等的 3 点 AP、独立合法性、政治资本、军警控制、秘密资金与机密卷宗库！除常规字段外，还可额外返回可选字段：symAction（从"调查挖料"|"公开卷宗"|"暗中军推"|"资金运作"|"拉拢票仓"|""中选填，代表你本轮动用对称特权的高级行动）、target（目标委员全名或主角全名）、node（若选暗中军推则选"灰楼"|"联邦大厦"|"广播塔"|"电话总局"|"三号桥"）、whisperTo（可选向另一位在任委员发送的加密私信对象全名）、whisperMsg（30至80字加密私信内容，用于AI之间秘密串联、换票或联手倒敌）。'
               : ''
             try {
-              const out = await llm(seatCfg, '扮演单一政敌，依据自己立场和有限情报作独立决定。结合个人记忆、与主角的单独密谈记忆与已生效主席团决议修正判断。本剧为 1974 年北美「新大陆联邦（首都华盛顿）」现代党政军背景，speech 与 judgment 严禁使用「诸侯」「进京」「入京」「京城」「朝堂」「藩镇」等中国古代封建词汇，请称「地方第一书记/地方代表/华盛顿/首都/赴首都」。' + symExtraRule + (canFirefight ? '当前爆发国家紧急危机「' + activeCrisis.label + '」，你可结合自身性格与利益自主权衡：选择「对口救火」亲自消耗 1 AP 出手压危机并立功赚威信（失手会背责），或继续选择常规政斗行动坐观局势/趁火打劫。' : '') + '返回 {action,bloc,intent,judgment,speech,partner,move,location,proactiveCall' + (isMultiSym ? ',symAction,target,node,whisperTo,whisperMsg' : '') + '}，partner选同僚关系中的一人，move从结盟、交易、密谋、背叛中选择，背叛需盟约，结盟需信任至少20，judgment是私下对玩家的评价，speech是30字内的本轮公开发言，不得泄露私下情报，location为本轮你在华盛顿的去向（若你尚在匹兹堡未抵华盛顿则保持原地），行动和票仓必须从候选选取，意图限50字。proactiveCall为纯可选项（绝大多数轮次请填 null 保持沉默，绝不硬塞；仅当你结合自身利益与局势，确实想主动拨通主角红机求结盟、串联倒敌或密室交易时，才填 {intent:"pact"|"coalition"|"deal",message:"80至200字第一人称纯对白来电（禁旁白括号引号）",terms:"20至50字拟定条件或盟约条款",mood:"2至4字神态"}）。', { 姓名: n, 当前地点: g.locations?.[n] || '联邦大厦', 合法地点: council.CAPITAL_LOCATIONS, 当前国家紧急危机: canFirefight ? { 危机: activeCrisis.label, 严重度: activeCrisis.level } : null, 已生效的主席团决议: g.resolutions || [], 我方所受程序约束: g.restraints?.[n] || null, 与主角是否已结盟: !!g.pacts?.[n], 本人可知的调查线索:witnessContext(g,n), 同僚关系: factions.own(g, n), 独立记忆: profile, 与主角的单独密谈记忆_仅你我二人知情: g.privateMemories?.[n] || '', 本人: strip(W[901 + seatIdx]), 状态: a, 对称实权资源: symSeat ? { 剩余AP: symSeat.ap, 合法性: symSeat.legality, 政治资本: symSeat.capital, 军警控制: symSeat.security, 秘密资金: symSeat.funds, 已核验卷宗: (symSeat.dossiers || []).filter(d => !d.used).map(d => d.title + '(目标:' + d.target + ')') } : null, 公开局势: forecast(g, kind === '议场发言' ? action : '未披露'), 上轮意图: g.minds[n], 候选: candidatePlots, 票仓: blocs }, true)
+              const out = await llm(seatCfg, '扮演单一政敌，依据自己立场和有限情报作独立决定。结合个人记忆、与主角的单独密谈记忆与已生效主席团决议修正判断。本剧为 1974 年北美「新大陆联邦（首都华盛顿）」现代党政军背景，speech 与 judgment 严禁使用「诸侯」「进京」「入京」「京城」「朝堂」「藩镇」等中国古代封建词汇，请称「地方第一书记/地方代表/华盛顿/首都/赴首都」。' + symExtraRule + (canFirefight ? '当前爆发国家紧急危机「' + activeCrisis.label + '」，你可结合自身性格与利益自主权衡：选择「对口救火」亲自消耗 1 AP 出手压危机并立功赚威信（失手会背责），或继续选择常规政斗行动坐观局势/趁火打劫。' : '') + '返回 {action,bloc,intent,judgment,speech,partner,move,location,proactiveCall' + (isMultiSym ? ',symAction,target,node,whisperTo,whisperMsg' : '') + '}，partner选同僚关系中的一人，move从结盟、交易、密谋、背叛中选择，背叛需盟约，结盟需信任至少20，judgment是私下对玩家的评价，speech是30字内的本轮公开发言，不得泄露私下情报，location为本轮你在华盛顿的去向（若你尚在匹兹堡未抵华盛顿则保持原地），行动和票仓必须从候选选取，意图限50字。proactiveCall为纯可选项（绝大多数轮次请填 null 保持沉默，绝不硬塞；仅当你结合自身利益与局势，确实想主动拨通主角红机求结盟、串联倒敌或密室交易时，才填 {intent:"pact"|"coalition"|"deal",message:"80至200字第一人称纯对白来电（禁旁白括号引号）",terms:"20至50字拟定条件或盟约条款",mood:"2至4字神态"}）。', { 姓名: n, 当前地点: g.locations?.[n] || '联邦大厦', 合法地点: council.CAPITAL_LOCATIONS, 当前国家紧急危机: canFirefight ? { 危机: activeCrisis.label, 严重度: activeCrisis.level } : null, 已生效的主席团决议: g.resolutions || [], 我方所受程序约束: g.restraints?.[n] || null, 与主角是否已结盟: !!g.pacts?.[n], 主角政治地位:council.careerReport(g).title,本人可知的调查线索:witnessContext(g,n), 同僚关系: factions.own(g, n), 独立记忆: profile, 与主角的单独密谈记忆_仅你我二人知情: g.privateMemories?.[n] || '', 本人: strip(W[901 + seatIdx]), 状态: a, 对称实权资源: symSeat ? { 剩余AP: symSeat.ap, 合法性: symSeat.legality, 政治资本: symSeat.capital, 军警控制: symSeat.security, 秘密资金: symSeat.funds, 已核验卷宗: (symSeat.dossiers || []).filter(d => !d.used).map(d => d.title + '(目标:' + d.target + ')') } : null, 公开局势: forecast(g, kind === '议场发言' ? action : '未披露'), 上轮意图: g.minds[n], 候选: candidatePlots, 票仓: blocs }, true)
               if (out && candidatePlots.includes(out.action) && blocs.includes(out.bloc)) v = out
             } catch {
               // 单个政敌接口触发限流/超时/JSON 异常时静默降级为本地规则决策，避免整轮雪崩
@@ -2914,7 +2938,7 @@
           allyMotionRule + pactOfferRule +
           '严格输出 JSON：{ "reply": "100至280字纯对白回应（只写说出口的话，绝不写任何动作/神态/心理/旁白，不用括号或外层引号，不加角色名前缀或XML标签）", "mood": "2至4字神态词", "privateMemory": "更新后的仅属于你我两人的200至450字私人密谈记忆摘要（保留既往关键承诺、交换条件、威胁与试探结果，供后续私聊和主线决策延续）", "attitudeDelta": -5到+5的整数（普通试探填0；说到痛点/给出实质诚意可+2至+5；冒犯威胁则-2至-5）, "stanceHint": "可选15字内私下口风备注"' + (canSponsorAllyMotion ? ', "proposeAllyMotion": null或上述联名提案对象' : '') + (canOfferPact ? ', "offerPact": null或{"terms":"同盟条款"}' : '') + ' }。',
           {
-            你扮演的委员: who,
+            你扮演的委员: who,对方实际政治地位:council.careerReport(g).title,称谓要求:'根据政治地位和个人关系调整态度，保留本人的政治立场',
             本人承诺:story(g).promises.filter(p=>p.speaker===who||p.audience===who).slice(-6),
             本人可知的调查线索:witnessContext(g,who),
             你的专属人物档案: personaText,
@@ -3038,6 +3062,8 @@
       if (!g.id || typeof g.id !== 'string') {
         g.id = 'legacy-slot-' + g.i + '-' + String(g.log[0]?.title || 'init').length
       }
+      g.career??={id:g.id,scenario:0,seed:'旧档',purges:[],allies:[],ruptures:[],captured:null,partial:true}
+      check(Array.isArray(g.career.purges)&&Array.isArray(g.career.allies)&&Array.isArray(g.career.ruptures)&&Number.isInteger(g.career.scenario)&&council.scenarios[g.career.scenario],'生涯记录无效')
       const sd = g.sd
       check(sd && typeof sd === 'object', '存档缺少世界数据 sd')
       check(sd.主角 && typeof sd.主角.姓名 === 'string', '存档主角状态残缺')

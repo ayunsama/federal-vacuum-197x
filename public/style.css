@@ -1233,3 +1233,52 @@ body.title-menu main{width:100%;max-width:none;margin:0;padding:0}
 .case-desk button{padding:6px 12px;font-size:13px}
 .case-note{color:#dfc18d}
 .story-cost{display:block;line-height:1.6;color:#785534;margin-bottom:10px;font:12px/1.6 var(--sans)}
+
+/* 政务桌 · 统一金色层级 */
+.cabStrip,.cabAudit,.cabRoot,.cabSetup,.cabBrief,.cabItem,.cabTree article,.cabKinds,#cabChoices:not([hidden]){
+ box-sizing:border-box;background:#171c1ecc;border:1px solid #bba37540;border-radius:4px;padding:10px 14px;margin:8px 0;color:#dcd6c7;line-height:1.6;overflow-wrap:anywhere;min-width:0
+}
+.cabStrip,.cabAudit,#cabChoices:not([hidden]){display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;font-size:13px}
+.cabStrip{justify-content:space-between;padding:5px 9px}
+.cabStrip button,.cabKinds button,#cabChoices button,.cabRestore{padding:6px 10px;color:#dbc398;font-size:13px;white-space:normal;min-width:0}
+.cabStrip small{flex:1;text-align:center}
+.cabSetup small,.cabAudit details span,.cabItem,.cabTree b{display:block}
+.cabSetup small,.cabStrip small,.cab small{color:#b8b4a9;font-size:13px}
+.cabSetup input:not([type=checkbox]){width:100%;box-sizing:border-box}
+.cabSetup #seatGoal{padding-top:6px;color:#dec594}
+.cabItem{width:100%;text-align:left;white-space:normal}
+.cabRoot{text-align:center;background:#332e23;color:#ead4aa}
+.cabTree{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;position:relative;padding-top:12px}
+.cabTree:before{content:"";position:absolute;top:10px;left:16%;right:16%;border-top:1px solid #a1875d}
+.cabTree section{min-width:0;padding:0;position:relative;background:none;border:0}
+.cabTree h3{text-align:center;font-size:15px;color:#d3b476;margin:18px 0 8px}
+.cabTree section:before{content:"";position:absolute;left:50%;top:-2px;height:17px;border-left:1px solid #a1875d}
+.cabTree section:nth-child(2):before{top:-22px;height:37px}
+.cabTree article{display:flex;position:relative;align-items:center;gap:10px;padding:10px;font-size:13px}
+.cabTree article img{width:52px;height:68px;object-fit:cover;object-position:50% 15%;border:1px solid #917c55}
+.cabTree em{position:absolute;right:6px;bottom:6px;transform:rotate(-9deg);border:2px double #bc6655;color:#d6856a;padding:1px 4px}
+.cab{line-height:1.85;overflow-wrap:anywhere}
+.cabAudit b,.cabAudit strong,.cabBrief summary{color:#dbc193}
+.cabBrief summary{cursor:pointer;font-size:14px}
+.cabBrief .order-brief{border:0}
+.cabKinds{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;padding:4px}
+.cabKinds button[aria-expanded=true],#choice .qa-pill.active{background:#393327;color:#efd6aa;border-color:#9e8558}
+#choice .ap-compact{display:grid;gap:5px;background:#191e20;color:#ded7c9;font-size:14px}
+#choice .ap-compact .cabFail{color:#cbb8a4}
+#choice .ap-compact summary{cursor:pointer;color:#dcbf85}
+#choice .icon-core-grid .icon-qa-pill:not(.active):not(.special-crisis),#choice .opt-list .opt{background:#1b2123;color:#e2d9c9;border:1px solid #a99c7945;box-shadow:none}
+#choice .icon-core-grid .icon-qa-pill:hover,#choice .opt-list .opt:hover{border-color:#ceb076}
+.cabRuns{max-height:310px;overflow:auto}
+@media(max-width:780px){
+ .cabTree{display:block;padding:0}.cabTree:before,.cabTree section:before{display:none}
+ .cabStrip small{order:3;flex-basis:100%;text-align:left}.cabStrip{gap:4px}
+ .cabKinds button,.cabStrip button{padding:6px;font-size:12px}
+ .cabAudit{gap:5px 12px}.cabAudit strong{width:100%}
+}
+
+
+.cabTree .cabOwned{border-color:#b6975b;background:#302c23}
+.cabSetup{background:#312e28;color:#f4dfbc}
+.cabSetup label,.cabSetup summary{color:#e0c89d!important}
+.cabSetup small{color:#e6daca}
+.cabSetup select,.cabSetup input:not([type=checkbox]){background:#f2e7d3!important;color:#2a2420!important}

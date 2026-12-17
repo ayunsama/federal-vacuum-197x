@@ -3,7 +3,7 @@
  *  #2 红匣子三方密钥进度仪 & 合法启封/遗嘱篡改控制台
  *  #3 第 7 天（及提前第 5-6 天）中央全会三阶段决战舞台与逐团跳票演出
  *  #5 全联邦电视 / 广播实况讲话控制台与电报反响墙
- *  #6 跨档「联邦历史档案馆」（12 结局收集 + 7 主角通关墙 + 12 枚冷战历史勋章）
+ *  #6 跨档「联邦历史档案馆」（16 结局收集 + 7 主角通关墙 + 12 枚冷战历史勋章）
  */
 (function (global) {
   'use strict';
@@ -17,6 +17,8 @@
     { id: 'martial_regime', tier: 'B', title: '铁幕戒严，刺刀下的最高主席', tag: 'B级戒严结局' },
     { id: 'regional_deadlock', tier: 'B', title: '政令不出波托马克河', tag: 'B级地方离心' },
     { id: 'puppet_compromise', tier: 'B', title: '权臣掣肘的过渡主席', tag: 'B级妥协结局' },
+    { id: 'military_junta_seizure', tier:'B', title:'刺刀下的无授权摄政者',tag:'特殊结局 · 军管' },
+    { id: 'white_eagle_lambert', tier:'A', title:'白鹰秘密干涉',tag:'隐藏结局 · 白鹰' },
     { id: 'vacuum_expired', tier: 'C', title: '七日国丧期满：权力真空延续', tag: 'C级僵局败局' },
     { id: 'coup_overthrown', tier: 'C', title: '午夜政变失守：十二小时主席', tag: 'C级政变败局' },
     { id: 'purged_fall', tier: 'C', title: '灰楼铁窗与党内清算', tag: 'C级清算败局' },
@@ -69,7 +71,9 @@
     if (!g?.ending?.id) return [];
     const ed = g.ending;
     const db = loadChronicle();
-    const runKey = (g.id || '') + '::' + ed.id + '::' + (g.turn || 0);
+    const runKey = (g.career?.id || g.id || '') + '::' + ed.id + '::' + (g.turn || 0);
+    const o=g.office||global.FedCouncil.careerReport(g)
+    const votes=o.yes??-1
     const nowStr = new Date().toLocaleDateString('zh-CN');
     const heroName = ed.heroName || g.sd?.主角?.姓名 || '未知主角';
     const newMedals = [];
@@ -82,8 +86,10 @@
 
     const curHero = db.heroes[heroName];
     const rank = TIER_RANK[ed.tier] || 0;
-    if (!curHero || rank > (TIER_RANK[curHero.bestTier] || 0)) {
-      db.heroes[heroName] = { bestTier: ed.tier, bestTitle: ed.title, days: ed.daysUsed || 7, date: nowStr };
+    const prior=TIER_RANK[curHero?.bestTier]||0
+    if (!curHero || rank > prior || (rank===prior && (votes>(curHero.votes??-1) ||
+        (votes===(curHero.votes??-1) && (ed.daysUsed<curHero.days || (ed.daysUsed===curHero.days && g.turn<(curHero.turns??Infinity))))))) {
+      db.heroes[heroName] = { votes, turns:g.turn, bestTier: ed.tier, bestTitle: ed.title, days: ed.daysUsed || 7, date: nowStr };
     }
 
     for (const mid of (ed.earnedMedals || [])) {
@@ -102,9 +108,11 @@
         title: ed.title,
         days: ed.daysUsed || 7,
         turns: g.turn || 0,
+        votes:o.yes, route:o.legacy, scenario:o.scenario, seed:g.career?.seed,
+        allies:g.career?.allies||[], ruptures:g.career?.ruptures||[],
         medals: (ed.earnedMedals || []).length
       });
-      db.runs = db.runs.slice(0, 12);
+
     }
 
     saveChronicle(db);
@@ -473,7 +481,7 @@
   }
 
   /**
-   * 弹窗 #6：跨档「联邦历史档案馆」（14 结局图鉴 + 7 主角通关墙 + 12 冷战勋章）
+   * 弹窗 #6：跨档「联邦历史档案馆」（16 结局图鉴 + 7 主角通关墙 + 12 冷战勋章）
    */
   function openChronicleModal() {
     const db = loadChronicle();
@@ -489,7 +497,7 @@
       return `
         <div class="chr-card ${rec ? 'unlocked tier-' + e.tier : 'locked'}">
           <div class="between">
-            <b>${rec ? esc(e.title) : '？？？ · 未解锁历史分支'}</b>
+            <b>${rec ? esc(rec.title||e.title) : '？？？ · 未解锁历史分支'}</b>
             <span class="sb-pill ${rec ? 'ok' : 'muted'}">${esc(e.tag)}</span>
           </div>
           <small>${rec ? '首次达成：' + esc(rec.firstDate) + ' · 主角：' + esc(rec.hero.split('·').at(-1)) + '（累计 ' + (rec.count || 1) + ' 次）' : '尚未在任意存档中触发该终局路线'}</small>
@@ -511,15 +519,39 @@
       `;
     }).join('');
 
+    const runs=db.runs,winners=runs.filter(r=>r.tier!=='C')
+    const top=key=>{
+      const counts=new Map()
+      for(const r of runs)for(const name of r[key]||[])counts.set(name,(counts.get(name)||0)+1)
+      const best=[...counts.entries()].sort((a,b)=>b[1]-a[1])[0]
+      return best?esc(best[0])+' × '+best[1]:'—'
+    }
+    const fastest=winners.reduce((a,r)=>Math.min(a,r.days),Infinity)
+    const highest=runs.reduce((a,r)=>Math.max(a,r.votes??-1),-1)
+    const history=`<details class="cabBrief"><summary>生涯记录 · ${runs.length} 局　/　通关 ${winners.length} 局</summary>
+      <p>最高得票 ${highest<0?'—':highest}　最快通关 ${isFinite(fastest)?fastest+' 天':'—'}　常用路线 ${topRoute()}</p>
+      <p>常结盟 ${top('allies')}　关系破裂最多 ${top('ruptures')}</p>
+      <small>按本机保留记录统计。旧版未保存的对局与数据无法追溯。</small>
+      <input type="search" id="runFilter" placeholder="筛选人物、剧本、结局或种子">
+      <div class="cabRuns">${runs.map(r=>`<div class="cabItem">${esc([r.date,r.hero,r.scenario,r.title,r.route,r.tier+' 级',r.days+' 天',r.turns+' 轮',r.votes!=null?r.votes+' 票':'',r.seed].filter(Boolean).join('　·　'))}</div>`).join('')}</div></details>`
+    function topRoute(){
+      const routes=runs.map(r=>r.route).filter(Boolean)
+      const counts=new Map()
+      for(const name of routes)counts.set(name,(counts.get(name)||0)+1)
+      return esc([...counts].sort((a,b)=>b[1]-a[1])[0]?.[0]||'—')
+    }
     const heroesHtml = heroesList.map(hn => {
-      const rec = db.heroes[hn];
+      const best=db.heroes[hn],rec=best&&best.bestTier!=='C'?best:null;
+      const games=db.runs.filter(r=>r.hero===hn)
+      const wins=games.filter(r=>r.tier!=='C').length
       const pObj = (curData?.people || []).find(p => p.姓名 === hn);
       return `
         <div class="chr-hero ${rec ? 'unlocked' : 'locked'}">
           ${pObj ? `<img src="img/${esc(pObj.id)}.png" alt="${esc(hn)}">` : ''}
           <div>
             <b>${esc(hn.split('·').at(-1))}</b>
-            <small>${rec ? '最高评级 ' + rec.bestTier + ' · ' + esc(rec.bestTitle) : '尚未通关'}</small>
+            <small>${rec ? '最高评级 ' + rec.bestTier + ' · ' + esc(rec.bestTitle) : best?'已游玩 · 未通关':'尚未游玩'}</small>
+            <small>${games.length?`${wins}/${games.length} 胜 · ${Math.round(100*wins/games.length)}%`:''}${rec&&rec.votes>=0?' · '+rec.votes+'票 · '+rec.days+'天':''}</small>
           </div>
         </div>
       `;
@@ -538,16 +570,21 @@
           </div>
         </div>
 
+        ${history}
         <h3 style="margin:14px 0 8px">中枢七席通关墙</h3>
         <div class="chr-hero-grid">${heroesHtml}</div>
 
         <h3 style="margin:16px 0 8px">12 枚冷战历史勋章</h3>
         <div class="chr-medal-grid">${medalsHtml}</div>
 
-        <h3 style="margin:16px 0 8px">全部 14 种历史终局图鉴</h3>
+        <h3 style="margin:16px 0 8px">全部 ${ALL_ENDINGS_CATALOG.length} 种历史终局图鉴</h3>
         <div class="chr-end-grid">${endingsHtml}</div>
       </div>
     `);
+    const input=global.document?.querySelector('#runFilter')
+    if(input)input.oninput=()=>input.nextElementSibling.querySelectorAll('.cabItem').forEach(row=>{
+      row.style.display=row.textContent.includes(input.value.trim())?'':'none'
+    })
   }
 
   /**
