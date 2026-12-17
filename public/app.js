@@ -2143,10 +2143,10 @@ const DEPT_PLAIN_GUIDE={
  }
 }
 const INST_PLAIN_GUIDE=[
- {key:'inst:presidium',name:'主席团',aliases:['主席团'],role:'中枢七人核心决策机构',plain:'联邦最高常设权力核心，由掌握党、政、军、情报、宣传、地方的 7 位委员组成。维尔纳逝世后，你必须先在这里争取至少 4 票授权，才能合法主持中枢。'},
- {key:'inst:plenum',name:'中央全会',aliases:['中央全会','全会'],role:'120 席最高权力表决大会',plain:'由党政军各系统与四大加盟共和国共 120 名代表组成，定于国丧第 7 天召开。拿到 61 票以上追认即可正式当选联邦最高领导人（合法接班胜利）。'},
- {key:'inst:redbox',name:'红匣子',aliases:['红匣子','红色密码匣'],role:'先主席临终密档匣',plain:'锁着最高主席卡尔·维尔纳生前遗嘱与人事备份的绝密密码匣，需要集齐书记处、军方、保卫部三方密钥才可合法启封，一旦当众打开将大幅扭转法统大义。'},
- {key:'inst:telecom',name:'电话总局',aliases:['电话总局','红色总机'],role:'首都加密通信枢纽',plain:'掌管华盛顿全部红色加密直线电话的转接与记录。若收编总局局长沃尔特·芬奇或在军推中占领此地，就能物理监听政敌暗中串联。'}
+ {key:'inst:presidium',name:'主席团',art:'art197x/lore/presidium.svg',aliases:['主席团'],role:'中枢七人核心决策机构',plain:'联邦最高常设权力核心，由掌握党、政、军、情报、宣传、地方的 7 位委员组成。维尔纳逝世后，你必须先在这里争取至少 4 票授权，才能合法主持中枢。'},
+ {key:'inst:plenum',name:'中央全会',art:'art197x/lore/plenum.svg',aliases:['中央全会','全会'],role:'120 席最高权力表决大会',plain:'由党政军各系统与四大加盟共和国共 120 名代表组成，定于国丧第 7 天召开。拿到 61 票以上追认即可正式当选联邦最高领导人（合法接班胜利）。'},
+ {key:'inst:redbox',name:'红匣子',art:'art197x/lore/redbox.svg',aliases:['红匣子','红色密码匣'],role:'先主席临终密档匣',plain:'锁着最高主席卡尔·维尔纳生前遗嘱与人事备份的绝密密码匣，需要集齐书记处、军方、保卫部三方密钥才可合法启封，一旦当众打开将大幅扭转法统大义。'},
+ {key:'inst:telecom',name:'电话总局',art:'art197x/lore/telecom.svg',aliases:['电话总局','红色总机'],role:'首都加密通信枢纽',plain:'掌管华盛顿全部红色加密直线电话的转接与记录。若收编总局局长沃尔特·芬奇或在军推中占领此地，就能物理监听政敌暗中串联。'}
 ]
 const AIDE_ROLE_CATALOG=[
  {match:/书记处.*(副手|秘书|参谋)/,name:'书记处机要副手',id:'secretariat_aide',dept:'中央书记处',plain:'协助处理主席团议程排座、代表资格复核与机要签发流转，熟悉中枢一切程序细则。'},
@@ -2206,10 +2206,10 @@ function buildEntityRegistry(){
   add('dept:'+d.id,{type:'dept',key:'dept:'+d.id,deptId:d.id,name:d.name,short:d.name,role:d.shortTag,shortRole:'',plain:d.duty,inGame:d.inGame,facilities:d.facilities},d.aliases)
  }
  for(const ins of INST_PLAIN_GUIDE){
-  add(ins.key,{type:'inst',key:ins.key,name:ins.name,short:ins.name,role:ins.role,shortRole:'',plain:ins.plain},ins.aliases)
+  add(ins.key,{type:'inst',key:ins.key,art:ins.art,name:ins.name,short:ins.name,role:ins.role,shortRole:'',plain:ins.plain},ins.aliases)
  }
  for(const term of (window.FedCodex?.WORLD_TERMS_GUIDE||[])){
-  add('lore:'+term.id,{type:'lore',key:'lore:'+term.id,loreId:term.id,cat:term.cat,name:term.name,short:term.name,role:term.cat+'词条 · '+term.short,shortRole:'',plain:term.detail,inGame:term.inGame},term.aliases||[term.name])
+  add('lore:'+term.id,{type:'lore',key:'lore:'+term.id,loreId:term.id,art:term.art||('art197x/lore/'+term.id+'.svg'),cat:term.cat,name:term.name,short:term.name,role:term.cat+'词条 · '+term.short,shortRole:'',plain:term.detail,inGame:term.inGame},term.aliases||[term.name])
  }
  aliases.sort((a,b)=>b.text.length-a.text.length)
  return {map,aliases}
@@ -2254,8 +2254,9 @@ function openEntityCard(key,fallbackName='',fallbackId='',fallbackTier=''){
   }
  }
  const s=g?.sd||{},m=s.主席团成员||{},h=s.主角||{},w=s.世界状态||{}
- const avatarSrc=info.type==='dept'?(g?.deptSpecs?.[info.deptId]?.art||window.FedCouncil?.DEPT_SPECS?.[info.deptId]?.art||''):info.id==='chairman'?'img/chairman.webp':(info.id&&window.FedMeta&&info.type==='seat'?FedMeta.resolveExprSrc(info.id,'',info.name):info.id?`img/${info.id}.png`:'')
- const avatarHtml=avatarSrc?`<img class="ec-avatar" src="${esc(avatarSrc)}" alt="${esc(info.name)}" onerror="this.style.display='none'">`:''
+ const isCardArt=['dept','inst','lore'].includes(info.type)
+ const avatarSrc=info.type==='dept'?(g?.deptSpecs?.[info.deptId]?.art||window.FedCouncil?.DEPT_SPECS?.[info.deptId]?.art||''):isCardArt?(info.art||''):info.id==='chairman'?'img/chairman.webp':(info.id&&window.FedMeta&&info.type==='seat'?FedMeta.resolveExprSrc(info.id,'',info.name):info.id?`img/${info.id}.png`:'')
+ const avatarHtml=avatarSrc?`<img class="ec-avatar ${isCardArt?'is-card':''}" src="${esc(avatarSrc)}" alt="${esc(info.name)}" ${isCardArt?'onclick="this.classList.toggle(\'zoomed\')" title="点击放大/还原档案卡牌"':''} onerror="this.style.display='none'">`:''
  let detailHtml='',actionsHtml=''
  if(info.type==='seat'){
   const isSelf=info.name===h.姓名
@@ -2401,15 +2402,15 @@ window.openDeptGuideModal=function(activeTab='depts'){
  const geoTerms=terms.filter(t=>t.cat==='地理'||t.cat==='境外')
  const histTerms=terms.filter(t=>t.cat==='历史'||t.cat==='体制')
  const renderTermCards=list=>list.map(t=>`<div class="dg-card" onclick="openEntityCard('lore:${esc(t.id)}')">
-  <div class="between"><b>${esc(t.name)}</b><span class="dg-tag">${esc(t.cat)}</span></div>
+  <div class="dg-head">${t.art?`<img src="${esc(t.art)}" alt="" onerror="this.style.display='none'">`:''}<div><div class="between"><b>${esc(t.name)}</b><span class="dg-tag">${esc(t.cat)}</span></div><small>${esc(t.short)}</small></div></div>
   <p><b>概况：</b>${esc(t.detail)}</p>
   <p class="dg-game"><b>局势影响：</b>${esc(t.inGame)}</p>
  </div>`).join('')
- const insts=INST_PLAIN_GUIDE.map(x=>`<div class="dg-inst" style="cursor:pointer" onclick="openEntityCard('${esc(x.key)}')"><b>${esc(x.name)} · <small>${esc(x.role)}</small></b><p>${esc(x.plain)}</p></div>`).join('')
+ const insts=INST_PLAIN_GUIDE.map(x=>`<div class="dg-inst dg-inst-card" style="cursor:pointer" onclick="openEntityCard('${esc(x.key)}')">${x.art?`<img src="${esc(x.art)}" alt="" onerror="this.style.display='none'">`:''}<div><b>${esc(x.name)} · <small>${esc(x.role)}</small></b><p>${esc(x.plain)}</p></div></div>`).join('')
  const tabBody=activeTab==='geo'
   ? `<div class="dg-grid">${renderTermCards(geoTerms)}</div>`
   : activeTab==='history'
-  ? `<div class="dg-inst" style="margin-bottom:10px;cursor:pointer;border-color:#b89256" onclick="openEntityCard('chairman')"><b>卡尔·维尔纳 · <small>先主席绝密档案（点击查看他生前与你的关系及最后一面原话 →）</small></b><p>${esc(window.FedCodex?.WERNER_DOSSIER?.origin||'')}</p></div><div class="dg-grid">${renderTermCards(histTerms)}</div><div class="meta" style="margin:14px 0 6px">四个必懂的核心政治机构</div><div class="dg-inst-grid">${insts}</div>`
+  ? `<div class="dg-inst dg-inst-card" style="margin-bottom:10px;cursor:pointer;border-color:#b89256" onclick="openEntityCard('chairman')"><img src="img/chairman.webp" alt="" style="object-fit:cover" onerror="this.style.display='none'"><div><b>卡尔·维尔纳 · <small>先主席绝密档案（点击查看他生前与你的关系及最后一面原话 →）</small></b><p>${esc(window.FedCodex?.WERNER_DOSSIER?.origin||'')}</p></div></div><div class="dg-grid">${renderTermCards(histTerms)}</div><div class="meta" style="margin:14px 0 6px">四个必懂的核心政治机构</div><div class="dg-inst-grid">${insts}</div>`
   : `<div class="dg-grid">${cards}</div><div class="meta" style="margin:14px 0 6px">四个必懂的核心政治机构</div><div class="dg-inst-grid">${insts}</div>`
  modal(`<div class="dept-guide-modal">
   <div class="between" style="margin-bottom:10px"><div><small>联邦体制与世界书速查</small><h3 style="margin:2px 0">中枢七大部门、加盟共和国与世界词典</h3></div></div>
