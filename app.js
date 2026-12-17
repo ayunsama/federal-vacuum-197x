@@ -1228,7 +1228,7 @@ function stampSvg(kind){
 }
 function clientVersion(){
  const host={'web-static':'网页端','exe-standalone':'单文件 EXE','node-local':'本地 Node.js 服务'}
- return 'UI 2026.12.17-J · '+(host[data.hostMode]||'未知运行方式')
+ return 'UI 2026.12.17-K · '+(host[data.hostMode]||'未知运行方式')
 }
 function campaignSetup(){
  return `<div class="cabSetup">${field('开局剧本',sel('scenario',FedCouncil.scenarios.map(([n],i)=>[String(i),n])))}<small id="scenarioBrief"></small>
@@ -1247,7 +1247,8 @@ function setupScenarios(){
   if(late.options.length>2)late.remove(2)
   late.value=savedLate
   m.checked=savedMystery
-  late.disabled=i===6
+  late.disabled=i===6||i===7
+  if(i===7){late.add(new Option('前夜 · 20:00','7'));late.value='7'}
   m.disabled=i===1||i===6
   if(m.disabled)m.checked=i===1
   $('#scenarioBrief').textContent=FedCouncil.scenarios[i][1]
@@ -2688,8 +2689,53 @@ function openDispatchModal(){
  const cs=$('#dispatchCustomSend')
  if(cs)cs.onclick=()=>submitChoice('custom',val('dispatchCustom'))
 }
+function nightOffice(i){
+ leaveDesk()
+ document.body.classList.remove('reading','crisis-alert')
+ document.body.removeAttribute('data-day')
+ privateChatOpen=false;directorOpen=false
+ $('#privateChatDrawer')?.remove();$('#directorDrawer')?.remove()
+ const e=g.eve,h=g.sd.主角,p=h.政治资源,c=g.sd.最高主席
+ const row=g.log[i],past=i!==g.log.length-1
+ const step=i,late=e.rebels.includes(h.姓名)
+ const milestones=['20:00 召见','22:00 复核','00:00 换防','02:00 联署','03:17']
+ const action=(k,title,sub,locked=false)=>'<button type="button" data-night="'+k+'" '+(locked?'disabled':'')+'><b>'+esc(title)+'</b><small>'+esc(sub)+'</small></button>'
+ const members=Object.entries(g.sd.主席团成员).filter(([,a])=>a.状态==='在任')
+ const actions=past?'<button onclick="play()">返回当前进度</button>':
+  '<div class="eveOrder"><div class="between"><h3>值夜指令</h3><small>每时段可行动一次</small></div>'+
+  action('order',e.order[0],late?'签令权已撤销':e.order[1],late)+
+  field('联络或核查对象',sel('eveTarget',members.map(([n,a])=>[n,n+' · 态度 '+a.对玩家态度])))+
+  '<div class="eveTwo">'+action('talk','私下联络','对方态度 +12')+action('probe','核查动向','对方阴谋 −20')+'</div>'+
+  '<details><summary>越权行动 · 叛乱风险</summary><p>主席在任，武装夺权将被镇压。合法性 −50，政治资本 −40，军警控制 −45，各席态度 −35，撤销本夜签令权。其他委员叛乱将被隔离审查，威信 −70，阴谋清零。</p>'+action('revolt','擅调武装夺权','失去签令权 · 主席信任降至 −4',late)+'</details></div>'
+ $('main').innerHTML=`<section class="eveOffice">
+ <div class="between"><div><small>一号官邸　/　主席专线　·　${esc(row.time)}</small><h2>风暴前夜</h2></div>
+ ${!past&&g.canUndo?'<button onclick="undoTurn()">↶ 回退上一时段</button>':''}</div>
+ <div class="eveTime" role="progressbar" aria-label="前夜进度" aria-valuenow="${step}" aria-valuemin="0" aria-valuemax="4">
+ <div><i style="width:${step*25}%"></i></div>${milestones.map((x,j)=>'<span class="'+(j===step?'now':'')+'">'+x+'</span>').join('')}</div>
+ <div class="eveGrid"><section class="eveChair">
+ <img src="img/chairman.webp" alt="最高主席执笔"><div><small>最高主席　/　在任</small><h2>${esc(c.姓名)}</h2>
+ <b>合法性　${c.合法性} / 100</b><meter value="100" max="100"></meter>
+ <div class="eveStats">${['威望','手腕','意志','机密'].map(k=>'<span>'+k+'　'+c[k]+' / 20</span>').join('')}</div>
+ <details><summary>主席权力</summary>军警控制 100　政治资本 100　秘密资金 100</details></div></section>
+ <div><section class="evePaper"><small>第 ${step+1} 时段　/　${row.live?'专线通话':'值班记录'}</small><h2>${esc(row.title)}</h2>
+ <p>${esc(row.blocks[0].text)}</p><blockquote><b>${esc(c.姓名)}</b><br>“${esc(row.blocks[1].text)}”</blockquote>
+ ${row.receipts.length?'<details open><summary>上一时段回执</summary>'+row.receipts.map(n=>'<div>'+esc(n)+'</div>').join('')+'</details>':''}</section>
+ ${past?'':`<div class="eveResources"><b>${esc(h.姓名)}</b>　${esc(h.职务)}<br>合法性 ${p.合法性}　政治资本 ${p.政治资本}　军警控制 ${p.军警控制}　主席信任 ${e.trust}<br><small>信任达到 2，转入第一夜时合法性 +8。全会与授权程序暂未开放。</small></div>`}
+ ${actions}</div></div></section>`
+ document.querySelectorAll('[data-night]').forEach(btn=>btn.onclick=()=>task(async()=>{
+  const choice=btn.dataset.night
+  if(choice==='revolt'&&!confirm('最高主席仍在任。叛乱必遭镇压，合法性 −50、政治资本 −40、军警控制 −45、各席态度 −35，并撤销签令权。确定发动？'))return
+  $('#notice').textContent='正在接通主席专线并结算本时段…'
+  g=await api('turn',{id:g.id,turn:g.turn,kind:'前夜',choice,who:val('eveTarget'),confirm:choice==='revolt'})
+  play()
+ }))
+ window.scrollTo(0,0)
+}
+
+
 function play(i=g.log.length-1){
  currentLogIndex=i
+ if(g.log[i]?.eve)return nightOffice(i)
  const s=g.sd,h=s.主角,w=s.世界状态,v=g.log[i],past=i!==g.log.length-1
  document.body.classList.add('reading')
  document.body.dataset.day=String(w.天数||1)
@@ -3250,6 +3296,7 @@ $('#home').onclick=()=>task(()=>home(true));task(()=>home(false))
 
 $('#book').insertAdjacentHTML('beforebegin','<button id="map">联邦地图</button>')
 $('#map').onclick=()=>{
+ if($('.eveOffice')){alert('最高主席在任，地方调度暂未开放。');return}
  const points=[[592,185],[469,353],[349,207],[137,254],[632,210]]
  const labels=[[586,146],[469,396],[348,185],[136,198],[684,243]]
  const colors=['#96654a','#716147','#526f68','#495d70','#c24732']
@@ -3779,6 +3826,7 @@ function leaveDesk(){
  deskReelPlaying=false
 }
 function syncDeskWingsUI(){
+ if(g?.eve?.active)return
  if(!window.FederalDeskV3||!g||!g.sd)return
  const s=g.sd,h=s.主角,w=s.世界状态
  const docs=Object.entries(h.机密档案库||{}).filter(([,v])=>v&&!v.已使用&&!v.已销毁)
