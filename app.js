@@ -1243,7 +1243,7 @@ function stampSvg(kind){
 }
 function clientVersion(){
  const host={'web-static':'网页端','exe-standalone':'单文件 EXE','node-local':'本地 Node.js 服务'}
- return 'UI 2026.12.18-X · '+(host[data.hostMode]||'未知运行方式')
+ return 'UI 2026.12.18-Y · '+(host[data.hostMode]||'未知运行方式')
 }
 function campaignSetup(){
  return `<div class="cabSetup">${field('开局剧本',sel('scenario',FedCouncil.scenarios.map(([n],i)=>[String(i),n])))}<small id="scenarioBrief"></small>
@@ -2083,6 +2083,7 @@ const STAFF_ROLE_MATCHERS=[
 function resolveStaffPortrait(id,name){
  const rawId=String(id||'').trim()
  const rawName=String(name||'').trim()
+ if(rawId==='chairman'||/^(卡尔[·・]?)?维尔纳$|^老书记$/.test(rawName))return 'chairman'
  if(rawName&&window.FedVoices?.resolve){
   const v=window.FedVoices.resolve(rawId||'aide',rawName)
   if(v?.id&&v.id!=='narrator'&&!STAFF_IDS.has(v.id))return v.id
@@ -2232,7 +2233,7 @@ function buildEntityRegistry(){
  aliases.sort((a,b)=>b.text.length-a.text.length)
  return {map,aliases}
 }
-function linkifyEntities(rawText,reg){
+function linkifyEntities(rawText,reg,hints=true){
  const safe=esc(rawText||'')
  if(!reg||!reg.aliases.length||!safe)return safe
  if(!reg._re){
@@ -2244,7 +2245,7 @@ function linkifyEntities(rawText,reg){
  return safe.replace(reg._re,match=>{
   const key=reg._aliasMap[match],info=reg.map.get(key)
   if(!info)return match
-  const showHint=!hinted.has(key)&&info.shortRole
+  const showHint=hints&&!hinted.has(key)&&info.shortRole
   if(showHint)hinted.add(key)
   const hintHtml=showHint?`<span class="ec-hint">（${esc(info.shortRole)}）</span>`:''
   return `<button type="button" class="entity-chip ec-${esc(info.type)}" onclick="openEntityCard('${esc(key)}','${esc(match)}')" title="点击查看 ${esc(info.name)}（${esc(info.role)}）档案">${match}${hintHtml}</button>`
@@ -2533,7 +2534,7 @@ function localizeMood(raw){
  return mapped.length?[...new Set(mapped)].slice(0,2).join('·'):'沉稳'
 }
 function report(v,fxNodes){
- const actors=[...(data?.people||[]),...(data?.npc||[]),g?.sd?.主角].filter(Boolean)
+ const actors=[...(data?.people||[]),...(data?.npc||[]),g?.sd?.主角,{id:'chairman',姓名:'卡尔·维尔纳',别名:['维尔纳','老书记']}].filter(Boolean)
  const blocks=(v.blocks?.length?v.blocks:[{type:'text',text:v.body}]).flatMap(b=>{
   if(b.type!=='text'||!b.text)return [b]
   const lines=b.text.split(/\r?\n/).map(text=>FedBridge.plainSpeech(text,actors)||{type:'text',text})
@@ -2542,17 +2543,17 @@ function report(v,fxNodes){
  const bios=blocks.filter(x=>x.type==='bio')
  const entityReg=buildEntityRegistry()
  function block(b){
- const t=linkifyEntities(b.text,entityReg)
+ const t=linkifyEntities(b.text,entityReg,b.id!=='chairman')
  if(b.type==='bio')return b===bios[0]?info('履历与筹码　/　展开个人档案',bios.map(x=>'<p>'+linkifyEntities(x.text,entityReg)+'</p>').join('')):''
  if(b.type==='lead'){const ps=String(b.text||'').split(/\n+/).map(p=>p.trim()).filter(Boolean);return ps.length?ps.map(p=>'<p class="lead">'+linkifyEntities(p,entityReg)+'</p>').join(''):'<p class="lead">'+t+'</p>'}
  if(b.type==='speech'){
   const resolvedId=resolveStaffPortrait(b.id,b.name)
-  const tier=b.tier||(['gregory','kane','horn','lambert','moro','klaus','stone'].includes(resolvedId)?'presidium':resolvedId&&!STAFF_IDS.has(resolvedId)?'npc':'aide')
+  const tier=resolvedId==='chairman'?'presidium':b.tier||(['gregory','kane','horn','lambert','moro','klaus','stone'].includes(resolvedId)?'presidium':resolvedId&&!STAFF_IDS.has(resolvedId)?'npc':'aide')
   const badge=tier==='npc'?'<span class="talk-tier npc">中枢配角</span>':tier==='aide'?'<span class="talk-tier aide">副手 / 幕僚</span>':''
   const moodZh=localizeMood(b.mood)
-  const exprSrc=resolvedId&&window.FedMeta?FedMeta.resolveExprSrc(resolvedId,moodZh,b.name):(resolvedId?`img/${resolvedId}.png`:'')
+  const exprSrc=resolvedId==='chairman'?'img/chairman.webp':resolvedId&&window.FedMeta?FedMeta.resolveExprSrc(resolvedId,moodZh,b.name):(resolvedId?`img/${resolvedId}.png`:'')
   const avatarHtml=resolvedId?`<img class="portrait" src="${esc(exprSrc)}" alt="${esc(b.name)}" onerror="if(this.src.includes('/expr/')){this.src='img/${esc(resolvedId)}.png';return}this.replaceWith(Object.assign(document.createElement('span'),{className:'anon',textContent:this.alt?.[0]||'?'}))">`:`<span class="anon">${esc(b.name[0])}</span>`
-  const entKey=tier==='presidium'?'seat:'+b.name:tier==='npc'?'npc:'+b.name:'aide:'+resolvedId
+  const entKey=resolvedId==='chairman'?'chairman':tier==='presidium'?'seat:'+b.name:tier==='npc'?'npc:'+b.name:'aide:'+resolvedId
   const openFn=`openEntityCard('${esc(entKey)}','${esc(b.name||'')}','${esc(resolvedId||'')}','${esc(tier)}')`
   return `<div class="talk ${tier}" data-tts-id="${esc(resolvedId||'')}" data-tts-name="${esc(b.name||'')}" data-tts-mood="${esc(moodZh)}" data-tts-text="${esc(b.text||'')}"><div class="talk-avatar talk-clickable" onclick="${openFn}" title="点击查看 ${esc(b.name)} 档案与职能">${avatarHtml}</div><div class="talk-body"><div class="talk-head"><b class="talk-clickable" onclick="${openFn}" title="点击查看 ${esc(b.name)} 档案与职能">${esc(b.name)}</b>${badge}${moodZh?` <small>${esc(moodZh)}</small>`:''}<button type="button" class="tts-btn" data-idle="朗读" title="用该角色专属声线朗读此句">朗读</button></div><div class="talk-line">${t}</div></div></div>`
  }
