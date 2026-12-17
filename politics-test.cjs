@@ -8,7 +8,20 @@ const mock = http.createServer(async (q, r) => {
   let raw = ''; for await (const c of q) raw += c
   const msg = JSON.parse(raw).messages, obj = JSON.parse(msg[1].content)
   requests.push(obj)
-  const v = obj.姓名 ? { intent: '巩固地方支持', judgment: '谨慎观望', speech: '我希望看到细目。', action: '拉票串联', bloc: '中央党务系统' } : { body: '记录员停下了笔。', options: ['继续'] }
+  let v
+  if (obj.提案原文 && obj.部门及在任掌管者对照) {
+    // 模拟 AI 议案解析器犯错：把“停止内务部职权”误锁成第一席格雷戈里
+    v = {
+      title: '关于停止内务部职权并定性双规的决议',
+      summary: '停止内务部一切职权并依法双规审查',
+      isAuth: false, isAmendment: false, isRestraint: true, isPurge: true,
+      targets: ['亚历山德拉·格雷戈里']
+    }
+  } else if (obj.姓名) {
+    v = { intent: '巩固地方支持', judgment: '谨慎观望', speech: '我希望看到细目。', action: '拉票串联', bloc: '中央党务系统' }
+  } else {
+    v = { body: '记录员停下了笔。', options: ['继续'] }
+  }
   r.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify(v) } }] }))
 }).listen(19781, '127.0.0.1')
 
@@ -142,5 +155,65 @@ async function api(op, o = {}) {
   const wv = webRt.view(wg)
   assert.equal(wv.schedule.items.length, 6)
   assert.equal(wv.bulletins[0].channels.length, 8)
-  console.log('All checks passed (including v0.6-v0.8 & browser runtime parity)')
+
+  // 验证 2026.12.17 规则修复回归：平叛防误判友军反叛、内务部双规不误锁第一席格雷戈里、叛将开会不瞬移回官邸
+  const councilLib = require('./public/engine/council.js')
+  const names7 = Object.keys(wg.sd.主席团成员)
+  const kg = webRt.start({ i: 5, mode: 'preset' }) // 克劳斯视角
+  kg.eve = { active: false }
+  kg.sd.世界状态.地点 = '一号官邸'
+  kg.locations['露西娅·凯恩'] = '灰楼'
+  kg.locations['亚历山德拉·格雷戈里'] = '联邦大厦'
+  kg.midgameGrabs = {
+    '露西娅·凯恩': { turn: 16, node: '灰楼', unit: '凯恩内卫警备旅', reason: 'desperation', cleared: false }
+  }
+  kg.sd.战区 = { '灰楼': { 归属: '凯恩内卫警备旅', 单位: { '凯恩内卫警备旅': { 兵力: 65, 士气: 53, 断补: false, 主导: '露西娅·凯恩' } } } }
+
+  // 1) 凯恩已武装割据灰楼，在克劳斯一号官邸召开「主席团表决」时，凯恩应留守灰楼远程接入，而未割据的格雷戈里正常赶赴官邸
+  const locAlerts = councilLib.updateLocations(kg, names7, [], '主席团表决', false)
+  assert.equal(kg.locations['露西娅·凯恩'], '灰楼')
+  assert.equal(kg.locations['亚历山德拉·格雷戈里'], '一号官邸')
+  assert.ok(locAlerts.some(a => a.includes('露西娅·凯恩') && a.includes('远程接入')))
+
+  // 2) 提案针对“停止内务部一切权力并双规”，即使下拉默认 who 为格雷戈里且 AI 幻觉错填 targets=['亚历山德拉·格雷戈里']，也必须纠偏锁定凯恩
+  let g2 = await api('start', { i: 5, mode: 'preset', overwrite: true })
+  const d2 = saved()
+  d2.eve = { active: false }
+  for (const [n, a] of Object.entries(d2.sd.主席团成员)) {
+    if (n !== '露西娅·凯恩') a.对玩家态度 = 45
+  }
+  d2.sd.主席团成员['露西娅·凯恩'].对玩家态度 = -65
+  fs.writeFileSync(file, JSON.stringify(d2))
+  await api('config', { cfg: { mode: 'single', url: 'http://127.0.0.1:19781/v1', model: 'mock', key: 'sk-test' } })
+  const reqStart = requests.length
+  g2 = await api('turn', {
+    turn: d2.turn,
+    id: d2.id,
+    kind: '主席团表决',
+    who: '亚历山德拉·格雷戈里',
+    bloc: '中央党务系统',
+    text: '我先启动表决，要求直接停止内务部一切权力，定性为叛党分子，直接将其双规'
+  })
+  const after2 = saved()
+  const motionReq = requests.slice(reqStart).find(x => x.提案原文 && x.部门及在任掌管者对照)
+  assert.ok(motionReq, '主席团表决解析应向模型传入部门及在任掌管者对照表')
+  assert.equal(motionReq.部门及在任掌管者对照.find(x => x.部门 === '国家保卫部')?.当前掌管者, '露西娅·凯恩')
+  const pEv = after2.log.at(-1).events.find(e => e.type === 'purge')
+  assert.ok(pEv && pEv.target === '露西娅·凯恩', '停止内务部双规应精确锁定露西娅·凯恩而非格雷戈里')
+  assert.ok(!after2.restraints?.['亚历山德拉·格雷戈里'], '格雷戈里不应被误加停职或程序约束')
+  assert.equal(after2.departments.secretariat.holder, '亚历山德拉·格雷戈里', '书记处不应被误置空缺')
+  await api('config', { cfg: { mode: 'demo' } })
+
+  // 3) 玩家军推正当平叛打回灰楼后，友好且刚提同盟提案的霍恩（态度 +37）绝不会莫名触发 player_blitz 抢占三号桥
+  kg.sd.战区['灰楼'].归属 = '进攻部队'
+  kg.sd.战区['灰楼'].rebelCleared = true
+  kg.sd.主席团成员['玛格丽特·霍恩'].对玩家态度 = 37
+  kg.pendingMotion = { id: 'ally_1', sponsor: '玛格丽特·霍恩', isAlly: true, title: '联名限制格雷戈里系越权法案' }
+  const blitzRec = []
+  councilLib.syncMidgameGrabs(kg, blitzRec, false)
+  const blitzRes = councilLib.checkPlayerBlitzCounter(kg, blitzRec)
+  assert.equal(blitzRes, null)
+  assert.ok(!kg.midgameGrabs['玛格丽特·霍恩'], '正当平叛灰楼后不应触发友好霍恩反叛抢点')
+
+  console.log('All checks passed (including v0.6-v0.8, browser parity & 197X bugfix regressions)')
 })().then(() => process.exit(0), e => { console.error(e); process.exit(1) })
