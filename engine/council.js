@@ -1679,6 +1679,40 @@
     return { actor, crisis: crisis.label, ok, receipt }
   }
 
+  // 在其他行动消耗 AP 前处理本轮草案。失败时保留常规行动和规则提案。
+  function submitAgentMotion(g, decisions, rand) {
+    const w = g.sd.世界状态, m = g.sd.主席团成员
+    if (g.end || g.pendingMotion || g.turn < 1 || g.motionPeriod === w.治丧倒计时小时) return null
+    const clean = (v, len) => typeof v === 'string' ? v.replace(/[<>@\r\n]/g, '').trim().slice(0, len) : ''
+    for (const { n, motion } of decisions) {
+      if (!motion || m[n]?.状态 !== '在任' || isOffCapital(g.locations?.[n]) || !(g.rivalAP?.[n]?.cur > 0)) continue
+      const { type, target = '' } = motion
+      const title = clean(motion.title, 24), text = clean(motion.text, 160)
+      if (!title || typeof target !== 'string') continue
+      const ally = g.pacts?.[n] || m[n].对玩家态度 >= 25
+      if (type === 'ally_restraint_enemy' || type === 'rival_restraint') {
+        if (target === n || m[target]?.状态 !== '在任' || g.restraints?.[target] ||
+            hasRecentTradeBetween(g, n, target) || isMotionOnCooldown(g, 'ally_restraint_enemy::' + target, target)) continue
+        if (ally && g.pacts?.[target]) continue
+      } else if (type === 'restraint' ? target !== g.sd.主角.姓名 : target) continue
+      let result
+      if (ally) {
+        if (!['ally_nominate', 'ally_joint_law', 'ally_restraint_enemy'].includes(type)) continue
+        if (type === 'ally_nominate' && (g.auth || isMotionOnCooldown(g, type))) continue
+        if (type === 'ally_joint_law' && isMotionOnCooldown(g, type + '::' + n)) continue
+        result = createAllyMotion(g, n, { type, title, text, target }, rand)
+      } else {
+        if (!['restraint', 'seize', 'patronage', 'rival_restraint'].includes(type) || isMotionOnCooldown(g, 'rival::' + n)) continue
+        result = createRivalMotion(g, n, rand, { type, title, text, target })
+      }
+      if (result) {
+        result.turn = g.turn + 1
+        return result
+      }
+    }
+    return null
+  }
+
   function maybeProposeRivalMotion(g, names, decisions, rand, recentContacts = []) {
     const w = g.sd.世界状态, m = g.sd.主席团成员, h = g.sd.主角
     if (g.end || g.pendingMotion || g.turn < 2) return null
@@ -1745,57 +1779,6 @@
       }
     }
 
-    // 多代理自主拟定议案：若某位在任、在首都且有剩余 AP 的代理主动提交了结合局势起草的 proposeMotion，优先落盘
-    const aiMotionCand = (decisions || []).find(d => {
-      const pm = d?.proposeMotion
-      if (!pm || typeof pm !== 'object' || !String(pm.title || '').trim()) return false
-      const a = m[d.n]
-      if (!a || a.状态 !== '在任' || g.restraints?.[d.n]?.suspended) return false
-      if (isOffCapital(g.locations?.[d.n])) return false
-      if ((g.rivalAP?.[d.n]?.cur ?? 0) <= 0) return false
-      return !isMotionOnCooldown(g, 'rival::' + d.n)
-    })
-    if (aiMotionCand) {
-      const sponsor = aiMotionCand.n
-      const pm = aiMotionCand.proposeMotion
-      const a = m[sponsor]
-      const isFriendly = !!(g.pacts?.[sponsor] || a.对玩家态度 >= 25)
-      if (isFriendly) {
-        const am = createAllyMotion(g, sponsor, {
-          type: pm.type,
-          title: String(pm.title || '').trim().slice(0, 48),
-          text: String(pm.text || '').trim().slice(0, 600),
-          target: String(pm.target || '').trim()
-        }, rand, recentContacts)
-        if (am) {
-          markMotionCooldown(g, 'rival::' + sponsor, sponsor, 6, 1)
-          return am
-        }
-      } else if (spendRivalAP(g, sponsor, 1)) {
-        g.motionPeriod = w.治丧倒计时小时
-        const allowedRivalTypes = ['restraint', 'seize', 'patronage']
-        const rType = allowedRivalTypes.includes(pm.type)
-          ? pm.type
-          : (a.对玩家态度 <= -15 ? 'restraint' : (a.阴谋进度 >= 55 || a.威信 >= 72) ? 'seize' : 'patronage')
-        const passHintMap = {
-          restraint: '政敌提案（代理自主拟案）· 若通过：我方合法性 −10、政治资本 −5，并写入已生效决议限制我方话语权',
-          seize: '政敌提案（代理自主拟案）· 若通过：对方威信 +8、阴谋 +15，我方合法性 −12，对方将抢占主席团主导势能',
-          patronage: '政敌提案（代理自主拟案）· 若通过：对方威信 +5、拉走部分票仓（但我方若顺势投赞成，可换取对方态度 +14）'
-        }
-        const cleanTitle = String(pm.title || '').replace(/[《》「」]/g, '').trim().slice(0, 48)
-        const cleanText = String(pm.text || '').trim().slice(0, 600) || (sponsor + '结合当前局势向主席团正式提交紧急议案《' + cleanTitle + '》。')
-        const motion = {
-          id: 'rm_ai_' + g.turn + '_' + rand(9999),
-          sponsor, type: rType, isAlly: false, aiAuthored: true,
-          title: cleanTitle, text: cleanText, passHint: passHintMap[rType],
-          day: w.天数, time: w.时刻, turn: g.turn
-        }
-        markMotionCooldown(g, 'rival::' + sponsor, sponsor, 6, 1)
-        g.pendingMotion = motion
-        return motion
-      }
-    }
-
     const allies = Object.keys(m).filter(n => {
       const a = m[n]
       if (!a || a.状态 !== '在任') return false
@@ -1827,19 +1810,27 @@
 
     const top = eligible.find(d => !isMotionOnCooldown(g, 'rival::' + d.n)) || null
     if (!top) return null
-    const sponsor = top.n
+    return createRivalMotion(g, top.n, rand)
+  }
+
+  function createRivalMotion(g, sponsor, rand, spec) {
+    const w = g.sd.世界状态, m = g.sd.主席团成员, h = g.sd.主角
     const a = m[sponsor]
     if (!spendRivalAP(g, sponsor, 1)) return null
     g.motionPeriod = w.治丧倒计时小时
     const p = g.profiles[sponsor] || {}
     const playerDept = deptName(h)
     let type = 'patronage', title = '', text = '', passHint = ''
-    if (a.对玩家态度 <= -15) {
+    if (spec?.type === 'rival_restraint') {
+      type = spec.type
+      text = sponsor + '提请主席团限制' + spec.target + '的越权行动，重大指令须经联署。'
+      passHint = '若通过：' + spec.target + '受程序约束，阴谋 −15、威信 −6'
+    } else if (spec ? spec.type === 'restraint' : a.对玩家态度 <= -15) {
       type = 'restraint'
       title = '限制' + playerDept + '权限议案'
       text = sponsor + '提议：在最高主席未正式产生前，' + playerDept + '一切重大人事与审查指令须经主席团联署审批。'
       passHint = '政敌提案 · 若通过：我方合法性 −10、政治资本 −5，并写入已生效决议限制我方话语权'
-    } else if (a.阴谋进度 >= 55 || a.威信 >= 72) {
+    } else if (spec ? spec.type === 'seize' : a.阴谋进度 >= 55 || a.威信 >= 72) {
       type = 'seize'
       title = '推举' + sponsor.split('·').at(-1) + '暂代主持权'
       text = sponsor + '提议：由本席暂代治丧委员会与主席团日常议程主持权，统筹七日国丧期间的中枢调度。'
@@ -1852,7 +1843,8 @@
     }
     const motion = {
       id: 'rm_' + g.turn + '_' + rand(9999),
-      sponsor, type, isAlly: false, title, text, passHint,
+      sponsor, type, isAlly: false, title: spec?.title || title, text: spec?.text || text, passHint,
+      target: spec?.target || '',
       day: w.天数, time: w.时刻, turn: g.turn
     }
     g.pendingMotion = motion
@@ -1867,6 +1859,10 @@
     if (!pm) return ''
     const m = g.sd.主席团成员, money = g.sd.主角?.政治资源
     const label = pm.isAlly ? '同盟动议' : '政敌动议'
+    if (pm.type === 'rival_restraint' && m[pm.target]?.状态 !== '在任') {
+      g.pendingMotion = null
+      return '【动议作废】被提案人已不在任，《' + pm.title + '》自动撤销。'
+    }
     if (m[pm.sponsor]?.状态 !== '在任') {
       g.pendingMotion = null
       return '【' + label + '作废】因提案人 ' + pm.sponsor + ' 已不在任，议案《' + pm.title + '》自动撤销。'
@@ -1885,6 +1881,7 @@
     const motion = g.pendingMotion
     if (!motion) throw Error('当前没有待表决的突发议案')
     const m = g.sd.主席团成员, h = g.sd.主角, w = g.sd.世界状态, money = h.政治资源
+    if (motion.type === 'rival_restraint' && m[motion.target]?.状态 !== '在任') throw Error('被提案人已不在任')
     if (m[motion.sponsor]?.状态 !== '在任') {
       g.pendingMotion = null
       throw Error('提案人 ' + motion.sponsor + ' 已不在任，该议案已自动作废')
@@ -1930,7 +1927,7 @@
         if (choice === '反对') score -= 25
         if (lobbied === n) score += (choice === '赞成' ? 32 : choice === '反对' ? -30 : 0)
       } else {
-        score = (link?.allied ? 30 : 0) + Math.round((link?.trust || 0) * 0.45) - Math.round(a.对玩家态度 * 0.45) - (g.pacts?.[n] ? 24 : 0) + (rand(15) - 7)
+        score = (n === motion.target ? -45 : 0) + (link?.allied ? 30 : 0) + Math.round((link?.trust || 0) * 0.45) - Math.round(a.对玩家态度 * 0.45) - (g.pacts?.[n] ? 24 : 0) + (rand(15) - 7)
         if (choice === '赞成') score += 16
         if (lobbied === n) score += (choice === '反对' ? -30 : choice === '赞成' ? 30 : 0)
       }
@@ -2095,7 +2092,14 @@
         receipts.push('【同盟联名议案未获通过】《' + motion.title + '》仅获 ' + yes + '/' + activeSeats + ' 票（反对 ' + no + ' / 弃权 ' + abstain + '，需 ' + threshold + ' 票）未通过。')
       }
     } else if (passed) {
-      if (motion.type === 'restraint') {
+      if (motion.type === 'rival_restraint') {
+        const target = m[motion.target]
+        g.restraints ??= {}
+        g.restraints[motion.target] = { title: motion.title, text: motion.text, turn: g.turn + 1, day: w.天数 }
+        target.阴谋进度 = Math.max(0, target.阴谋进度 - 15)
+        target.威信 = Math.max(0, target.威信 - 6)
+        effects.push(motion.target + '受决议约束（阴谋 −15、威信 −6）')
+      } else if (motion.type === 'restraint') {
         money.合法性 = Math.max(0, money.合法性 - 10)
         money.政治资本 = Math.max(0, money.政治资本 - 5)
         effects.push('我方受决议制约（合法性 −10，政资 −5）')
@@ -2136,7 +2140,8 @@
       turn: g.turn + 1, day: w.天数, time: w.时刻
     })
     // 记录提案冷却，避免同一限制法案/紧急提案反复刷屏
-    if (motion.type === 'ally_restraint_enemy' && motion.target) {
+    if (motion.type === 'rival_restraint') markMotionCooldown(g, 'rival::' + motion.sponsor, motion.sponsor, 8, 1)
+    if (['ally_restraint_enemy', 'rival_restraint'].includes(motion.type) && motion.target) {
       markMotionCooldown(g, 'ally_restraint_enemy::' + motion.target, motion.target, passed ? 24 : 10, passed ? 4 : 2)
     } else if (motion.type === 'ally_nominate') {
       markMotionCooldown(g, 'ally_nominate', '', passed ? 99 : 8, passed ? 9 : 1)
@@ -5969,7 +5974,7 @@
     setupCampaign,careerReport,auditSnapshot,scenarios,objectives,goals,ensure, prepare, sync, privateView, finish, brief, relation, stance, publicStance,
     contact, voices, getSchedule, dossierChains, createInvestigationDossier, tickProvinces, ensureDossiers,
     ensureLocations, updateLocations, applyDirectorLocations, presenceMap, CAPITAL_LOCATIONS, deptName,
-    refillRivalAP, spendRivalAP, createAllyMotion, maybeProposeRivalMotion, resolveRivalMotion, checkPendingMotion, sanitizeArchiveTitles,
+    refillRivalAP, spendRivalAP, createAllyMotion, submitAgentMotion, maybeProposeRivalMotion, resolveRivalMotion, checkPendingMotion, sanitizeArchiveTitles,
     checkEndgameCoup, evaluateEnding, detectActiveCrisis, runCrisisFirefighting,
     shouldTriggerDispatch, maybeGenerateDispatch, resolveDispatch,
     syncWorldNarrativeState, adjustFear, computePurgeSupport, executeAssistedPurge,
