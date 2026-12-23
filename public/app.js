@@ -1078,11 +1078,13 @@ $('#models').onclick=()=>{
  }).join('')
  modal(`<h2>叙事与政敌模型</h2>${field('推演方式',sel('mode',modes,c.mode))}
  <div id="modeHintBox" class="mode-hint-box"></div>
- <label>OpenAI 兼容主接口根地址（含 /v1）<div class="model-url-row"><input id="url" type="text" autocomplete="off" value="${esc(c.url)}"><button type="button" id="fetchModels">拉取模型列表</button></div></label>
+ <label>主接口根地址（支持 OpenAI 兼容 / PG 反代 / Google Gemini 原生地址）<div class="model-url-row"><input id="url" type="text" autocomplete="off" value="${esc(c.url)}" placeholder="如 https://api.openai.com/v1 或 http://127.0.0.1:2048/v1 或 https://generativelanguage.googleapis.com/v1beta"><button type="button" id="fetchModels">拉取模型列表</button></div></label>
+ ${field('主接口协议格式',sel('apiFormat',[['auto','自动识别（推荐 · 兼容 OpenAI / PG反代 / Gemini原生）'],['openai','OpenAI 兼容格式（/v1/chat/completions）'],['gemini','Google Gemini 原生格式（/v1beta/models/:generateContent）']],c.apiFormat||'auto'))}
  ${combo('model','主叙事导演模型（写正史、旁白与后日谈）',c.model,false)}
  <div id="sharedAgentWrap">${combo('agent','副模型 / 共同代理模型（多代理下政敌共用；其他模式用于选项补全与议案解析；留空复用叙事模型）',c.agent,true)}
  <div class="agent-api-box">
-  <label>副模型独立接口地址（选填，留空复用主接口；填写后副模型改走此接口）<div class="model-url-row"><input id="agentUrl" type="text" autocomplete="off" value="${esc(c.agentUrl||'')}" placeholder="例如 https://api.deepseek.com/v1"><button type="button" id="fetchAgentModels">拉取副模型列表</button></div></label>
+   <label>副模型独立接口地址（选填，留空复用主接口；支持 PG 反代或 Gemini 原生地址）<div class="model-url-row"><input id="agentUrl" type="text" autocomplete="off" value="${esc(c.agentUrl||'')}" placeholder="如 http://127.0.0.1:2048/v1 或 https://generativelanguage.googleapis.com/v1beta"><button type="button" id="fetchAgentModels">拉取副模型列表</button></div></label>
+   ${field('副模型协议格式',sel('agentApiFormat',[['auto','自动识别（推荐）'],['openai','OpenAI 兼容格式'],['gemini','Google Gemini 原生格式']],c.agentApiFormat||'auto'))}
   ${field('副模型 API Key',`<input id="agentKey" type="password" autocomplete="new-password" value="" placeholder="${c.hasAgentKey?'已设置，留空沿用':'选填；与主接口同源时留空复用主密钥'}">`)}
   <label><input id="clearAgent" type="checkbox"> 清除已保存的副模型密钥</label>
  </div></div>
@@ -1106,7 +1108,7 @@ $('#models').onclick=()=>{
   const hintMap={
    demo:'离线演示模式：无需模型，纯本地规则与纪实模板运行。',
    single:'单模型模式：1 个叙事模型负责剧情演出，政敌由规则引擎驱动。',
-   multi:'共同代理多代理模式：全部政敌共用同一代理模型独立决策，沿用原版非对称政敌规则（每轮约 6–8 次请求）。',
+   multi:'共同代理多代理模式（已全面优化）：全并发唤醒有 AP 委员（跳过空转提速省流），各代理互看上轮公开动向、多线暗动、友军代理落地助力并可结合局势自主拟定主席团议案。',
    multi_sym:'独立模式 · 多模型对称对抗：可为七席分别接入不同大模型与接口，且所有政敌 AI 升级为与主角完全对称的 3 AP、独立卷宗、战区军推、秘密资金与 AI 间加密私信串联！'
   }
   $('#modeHintBox').textContent=hintMap[mVal]||''
@@ -1210,7 +1212,7 @@ $('#models').onclick=()=>{
   }catch(e){$('#feedback').textContent=seatMeta[sidx].short+' 测试失败：'+e.message}
  }))
  $('#fetchModels').onclick=()=>task(async()=>{
-  const cfg={url:val('url').trim()||c.url,key:val('key').trim(),clear:$('#clear').checked}
+  const cfg={url:val('url').trim()||c.url,key:val('key').trim(),apiFormat:val('apiFormat')||'auto',clear:$('#clear').checked}
   if(cfg.clear)cfg.key=''
   $('#feedback').textContent='正在从接口拉取可用模型列表…'
   try{
@@ -1224,7 +1226,7 @@ $('#models').onclick=()=>{
  })
  $('#fetchAgentModels').onclick=()=>task(async()=>{
   const au=val('agentUrl').trim()
-  const cfg={url:au||val('url').trim()||c.url,key:val('agentKey').trim()||(au?'':val('key').trim()),clear:$('#clearAgent').checked}
+  const cfg={url:au||val('url').trim()||c.url,key:val('agentKey').trim()||(au?'':val('key').trim()),apiFormat:val('agentApiFormat')||'auto',agentApiFormat:val('agentApiFormat')||'auto',clear:$('#clearAgent').checked}
   $('#feedback').textContent='正在从副模型接口拉取可用模型列表…'
   try{
    const res=await api('models',{cfg,agentApi:true})
@@ -1236,14 +1238,14 @@ $('#models').onclick=()=>{
   }catch(e){$('#feedback').textContent=e.message}
  })
  for(const id of ['test','testAgent'])$('#'+id).onclick=()=>task(async()=>{
- const cfg={...Object.fromEntries('storyLimit judgeLimit storyTemp timeoutSec retryCount effort'.split(' ').map(k=>[k,val(k)])),url:val('url').trim()||c.url,model:val('model').trim(),agent:val('agent').trim(),key:val('key').trim(),agentUrl:val('agentUrl').trim(),agentKey:val('agentKey').trim(),clearAgent:$('#clearAgent').checked,clear:$('#clear').checked,testAgent:id==='testAgent'}
+ const cfg={...Object.fromEntries('storyLimit judgeLimit storyTemp timeoutSec retryCount effort'.split(' ').map(k=>[k,val(k)])),url:val('url').trim()||c.url,model:val('model').trim(),agent:val('agent').trim(),key:val('key').trim(),apiFormat:val('apiFormat')||'auto',agentUrl:val('agentUrl').trim(),agentApiFormat:val('agentApiFormat')||'auto',agentKey:val('agentKey').trim(),clearAgent:$('#clearAgent').checked,clear:$('#clear').checked,testAgent:id==='testAgent'}
  if(!cfg.model)throw Error('请输入或选择叙事模型')
  if(cfg.clear)cfg.key=''
  $('#feedback').textContent='正在发送一条测试请求…'
  try{await api('test',{cfg});$('#feedback').textContent=(cfg.testAgent?'副':'叙事')+'模型已返回有效 JSON，请应用设置'}catch(e){$('#feedback').textContent=e.message}
  })
  $('#apply').onclick=()=>task(async()=>{
- let cfg=Object.fromEntries('url model agent agentUrl agentKey key mode tone style difficulty pov storyLimit judgeLimit storyTemp timeoutSec retryCount effort'.split(' ').map(k=>[k,val(k).trim()]))
+ let cfg=Object.fromEntries('url apiFormat model agent agentUrl agentApiFormat agentKey key mode tone style difficulty pov storyLimit judgeLimit storyTemp timeoutSec retryCount effort'.split(' ').map(k=>[k,val(k).trim()]))
  cfg.seatModels=collectSeatModels()
  if(cfg.mode!=='demo'&&!cfg.model)throw Error('请输入或选择叙事模型名称')
  if(!cfg.url)cfg.url=c.url

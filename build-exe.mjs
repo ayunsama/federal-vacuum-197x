@@ -95,7 +95,9 @@ let cfg = {
   url: process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1',
   model: process.env.OPENAI_MODEL || '',
   agent: '',
+  apiFormat: 'auto',
   agentUrl: '',
+  agentApiFormat: 'auto',
   agentKey: '',
   key: process.env.OPENAI_API_KEY || '',
   mode: 'demo',
@@ -133,8 +135,8 @@ try {
   if (fs.existsSync(cfgFile)) {
     const saved = JSON.parse(fs.readFileSync(cfgFile, 'utf8'));
     if (saved && typeof saved === 'object') {
-      for (const k of ['url', 'model', 'agent', 'agentUrl', 'agentKey', 'key', 'mode', 'style', 'difficulty', 'pov', 'tone', 'storyLimit', 'judgeLimit', 'storyTemp', 'timeoutSec', 'retryCount', 'effort']) {
-        if (typeof saved[k] === 'string' && (saved[k] || k === 'key' || k === 'agent' || k === 'agentUrl' || k === 'agentKey')) cfg[k] = saved[k];
+      for (const k of ['url', 'model', 'agent', 'apiFormat', 'agentUrl', 'agentApiFormat', 'agentKey', 'key', 'mode', 'style', 'difficulty', 'pov', 'tone', 'storyLimit', 'judgeLimit', 'storyTemp', 'timeoutSec', 'retryCount', 'effort']) {
+        if (typeof saved[k] === 'string' && (saved[k] || k === 'key' || k === 'agent' || k === 'agentUrl' || k === 'agentKey' || k === 'apiFormat' || k === 'agentApiFormat')) cfg[k] = saved[k];
       }
       if (Array.isArray(saved.seatModels)) cfg.seatModels = rt.normalizeSeatModels(saved.seatModels, cfg.seatModels);
     }
@@ -177,7 +179,7 @@ const readSummary = (i) => {
 };
 const pickConfig = (raw) => {
   const out = {};
-  for (const k of ['url', 'model', 'agent', 'agentUrl', 'mode', 'style', 'difficulty', 'pov', 'tone', 'storyLimit', 'judgeLimit', 'storyTemp', 'timeoutSec', 'retryCount', 'effort']) {
+  for (const k of ['url', 'model', 'agent', 'apiFormat', 'agentUrl', 'agentApiFormat', 'mode', 'style', 'difficulty', 'pov', 'tone', 'storyLimit', 'judgeLimit', 'storyTemp', 'timeoutSec', 'retryCount', 'effort']) {
     if (typeof raw?.[k] === 'string') out[k] = raw[k];
   }
   return out;
@@ -209,13 +211,14 @@ async function api(b) {
       else if (b.agentApi && cfg.agentUrl && cfg.agentKey && safeOrigin(cfg.agentUrl) === safeOrigin(c.url)) c.key = cfg.agentKey;
       else if (safeOrigin(c.url) === safeOrigin(cfg.url)) c.key = cfg.key;
     }
+    if (b.agentApi && patch.agentApiFormat) c.apiFormat = patch.agentApiFormat;
     return await rt.listModels(c);
   }
   if (b.op === 'test') {
     const patch = pickConfig(b.cfg);
     const c = { ...cfg, ...patch, key: typeof b.cfg?.key === 'string' ? b.cfg.key : '' };
     if (!c.key && !b.cfg?.clear && safeOrigin(c.url) === safeOrigin(cfg.url)) c.key = cfg.key;
-    if (!b.cfg?.testAgent) { c.agent = ''; c.agentUrl = ''; c.agentKey = ''; }
+    if (!b.cfg?.testAgent) { c.agent = ''; c.agentUrl = ''; c.agentKey = ''; c.agentApiFormat = ''; }
     else {
       const rawAk = typeof b.cfg?.agentKey === 'string' ? b.cfg.agentKey.trim() : '';
       c.agentUrl = typeof c.agentUrl === 'string' ? c.agentUrl.trim() : '';
