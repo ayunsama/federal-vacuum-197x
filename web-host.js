@@ -12,7 +12,9 @@
     url: 'https://api.openai.com/v1',
     model: '',
     agent: '',
+    apiFormat: 'auto',
     agentUrl: '',
+    agentApiFormat: 'auto',
     agentKey: '',
     key: '',
     mode: 'demo',
@@ -25,7 +27,7 @@
   try {
     const savedCfg = JSON.parse(localStorage.getItem(CFG_STORAGE_KEY) || 'null')
     if (savedCfg && typeof savedCfg === 'object') {
-      for (const k of ['url', 'model', 'agent', 'agentUrl', 'mode', 'style', 'difficulty', 'pov', 'tone', 'storyLimit', 'judgeLimit', 'storyTemp', 'timeoutSec', 'retryCount', 'effort']) {
+      for (const k of ['url', 'model', 'agent', 'apiFormat', 'agentUrl', 'agentApiFormat', 'mode', 'style', 'difficulty', 'pov', 'tone', 'storyLimit', 'judgeLimit', 'storyTemp', 'timeoutSec', 'retryCount', 'effort']) {
         if (typeof savedCfg[k] === 'string' && savedCfg[k].trim()) cfg[k] = savedCfg[k]
       }
       if (Array.isArray(savedCfg.seatModels)) {
@@ -129,7 +131,7 @@
 
   function pickConfig(raw) {
     const out = {}
-    for (const k of ['url', 'model', 'agent', 'agentUrl', 'mode', 'style', 'difficulty', 'pov', 'tone', 'storyLimit', 'judgeLimit', 'storyTemp', 'timeoutSec', 'retryCount', 'effort']) {
+    for (const k of ['url', 'model', 'agent', 'apiFormat', 'agentUrl', 'agentApiFormat', 'mode', 'style', 'difficulty', 'pov', 'tone', 'storyLimit', 'judgeLimit', 'storyTemp', 'timeoutSec', 'retryCount', 'effort']) {
       if (typeof raw?.[k] === 'string') out[k] = raw[k]
     }
     return out
@@ -178,13 +180,14 @@
         else if (args.agentApi && cfg.agentUrl && cfg.agentKey && safeOrigin(cfg.agentUrl) === safeOrigin(c.url)) c.key = cfg.agentKey
         else if (safeOrigin(c.url) === safeOrigin(cfg.url)) c.key = cfg.key
       }
-      return await rt.listModels(c)
+      if (args.agentApi && patch.agentApiFormat) c.apiFormat = patch.agentApiFormat
+    return await rt.listModels(c)
     }
     if (op === 'test') {
       const patch = pickConfig(args.cfg)
       const c = { ...cfg, ...patch, key: typeof args.cfg?.key === 'string' ? args.cfg.key : '' }
       if (!c.key && !args.cfg?.clear && safeOrigin(c.url) === safeOrigin(cfg.url)) c.key = cfg.key
-      if (!args.cfg?.testAgent) { c.agent = ''; c.agentUrl = ''; c.agentKey = '' }
+      if (!args.cfg?.testAgent) { c.agent = ''; c.agentUrl = ''; c.agentKey = ''; c.agentApiFormat = '' }
       else {
         const rawAk = typeof args.cfg?.agentKey === 'string' ? args.cfg.agentKey.trim() : ''
         c.agentUrl = typeof c.agentUrl === 'string' ? c.agentUrl.trim() : ''

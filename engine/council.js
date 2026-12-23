@@ -1745,6 +1745,57 @@
       }
     }
 
+    // 多代理自主拟定议案：若某位在任、在首都且有剩余 AP 的代理主动提交了结合局势起草的 proposeMotion，优先落盘
+    const aiMotionCand = (decisions || []).find(d => {
+      const pm = d?.proposeMotion
+      if (!pm || typeof pm !== 'object' || !String(pm.title || '').trim()) return false
+      const a = m[d.n]
+      if (!a || a.状态 !== '在任' || g.restraints?.[d.n]?.suspended) return false
+      if (isOffCapital(g.locations?.[d.n])) return false
+      if ((g.rivalAP?.[d.n]?.cur ?? 0) <= 0) return false
+      return !isMotionOnCooldown(g, 'rival::' + d.n)
+    })
+    if (aiMotionCand) {
+      const sponsor = aiMotionCand.n
+      const pm = aiMotionCand.proposeMotion
+      const a = m[sponsor]
+      const isFriendly = !!(g.pacts?.[sponsor] || a.对玩家态度 >= 25)
+      if (isFriendly) {
+        const am = createAllyMotion(g, sponsor, {
+          type: pm.type,
+          title: String(pm.title || '').trim().slice(0, 48),
+          text: String(pm.text || '').trim().slice(0, 600),
+          target: String(pm.target || '').trim()
+        }, rand, recentContacts)
+        if (am) {
+          markMotionCooldown(g, 'rival::' + sponsor, sponsor, 6, 1)
+          return am
+        }
+      } else if (spendRivalAP(g, sponsor, 1)) {
+        g.motionPeriod = w.治丧倒计时小时
+        const allowedRivalTypes = ['restraint', 'seize', 'patronage']
+        const rType = allowedRivalTypes.includes(pm.type)
+          ? pm.type
+          : (a.对玩家态度 <= -15 ? 'restraint' : (a.阴谋进度 >= 55 || a.威信 >= 72) ? 'seize' : 'patronage')
+        const passHintMap = {
+          restraint: '政敌提案（代理自主拟案）· 若通过：我方合法性 −10、政治资本 −5，并写入已生效决议限制我方话语权',
+          seize: '政敌提案（代理自主拟案）· 若通过：对方威信 +8、阴谋 +15，我方合法性 −12，对方将抢占主席团主导势能',
+          patronage: '政敌提案（代理自主拟案）· 若通过：对方威信 +5、拉走部分票仓（但我方若顺势投赞成，可换取对方态度 +14）'
+        }
+        const cleanTitle = String(pm.title || '').replace(/[《》「」]/g, '').trim().slice(0, 48)
+        const cleanText = String(pm.text || '').trim().slice(0, 600) || (sponsor + '结合当前局势向主席团正式提交紧急议案《' + cleanTitle + '》。')
+        const motion = {
+          id: 'rm_ai_' + g.turn + '_' + rand(9999),
+          sponsor, type: rType, isAlly: false, aiAuthored: true,
+          title: cleanTitle, text: cleanText, passHint: passHintMap[rType],
+          day: w.天数, time: w.时刻, turn: g.turn
+        }
+        markMotionCooldown(g, 'rival::' + sponsor, sponsor, 6, 1)
+        g.pendingMotion = motion
+        return motion
+      }
+    }
+
     const allies = Object.keys(m).filter(n => {
       const a = m[n]
       if (!a || a.状态 !== '在任') return false
@@ -4732,19 +4783,48 @@
     }
   }
 
+  const SEAT_DEPT_ORDER = ['secretariat', 'security', 'guards', 'cabinet', 'propaganda', 'military', 'industry']
+
+  function heroNativeDeptId(g) {
+    if (!g?.sd) return ''
+    const heroName = g.sd.主角?.姓名 || ''
+    const replaced = g.sd.替位原名 || ''
+    if (Number.isInteger(g.i) && g.i >= 0 && g.i < SEAT_DEPT_ORDER.length) {
+      return SEAT_DEPT_ORDER[g.i]
+    }
+    for (const spec of Object.values(DEPT_SPECS)) {
+      if (spec.owner === heroName || (replaced && spec.owner === replaced)) return spec.id
+    }
+    return ''
+  }
+
   function ensureDepartments(g) {
     if (!g?.sd) return {}
     const heroName = g.sd.主角?.姓名 || ''
+    const replaced = g.sd.替位原名 || ''
+    const nativeId = heroNativeDeptId(g)
+    const heroAlive = g.sd.主角?.身份状态 === '在任' || !g.sd.主角?.身份状态
     g.departments ??= {}
     for (const spec of Object.values(DEPT_SPECS)) {
+      const isHeroNative = spec.id === nativeId || spec.owner === heroName || (!!replaced && spec.owner === replaced)
       if (!g.departments[spec.id]) {
-        const isHeroNative = spec.owner === heroName
         g.departments[spec.id] = {
           id: spec.id,
-          holder: spec.owner,
-          originalOwner: spec.owner,
+          holder: isHeroNative ? heroName : spec.owner,
+          originalOwner: isHeroNative ? heroName : spec.owner,
           mode: isHeroNative ? 'native' : 'native_npc',
           grantedTurn: 0
+        }
+      } else if (isHeroNative && heroName) {
+        // 兼容旧的自创人物存档：若本职部门此前因未匹配到自创姓名而被误标为空缺或仍挂替位原名，自动修复归属给当前主角
+        const cur = g.departments[spec.id]
+        const brokenCustom = cur.holder === replaced || cur.holder === spec.owner || (cur.mode === 'vacant' && heroAlive)
+        if (brokenCustom) {
+          cur.holder = heroName
+          cur.originalOwner = heroName
+          cur.mode = 'native'
+        } else if (cur.originalOwner === replaced || cur.originalOwner === spec.owner) {
+          cur.originalOwner = heroName
         }
       }
     }
@@ -4757,7 +4837,12 @@
     const members = g.sd.主席团成员 || {}
     const hero = g.sd.主角
     const heroName = hero?.姓名 || ''
+    const nativeId = heroNativeDeptId(g)
     for (const d of Object.values(depts)) {
+      if (d.id === nativeId && d.mode === 'native' && heroName && (hero?.身份状态 === '在任' || !hero?.身份状态)) {
+        d.holder = heroName
+        continue
+      }
       if (!d.holder || d.holder === heroName) continue
       const m = members[d.holder]
       const inactive = !m || m.状态 !== '在任' || !!g.restraints?.[d.holder]?.suspended

@@ -276,6 +276,85 @@
       ['工人/记者', 'worker / reporter', '通用基层与新闻立绘']
     ]
     const NPC_SPEECH_RULE = '【全员对话气泡铁律】不仅主席团七席，凡是 18 位中枢配角（霍普金斯/芬奇/曼宁/道尔/温斯顿/克鲁格/哈特曼/斯特林/瓦尔德斯/米勒/范德堡/科瓦尔斯基/哈兰/帕克/索科洛夫/布鲁克斯/克罗斯/韦伯）以及任何副手、秘书、警卫军官、保健医生、工人代表开口说话，均必须使用 {角色名}：<头像代号|神态>台词</头像代号> 独立气泡格式（优先使用对应配角代号，临时角色按身份使用 aide/guard/doctor/worker），「|」后的神态词必须使用 2 至 4 字中文（如 严肃/冷笑/紧绷/低声/震怒），严禁输出 serious/angry/calm 等英文单词，禁止把重要配角台词混写在普通旁白段里。'
+
+    /**
+     * 自创人物替位净化：当玩家使用自创人物顶替某位原主席团委员时，
+     * 将世界书、配角背景、人物档案交叉引用与临终会面记忆中的原人物姓名全部替换为当前主角姓名，
+     * 防止原人物幽灵残留在模型上下文中继续“生效”。
+     */
+    function replaceOriginalText(text, g) {
+      let out = String(text || '')
+      const orig = String(g?.sd?.替位原名 || '').trim()
+      const heroName = String(g?.sd?.主角?.姓名 || '').trim()
+      if (!orig || !heroName || orig === heroName) return out
+      const parts = orig.split('·').map(x => x.trim()).filter(Boolean)
+      const firstName = parts[0] || ''
+      const surname = parts[parts.length - 1] || ''
+      const heroShort = heroName.split('·').at(-1) || heroName
+      out = out.replaceAll(orig, heroName)
+      if (surname && surname.length >= 2 && surname !== heroShort) out = out.replaceAll(surname, heroShort)
+      if (firstName && firstName.length >= 2 && firstName !== surname && firstName !== heroName) out = out.replaceAll(firstName, heroName)
+      return out
+    }
+
+    function replacementIronRule(g) {
+      const orig = String(g?.sd?.替位原名 || '').trim()
+      const hero = g?.sd?.主角
+      if (!orig || !hero?.姓名) return ''
+      return '【自创替位铁律】本局为自创人物开局，原设定人物「' + orig + '」在本时间线并不存在！其主席团席位、本职部门（' + (hero.职务 || '') + '）与人脉自始由主角「' + hero.姓名 + '」担任，严禁在剧情、旁白、对白、回忆或卷宗中让「' + orig + '」出场、发声或被当作独立人物提及！'
+    }
+
+    function buildActorDirectory(g) {
+      const orig = String(g?.sd?.替位原名 || '').trim()
+      const hero = g?.sd?.主角
+      if (!orig || !hero?.姓名) return actorDirectory
+      const origSurname = orig.split('·').at(-1) || ''
+      const heroId = ids[g.i] || 'gregory'
+      const filtered = actorDirectory.filter(row => {
+        const rn = String(row?.[0] || '')
+        return rn !== orig && (!origSurname || !rn.includes(origSurname))
+      })
+      return [[hero.姓名, heroId, (hero.职务 || '主席团委员') + '（主角·自创替位）'], ...filtered]
+    }
+
+    function buildLastAudience(g) {
+      const raw = codex?.LAST_AUDIENCES?.[g.i] || null
+      if (!raw || !g?.sd?.替位原名) return raw
+      const cloned = {}
+      for (const [k, v] of Object.entries(raw)) {
+        cloned[k] = typeof v === 'string' ? replaceOriginalText(v, g) : v
+      }
+      return cloned
+    }
+
+    function buildLoreForGame(g, scope, { stripPersonaCombat = false } = {}) {
+      const s = g?.sd || {}
+      const orig = String(s.替位原名 || '').trim()
+      const origSurname = orig ? (orig.split('·').at(-1) || '') : ''
+      const replacedEntryId = orig && Number.isInteger(g?.i) ? (901 + g.i) : -1
+      const cleanCombat = txt => txt
+        .split('\n')
+        .filter(line => !/^(?:战斗定位|六维|血条|政治四维|技能[:：]?|- [^：:]+（(?:攻击|控制|恢复|战术))/.test(line.trim()))
+        .join('\n')
+      const list = card.character_book.entries
+        .filter(a => {
+          if (!a.enabled || [3, 4, 5, 6, 7, 8, 30, 32, 33].includes(a.id)) return false
+          if (orig) {
+            if (a.id === replacedEntryId) return false
+            if (a.id >= 901 && (a.comment.includes(orig) || (origSurname && a.comment.includes(origSurname)))) return false
+          }
+          return a.constant || a.id >= 901 || a.keys.some(k => scope.includes(k))
+        })
+        .map(a => {
+          const rawBody = (stripPersonaCombat && a.id >= 901) ? cleanCombat(strip(a.content)) : strip(a.content)
+          return replaceOriginalText(a.comment + '\n' + rawBody, g)
+        })
+      if (orig && s.主角?.姓名) {
+        const h = s.主角
+        list.unshift('人物档案·' + h.姓名 + '（主角·自创替位）\n职务：' + (h.职务 || '') + '｜派系：' + (h.派系 || '') + '\n履历：' + (h.简介 || '') + '\n说明：本局由自创主角顶替原席位出任该部门最高负责人，原人物不存在。')
+      }
+      return list
+    }
     const ERA_SPEECH_IRON_RULE = '【1974 北美联邦用语铁律】故事背景为 1974 年北美冷战体制的「新大陆联邦（首都华盛顿）」，所有人物对白、公文、发言与叙事必须严格使用现代党政军政治术语：称首都为「华盛顿 / 首都 / 中枢」，称地方首脑为「地方第一书记 / 共和国书记 / 地方大员 / 地方代表 / 工业区负责人」，称赶往首都为「赶赴华盛顿 / 抵达华盛顿 / 进驻首都」。数据结构中的「地方工业诸侯」仅为系统分类代号，严禁任何角色在口头对白、公开发言或决议正文里说出「诸侯」「进京」「入京」「抵京」「京城」「朝堂」「藩镇」「封疆大吏」「本座」「登基」等中国古代宫斗或封建王朝词汇！'
     const actions = '自由讨论 应对危机 表决政敌议案 人事任命 启封红匣子 全国讲话 雇佣暗桩 销毁密电 自由行动 议场发言 游说委员 起草修正案 拉拢票仓 争取地方 地方稳控 缔结同盟 交易卷宗 核验卷宗 销毁卷宗 调查政敌 接触配角 公开卷宗 主席团表决 全会表决 隔离审查 缓和局势 西欧贷款 安抚工潮 白令海威慑 技能 先攻 恢复 军推 休整'.split(' ')
     const SCENE_PLACES = {
@@ -398,24 +477,168 @@
     const check = (ok, msg) => { if (!ok) throw Error(msg) }
     const strip = s => String(s || '').replace(/<%[\s\S]*?%>/g, '').replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]+>/g, '').replace(/[*>]/g, '').trim()
 
-    async function listModels(c) {
-      const url = new URL(c.url.replace(/\/+$/, '') + '/models')
-      check(url.protocol === 'https:' || ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname), '外部接口请使用 HTTPS')
-      let res
-      try {
-        res = await fetchFn(url, {
-          method: 'GET',
-          redirect: 'error',
-          signal: AbortSignal.timeout(20000),
-          headers: { ...(c.key ? { Authorization: 'Bearer ' + c.key } : {}) }
-        })
-      } catch (err) {
-        throw Error('拉取模型失败：' + (err?.message || '网络或跨域受阻') + (opts.isBrowser ? '（纯网页直链调用第三方 API 需服务商开启 CORS）' : ''))
+    function validateEndpointUrl(rawUrl) {
+      let url
+      try { url = new URL(String(rawUrl || '').trim()) } catch { throw Error('接口地址格式无效，请以 https:// 或 http:// 开头') }
+      check(url.protocol === 'https:' || url.protocol === 'http:', '接口地址仅支持 https:// 或 http:// 协议')
+      return url
+    }
+
+    function detectApiFormat(rawUrl, explicitFormat = '') {
+      const f = String(explicitFormat || '').trim().toLowerCase()
+      if (f === 'gemini' || f === 'openai') return f
+      const s = String(rawUrl || '').trim().toLowerCase()
+      if (/generativelanguage\.googleapis\.com|\/v1beta(?:\/|$)|:generatecontent|:streamgeneratecontent|\/gemini(?:\/|$)/.test(s) && !/\/openai|\/chat\/completions/.test(s)) {
+        return 'gemini'
       }
-      check(res.ok, '模型列表接口 HTTP ' + res.status)
+      return 'openai'
+    }
+
+    function normalizeGeminiBase(rawUrl) {
+      let s = String(rawUrl || '').trim().replace(/\/+$/, '')
+      s = s.replace(/\/models\/[^/?#]+:(?:streamGenerateContent|generateContent).*$/i, '')
+      s = s.replace(/\/models$/i, '')
+      if (!/\/v1(?:beta|alpha)?$/i.test(s)) s += '/v1beta'
+      return s
+    }
+
+    function buildOpenAiCandidates(rawUrl, suffix) {
+      let base = String(rawUrl || '').trim().replace(/\/+$/, '')
+      if (suffix === '/chat/completions') {
+        if (/\/chat\/completions$/i.test(base)) return [validateEndpointUrl(base)]
+        const primary = validateEndpointUrl(base + '/chat/completions')
+        const list = [primary]
+        if (!/\/v1(?:beta)?$/i.test(base)) {
+          list.push(validateEndpointUrl(base + '/v1/chat/completions'))
+        }
+        return list
+      }
+      base = base.replace(/\/chat\/completions$/i, '')
+      if (/\/models$/i.test(base)) return [validateEndpointUrl(base)]
+      const primary = validateEndpointUrl(base + '/models')
+      const list = [primary]
+      if (!/\/v1(?:beta)?$/i.test(base)) {
+        list.push(validateEndpointUrl(base + '/v1/models'))
+      }
+      return list
+    }
+
+    function extractGeminiPartsText(parts) {
+      if (!Array.isArray(parts)) return ''
+      const normal = parts.filter(p => p && !p.thought && typeof p.text === 'string').map(p => p.text).join('')
+      if (normal.trim()) return normal
+      return parts.filter(p => p && typeof p.text === 'string').map(p => p.text).join('')
+    }
+
+    function parseSseBody(rawText, fmt) {
+      let text = '', reasoning = '', totalTokens = 0, finishReason = ''
+      for (const rawLine of String(rawText || '').split(/\r?\n/)) {
+        const line = rawLine.trim()
+        if (!line.startsWith('data:')) continue
+        const payload = line.slice(5).trim()
+        if (!payload || payload === '[DONE]') continue
+        let obj
+        try { obj = JSON.parse(payload) } catch { continue }
+        if (obj?.error?.message) throw Error('模型接口返回错误：' + String(obj.error.message).slice(0, 180))
+        if (fmt === 'gemini') {
+          const cand = obj?.candidates?.[0]
+          const chunk = extractGeminiPartsText(cand?.content?.parts)
+          if (chunk) text += chunk
+          if (cand?.finishReason === 'MAX_TOKENS') finishReason = 'length'
+          if (obj?.usageMetadata?.totalTokenCount) totalTokens = Number(obj.usageMetadata.totalTokenCount) || totalTokens
+        } else {
+          const ch = obj?.choices?.[0]
+          const delta = ch?.delta || ch?.message || {}
+          if (typeof delta.content === 'string') text += delta.content
+          else if (Array.isArray(delta.content)) text += delta.content.map(p => (typeof p === 'string' ? p : p?.text || '')).join('')
+          if (typeof delta.reasoning_content === 'string') reasoning += delta.reasoning_content
+          if (ch?.finish_reason) finishReason = ch.finish_reason
+          if (obj?.usage?.total_tokens) totalTokens = Number(obj.usage.total_tokens) || totalTokens
+        }
+      }
+      return { text: text || reasoning, totalTokens, finishReason }
+    }
+
+    async function readModelPayload(res, fmt) {
+      const ct = String(res.headers?.get?.('content-type') || '').toLowerCase()
+      const rawText = typeof res.text === 'function' ? await res.text() : JSON.stringify(await res.json())
+      const trimmed = String(rawText || '').trim()
+      if (ct.includes('text/event-stream') || /^data:/m.test(trimmed)) {
+        return parseSseBody(trimmed, fmt)
+      }
+      let data
+      try { data = JSON.parse(trimmed) } catch { throw Error('模型接口未返回合法 JSON 响应（可能返回了网关错误页）') }
+      if (data?.error?.message) throw Error('模型接口返回错误：' + String(data.error.message).slice(0, 180))
+      if (fmt === 'gemini') {
+        const cand = data?.candidates?.[0]
+        const blockReason = data?.promptFeedback?.blockReason || (cand?.finishReason && !['STOP', 'MAX_TOKENS', 'FINISH_REASON_UNSPECIFIED'].includes(cand.finishReason) ? cand.finishReason : '')
+        const text = extractGeminiPartsText(cand?.content?.parts)
+        if (!text.trim() && blockReason) throw Error('Gemini 接口拦截了响应：' + blockReason)
+        return {
+          text,
+          totalTokens: Number(data?.usageMetadata?.totalTokenCount) || 0,
+          finishReason: cand?.finishReason === 'MAX_TOKENS' ? 'length' : String(cand?.finishReason || '')
+        }
+      }
+      const msgObj = data?.choices?.[0]?.message || {}
+      const rawContent = msgObj.content ?? msgObj.reasoning_content ?? data?.choices?.[0]?.text ?? ''
+      const text = Array.isArray(rawContent)
+        ? rawContent.map(p => (typeof p === 'string' ? p : p?.text || '')).join('')
+        : String(rawContent || '')
+      return {
+        text,
+        totalTokens: Number(data?.usage?.total_tokens) || 0,
+        finishReason: String(data?.choices?.[0]?.finish_reason || '')
+      }
+    }
+
+    async function listModels(c) {
+      const fmt = detectApiFormat(c.url, c.apiFormat)
+      if (fmt === 'gemini') {
+        const base = normalizeGeminiBase(c.url)
+        const url = validateEndpointUrl(base + '/models?pageSize=100')
+        let res
+        try {
+          res = await fetchFn(url, {
+            method: 'GET',
+            redirect: 'follow',
+            signal: AbortSignal.timeout(20000),
+            headers: { ...(c.key ? { 'x-goog-api-key': c.key } : {}) }
+          })
+        } catch (err) {
+          throw Error('拉取 Gemini 模型失败：' + (err?.message || '网络或跨域受阻') + (opts.isBrowser ? '（纯网页直链调用第三方 API 需服务商开启 CORS）' : ''))
+        }
+        check(res.ok, 'Gemini 模型列表接口 HTTP ' + res.status)
+        const body = await res.json()
+        const rawList = Array.isArray(body?.models) ? body.models : Array.isArray(body?.data) ? body.data : []
+        const models = [...new Set(rawList
+          .filter(x => !Array.isArray(x?.supportedGenerationMethods) || x.supportedGenerationMethods.includes('generateContent'))
+          .map(x => String(typeof x === 'string' ? x : (x?.name || x?.id || '')).replace(/^models\//i, '').trim())
+          .filter(Boolean)
+        )].sort((a, b) => a.localeCompare(b))
+        check(models.length > 0, 'Gemini 接口未返回任何可用模型')
+        return { models }
+      }
+      const candidates = buildOpenAiCandidates(c.url, '/models')
+      let res = null
+      for (let i = 0; i < candidates.length; i++) {
+        try {
+          res = await fetchFn(candidates[i], {
+            method: 'GET',
+            redirect: 'follow',
+            signal: AbortSignal.timeout(20000),
+            headers: { ...(c.key ? { Authorization: 'Bearer ' + c.key } : {}) }
+          })
+        } catch (err) {
+          if (i < candidates.length - 1) continue
+          throw Error('拉取模型失败：' + (err?.message || '网络或跨域受阻') + (opts.isBrowser ? '（纯网页直链调用第三方 API 需服务商开启 CORS）' : ''))
+        }
+        if (res.ok || (res.status !== 404 && res.status !== 405)) break
+      }
+      check(res && res.ok, '模型列表接口 HTTP ' + (res?.status || '未知'))
       const body = await res.json()
       const rawList = Array.isArray(body?.data) ? body.data : Array.isArray(body?.models) ? body.models : []
-      const models = [...new Set(rawList.map(x => (typeof x === 'string' ? x : x?.id || x?.name || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b))
+      const models = [...new Set(rawList.map(x => String(typeof x === 'string' ? x : x?.id || x?.name || '').replace(/^models\//i, '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b))
       check(models.length > 0, '接口未返回任何可用模型')
       return { models }
     }
@@ -570,13 +793,16 @@
         temperature:agent ? .45 : number('storyTemp',.86,0,2),timeout:Math.round(number('timeoutSec',hydrogen?150:90,10,300)*1000),
         retries:Math.floor(number('retryCount',2,0,2))}
     }
-    /** 副模型独立接口：配置了副接口地址时，副模型（agent=true）请求改走该地址与独立密钥；同源且未填独立密钥则复用主密钥 */
+    /** 副模型独立接口：配置了副接口地址或独立协议格式时，副模型（agent=true）请求改走副接口配置；同源且未填独立密钥则复用主密钥 */
     function withAgentApi(c){
       const au=String(c?.agentUrl||'').trim()
-      if(!au)return c
+      const af=String(c?.agentApiFormat||'').trim()
+      if(!au){
+        return af && af !== 'auto' ? {...c,apiFormat:af} : c
+      }
       const originOf=u=>{try{return new URL(String(u||'').trim()).origin}catch{return ''}}
       const ak=String(c.agentKey||'').trim()
-      return {...c,url:au,key:ak||(originOf(au)===originOf(c.url)?c.key:''),agentUrl:'',agentKey:''}
+      return {...c,url:au,key:ak||(originOf(au)===originOf(c.url)?c.key:''),apiFormat:af||'auto',agentUrl:'',agentKey:'',agentApiFormat:''}
     }
     async function llm(c,system,payload,agent=false){
       if(agent)c=withAgentApi(c)
@@ -650,41 +876,131 @@
       }
       return v
     }
-    async function requestModel(c, system, payload, agent, settings) {
-      const url = new URL(c.url.replace(/\/+$/, '') + '/chat/completions')
-      check(url.protocol === 'https:' || ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname), '外部接口请使用 HTTPS')
-      let res
-      try {
-        res = await fetchFn(url, {
-          method: 'POST',
-          redirect: 'error',
-          signal: AbortSignal.timeout(settings.timeout),
-          headers: { 'Content-Type': 'application/json', ...(c.key ? { Authorization: 'Bearer ' + c.key } : {}) },
-          body: JSON.stringify({
-            model: settings.model, ...(settings.effort ? {reasoning_effort:settings.effort} : {}),
-            stream: false,
-            temperature: settings.temperature,
-            max_tokens: settings.tokens,
-            messages: [
-              { role: 'system', content: system + '\n严格要求：只输出一个合法 JSON 对象，使用中文内容，不要在 JSON 前后附加说明或思考过程；字符串内换行必须转义为 \\n，对话一律使用中文引号“”或「」，严禁在 body 内使用未转义的英文双引号 " 或带属性引号的 XML 标签（直接写正文与 {角色全名}：<头像代号|神态>台词</头像代号>）。' },
-              { role: 'user', content: JSON.stringify(payload) }
-            ]
-          })
-        })
-      } catch (err) {
-        throw Error('模型请求失败：' + (err?.message || '网络或跨域受阻') + (opts.isBrowser ? '（纯网页直链调用第三方 API 需服务商开启 CORS，或改用本地演示/本机 Node 版）' : ''))
+    const GEMINI_SAFETY_NONE = [
+      { category: 'HARM_CATEGORY_HARASSMENT', threshold: 'BLOCK_NONE' },
+      { category: 'HARM_CATEGORY_HATE_SPEECH', threshold: 'BLOCK_NONE' },
+      { category: 'HARM_CATEGORY_SEXUALLY_EXPLICIT', threshold: 'BLOCK_NONE' },
+      { category: 'HARM_CATEGORY_DANGEROUS_CONTENT', threshold: 'BLOCK_NONE' },
+      { category: 'HARM_CATEGORY_CIVIC_INTEGRITY', threshold: 'BLOCK_NONE' }
+    ]
+
+    async function invokeChatEndpoint(c, { systemText, userText, model, temperature, maxTokens, effort, timeout, wantJson, errPrefix = '模型请求失败：' }) {
+      const fmt = detectApiFormat(c.url, c.apiFormat)
+      if (fmt === 'gemini') {
+        const base = normalizeGeminiBase(c.url)
+        const cleanModel = String(model || '').replace(/^models\//i, '').trim()
+        check(cleanModel, '请先指定 Gemini 模型名称')
+        const makeBody = ({ useMime = false, useEffort = false } = {}) => {
+          const genCfg = { temperature, maxOutputTokens: maxTokens }
+          if (useMime) genCfg.responseMimeType = 'application/json'
+          if (useEffort && effort) {
+            const budgetMap = { low: 1024, medium: 4096, high: 8192 }
+            if (budgetMap[effort]) genCfg.thinkingConfig = { thinkingBudget: budgetMap[effort] }
+          }
+          return {
+            systemInstruction: { parts: [{ text: systemText }] },
+            contents: [{ role: 'user', parts: [{ text: userText }] }],
+            generationConfig: genCfg,
+            safetySettings: GEMINI_SAFETY_NONE
+          }
+        }
+        const callGemini = async (streamMode, bodyOpts) => {
+          const endpoint = streamMode
+            ? (base + '/models/' + encodeURIComponent(cleanModel) + ':streamGenerateContent?alt=sse')
+            : (base + '/models/' + encodeURIComponent(cleanModel) + ':generateContent')
+          const url = validateEndpointUrl(endpoint)
+          try {
+            return await fetchFn(url, {
+              method: 'POST',
+              redirect: 'follow',
+              signal: AbortSignal.timeout(timeout),
+              headers: { 'Content-Type': 'application/json', ...(c.key ? { 'x-goog-api-key': c.key } : {}) },
+              body: JSON.stringify(makeBody(bodyOpts))
+            })
+          } catch (err) {
+            throw Error(errPrefix + (err?.message || '网络或跨域受阻') + (opts.isBrowser ? '（纯网页直链调用第三方 API 需服务商开启 CORS，或改用本地 Node / EXE 版）' : ''))
+          }
+        }
+        let res = await callGemini(false, { useMime: wantJson, useEffort: !!effort })
+        if (!res.ok && res.status === 400) {
+          // 兼容部分 PG 反代或特定 Gemini 模型不接受 responseMimeType / thinkingConfig
+          res = await callGemini(false, { useMime: false, useEffort: false })
+        }
+        if (!res.ok && (res.status === 400 || res.status === 405 || res.status === 422)) {
+          const errSample = typeof res.text === 'function' ? await res.text().catch(() => '') : ''
+          if (/stream|sse/i.test(errSample)) {
+            res = await callGemini(true, { useMime: false, useEffort: false })
+          } else {
+            throw Error('Gemini 接口 HTTP ' + res.status + (errSample ? '：' + errSample.replace(/\s+/g, ' ').slice(0, 140) : ''))
+          }
+        }
+        check(res.ok, 'Gemini 接口 HTTP ' + res.status)
+        return await readModelPayload(res, 'gemini')
       }
-      check(res.ok, '模型接口 HTTP ' + res.status)
-      let data
-      try { data = await res.json() } catch { throw Error('模型接口未返回合法 JSON 响应（可能返回了网关错误页）') }
-      if (data?.error?.message) throw Error('模型接口返回错误：' + String(data.error.message).slice(0, 180))
-      if(c.metrics)c.metrics.tokens+=Number(data?.usage?.total_tokens)||0
-      if(data?.choices?.[0]?.finish_reason==='length')throw Error('模型输出截断，请提高输出上限')
-      const msgObj = data?.choices?.[0]?.message || {}
-      const rawContent = msgObj.content ?? msgObj.reasoning_content ?? data?.choices?.[0]?.text ?? ''
-      const text = Array.isArray(rawContent)
-        ? rawContent.map(p => (typeof p === 'string' ? p : p?.text || '')).join('')
-        : String(rawContent || '')
+
+      // OpenAI 兼容格式（自动兼容根地址缺失 /v1、反代重定向与强制 SSE 流式返回）
+      const candidates = buildOpenAiCandidates(c.url, '/chat/completions')
+      const makeOpenAiBody = streamFlag => ({
+        model, ...(effort ? { reasoning_effort: effort } : {}),
+        stream: streamFlag,
+        temperature,
+        max_tokens: maxTokens,
+        messages: [
+          { role: 'system', content: systemText },
+          { role: 'user', content: userText }
+        ]
+      })
+      let res = null, chosenUrl = candidates[0]
+      for (let i = 0; i < candidates.length; i++) {
+        chosenUrl = candidates[i]
+        try {
+          res = await fetchFn(chosenUrl, {
+            method: 'POST',
+            redirect: 'follow',
+            signal: AbortSignal.timeout(timeout),
+            headers: { 'Content-Type': 'application/json', ...(c.key ? { Authorization: 'Bearer ' + c.key } : {}) },
+            body: JSON.stringify(makeOpenAiBody(false))
+          })
+        } catch (err) {
+          if (i < candidates.length - 1) continue
+          throw Error(errPrefix + (err?.message || '网络或跨域受阻') + (opts.isBrowser ? '（纯网页直链调用第三方 API 需服务商开启 CORS，或改用本地演示/本机 Node 版）' : ''))
+        }
+        if (res.ok || (res.status !== 404 && res.status !== 405)) break
+      }
+      if (res && !res.ok && (res.status === 400 || res.status === 405 || res.status === 422)) {
+        const errSample = typeof res.text === 'function' ? await res.text().catch(() => '') : ''
+        if (/stream|sse/i.test(errSample)) {
+          res = await fetchFn(chosenUrl, {
+            method: 'POST',
+            redirect: 'follow',
+            signal: AbortSignal.timeout(timeout),
+            headers: { 'Content-Type': 'application/json', ...(c.key ? { Authorization: 'Bearer ' + c.key } : {}) },
+            body: JSON.stringify(makeOpenAiBody(true))
+          })
+        } else if (errSample) {
+          throw Error('模型接口 HTTP ' + res.status + '：' + errSample.replace(/\s+/g, ' ').slice(0, 140))
+        }
+      }
+      check(res && res.ok, '模型接口 HTTP ' + (res?.status || '未知'))
+      return await readModelPayload(res, 'openai')
+    }
+
+    async function requestModel(c, system, payload, agent, settings) {
+      const sysFull = system + '\n严格要求：只输出一个合法 JSON 对象，使用中文内容，不要在 JSON 前后附加说明或思考过程；字符串内换行必须转义为 \\n，对话一律使用中文引号“”或「」，严禁在 body 内使用未转义的英文双引号 " 或带属性引号的 XML 标签（直接写正文与 {角色全名}：<头像代号|神态>台词</头像代号>）。'
+      const out = await invokeChatEndpoint(c, {
+        systemText: sysFull,
+        userText: JSON.stringify(payload),
+        model: settings.model,
+        temperature: settings.temperature,
+        maxTokens: settings.tokens,
+        effort: settings.effort,
+        timeout: settings.timeout,
+        wantJson: true,
+        errPrefix: '模型请求失败：'
+      })
+      if (c.metrics) c.metrics.tokens += Number(out.totalTokens) || 0
+      if (out.finishReason === 'length') throw Error('模型输出截断，请提高输出上限')
+      const text = String(out.text || '')
       const parsed = parseModelJson(text, agent)
       if (parsed) return parsed
       const excerpt = text.replace(/\s+/g, ' ').trim().slice(0, 160)
@@ -696,39 +1012,18 @@
 
     async function llmProse(c, system, payload, maxTokens = 4096, timeoutMs = 150000) {
       check(c && c.model && c.model.trim(), '请先在「模型设置」中配置叙事模型，或切换为「本地演示」模式')
-      const url = new URL(c.url.replace(/\/+$/, '') + '/chat/completions')
-      check(url.protocol === 'https:' || ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname), '外部接口请使用 HTTPS')
-      let res
-      try {
-        res = await fetchFn(url, {
-          method: 'POST',
-          redirect: 'error',
-          signal: AbortSignal.timeout(timeoutMs),
-          headers: { 'Content-Type': 'application/json', ...(c.key ? { Authorization: 'Bearer ' + c.key } : {}) },
-          body: JSON.stringify({
-            model: c.model,
-            stream: false,
-            temperature: 0.85,
-            max_tokens: maxTokens,
-            messages: [
-              { role: 'system', content: system },
-              { role: 'user', content: JSON.stringify(payload) }
-            ]
-          })
-        })
-      } catch (err) {
-        throw Error('长文生成请求失败：' + (err?.message || '网络、超时或跨域受阻') + (opts.isBrowser ? '（纯网页直链调用第三方 API 需服务商开启 CORS）' : ''))
-      }
-      check(res.ok, '模型接口 HTTP ' + res.status)
-      let data
-      try { data = await res.json() } catch { throw Error('模型接口未返回合法 JSON 响应') }
-      if (data?.error?.message) throw Error('模型接口返回错误：' + String(data.error.message).slice(0, 180))
-      const msgObj = data?.choices?.[0]?.message || {}
-      const rawContent = msgObj.content ?? msgObj.reasoning_content ?? data?.choices?.[0]?.text ?? ''
-      const rawText = Array.isArray(rawContent)
-        ? rawContent.map(p => (typeof p === 'string' ? p : p?.text || '')).join('')
-        : String(rawContent || '')
-      let cleaned = stripReasoning(rawText)
+      const out = await invokeChatEndpoint(c, {
+        systemText: system,
+        userText: JSON.stringify(payload),
+        model: c.model,
+        temperature: 0.85,
+        maxTokens,
+        effort: '',
+        timeout: timeoutMs,
+        wantJson: false,
+        errPrefix: '长文生成请求失败：'
+      })
+      let cleaned = stripReasoning(String(out.text || ''))
         .replace(/^```(?:markdown|md|text)?\s*\r?\n?/i, '')
         .replace(/\r?\n?```\s*$/i, '')
         .trim()
@@ -1096,7 +1391,7 @@
         medalSpecs: council.MEDAL_SPECS,
         greedyPawns: council.GREEDY_PAWNS || [],
         fundCooldowns: g.fundCooldowns || {},
-        lastAudience: codex?.LAST_AUDIENCES?.[g.i] || null,
+        lastAudience: buildLastAudience(g),
         canUndo: Array.isArray(g._history) && g._history.length > 0,
         undoCount: Array.isArray(g._history) ? g._history.length : 0,
         _history: undefined,
@@ -1308,7 +1603,7 @@
         }
         if (!demo) {
           const scope = [action, res.motion.title, res.motion.sponsor, w.地点].join(' ')
-          const lore = card.character_book.entries.filter(a => a.enabled && ![3, 4, 5, 6, 7, 8, 30, 32, 33].includes(a.id) && (!s.替位原名 || !a.comment.includes(s.替位原名)) && (a.constant || a.id >= 901 || a.keys.some(k => scope.includes(k)))).map(a => a.comment + '\n' + strip(a.content))
+          const lore = buildLoreForGame(g, scope)
           const styles = bridge.styles(c, rand)
           const presence = council.presenceMap(g, names)
           const voteContext = Object.fromEntries(Object.entries(m).map(([n, a]) => [n, {
@@ -1326,7 +1621,7 @@
             当前提案: res.motion, 是否为同盟联名提案: isAllyMotion, 玩家表态: res.choice, 玩家发言: t || '', 紧急拉票对象: res.lobbied || null,
             唱票结果: { 通过: res.passed, 赞成: res.yes, 反对: res.no, 弃权: res.abstain, 各席票型与背景: voteContext },
             已生效的主席团决议: g.resolutions || [], 回执: res.receipts,
-            人物与副手代号: actorDirectory, 背景: lore, 身份: h, 公开局势: forecast(g, action),
+            人物与副手代号: buildActorDirectory(g), 自创替位铁律: replacementIronRule(g) || null, 背景: lore, 身份: h, 公开局势: forecast(g, action),
             客观事件编年_不可篡改: g.chronicle || [], 近期: compactRecent(g.log.slice(-3)), 摘要: g.memory, 场景键: scenes
           })
           check(typeof v.body === 'string' && v.body.length, '叙事为空')
@@ -1412,14 +1707,14 @@
         }
         if (!demo) {
           const scope = [action, crisisText, w.地点, g.log.at(-1).body.slice(-800)].join(' ')
-          const lore = card.character_book.entries.filter(a => a.enabled && ![3, 4, 5, 6, 7, 8, 30, 32, 33].includes(a.id) && (!s.替位原名 || !a.comment.includes(s.替位原名)) && (a.constant || a.id >= 901 || a.keys.some(k => scope.includes(k)))).map(a => a.comment + '\n' + strip(a.content))
+          const lore = buildLoreForGame(g, scope)
           const styles = bridge.styles(c, rand)
           const presence = council.presenceMap(g, names)
-          const v = await narrate(g,c, '你是联邦真空叙事导演。当前为【突发危机反应轮（0 AP）】，玩家正在紧急应对突发审查或政敌突袭，时间不会推进。严格按检定回执的成功/失败结果写出 400 至 800 字紧张交锋，不修改变量、不额外推进时钟。' + LOCATION_IRON_RULE + RESOLUTION_IRON_RULE + NPC_SPEECH_RULE + NO_CHOICE_ENDING + MEMORY_RULE + '输出 {title,body,options,cg,location,memory,mood,dispatch}。角色对白格式为{角色全名}：<头像代号|神态>台词</头像代号>。' + styles.join('\n'), {
+          const v = await narrate(g,c, '你是联邦真空叙事导演。当前为【突发危机反应轮（0 AP）】，玩家正在紧急应对突发审查或政敌突袭，时间不会推进。严格按检定回执的成功/失败结果写出 400 至 800 字紧张交锋，不修改变量、不额外推进时钟。' + replacementIronRule(g) + LOCATION_IRON_RULE + RESOLUTION_IRON_RULE + NPC_SPEECH_RULE + NO_CHOICE_ENDING + MEMORY_RULE + '输出 {title,body,options,cg,location,memory,mood,dispatch}。角色对白格式为{角色全名}：<头像代号|神态>台词</头像代号>。' + styles.join('\n'), {
             当前地点: w.地点, 当前在场委员: presence.here, 不在场委员与真实所在地点: presence.away,
             已生效的主席团决议: g.resolutions || [], 受程序约束的委员与禁令: g.restraints || {},
             突发危机: crisisText, 应对方式: stat, 玩家举措: t || '沉着反制', 检定结果: ok ? '成功化解' : '处置失利', 回执: receipts,
-            人物与副手代号: actorDirectory, 背景: lore, 身份: h, 公开局势: forecast(g, action),
+            人物与副手代号: buildActorDirectory(g), 背景: lore, 身份: h, 公开局势: forecast(g, action),
             客观事件编年_不可篡改: g.chronicle || [], 近期: compactRecent(g.log.slice(-3)), 摘要: g.memory, 场景键: scenes
           })
           check(typeof v.body === 'string' && v.body.length, '叙事为空')
@@ -1493,23 +1788,21 @@
         }
         if (!demo) {
           const scope = [action, w.地点, g.log.at(-1).body.slice(-600)].join(' ')
-          const lore = card.character_book.entries
-            .filter(a => a.enabled && ![3, 4, 5, 6, 7, 8, 30, 32, 33].includes(a.id) && (!s.替位原名 || !a.comment.includes(s.替位原名)) && (a.id >= 901 || a.constant || a.keys.some(k => scope.includes(k))))
-            .map(a => a.comment + '\n' + (a.id >= 901 ? stripCombatLines(strip(a.content)) : strip(a.content)))
+          const lore = buildLoreForGame(g, scope, { stripPersonaCombat: true })
           const styles = bridge.styles(c, rand)
           const discussRule = isGroupDiscuss
             ? '当前为【多人议事讨论轮（0 AP）】，只有「当前在场委员」可直接面对面交谈与互相插话，绝不可让「不在场委员」闪现进屋。'
             : targetAway
               ? '当前为【跨地红机通话轮（0 AP）】，玩家在「' + w.地点 + '」，对方「' + who + '」身处「' + targetLoc + '」，双方必须通过红色加密专线电话或电报交谈，严禁写成面对面同处一室。'
               : '当前为【场景与交谈轮（0 AP）】，玩家与「' + who + '」同处「' + w.地点 + '」面对面交谈，严禁写成使用红机、专线电话或电报联络；同场其余委员也可自然现场插话。'
-          const v = await narrate(g,c, '你是联邦真空叙事导演。' + discussRule + (moved ? '玩家本轮刚动身前往「' + place + '」。' : '') + '本轮时间不会推进、不消耗 AP。请根据当前地点、在场角色人设、公开口风、私下关系与近期剧情，写出 400 至 750 字的细腻场景与对话交锋。严格不编造已发生的表决/抓捕/时间推进结果、不泄露未被发现的绝密；若玩家发言切实切中某位在场委员的利益或激怒对方，可在 attitudeShifts 中给出该委员 -3 到 +3 的小幅态度变化。' + LOCATION_IRON_RULE + RESOLUTION_IRON_RULE + NPC_SPEECH_RULE + NO_CHOICE_ENDING + MEMORY_RULE + '输出 {title,body,options,cg,location,attitudeShifts,memory,mood,dispatch}。角色对白格式为{角色全名}：<头像代号|神态>台词</头像代号>；options 为 4 条可继续追问或转入正式行动的建议。' + styles.join('\n'), {
+          const v = await narrate(g,c, '你是联邦真空叙事导演。' + discussRule + (moved ? '玩家本轮刚动身前往「' + place + '」。' : '') + '本轮时间不会推进、不消耗 AP。请根据当前地点、在场角色人设、公开口风、私下关系与近期剧情，写出 400 至 750 字的细腻场景与对话交锋。严格不编造已发生的表决/抓捕/时间推进结果、不泄露未被发现的绝密；若玩家发言切实切中某位在场委员的利益或激怒对方，可在 attitudeShifts 中给出该委员 -3 到 +3 的小幅态度变化。' + replacementIronRule(g) + LOCATION_IRON_RULE + RESOLUTION_IRON_RULE + NPC_SPEECH_RULE + NO_CHOICE_ENDING + MEMORY_RULE + '输出 {title,body,options,cg,location,attitudeShifts,memory,mood,dispatch}。角色对白格式为{角色全名}：<头像代号|神态>台词</头像代号>；options 为 4 条可继续追问或转入正式行动的建议。' + styles.join('\n'), {
             当前地点: w.地点, 本轮是否移动: moved, 讨论范围: isGroupDiscuss ? '全体在场委员（多人议事）' : who + (targetAway ? '（异地红机通话）' : '（同场面谈）'),
             当前在场委员: presence.here, 不在场委员与真实所在地点: presence.away,
             已生效的主席团决议: g.resolutions || [], 受程序约束的委员与禁令: g.restraints || {},
             玩家发言: t || '抵达现场并观察周围动静',
             在场席位公开状态: activeSeats,
-            主角与先主席最后一面: codex?.LAST_AUDIENCES?.[g.i] || null,
-            人物与副手代号: actorDirectory, 背景: lore, 身份: h, 公开局势: forecast(g, action),
+            主角与先主席最后一面: buildLastAudience(g),
+            人物与副手代号: buildActorDirectory(g), 背景: lore, 身份: h, 公开局势: forecast(g, action),
             客观事件编年_不可篡改: g.chronicle || [], 近期: compactRecent(g.log.slice(-4)), 摘要: g.memory, 场景键: scenes
           })
           check(typeof v.body === 'string' && v.body.length, '叙事为空')
@@ -1580,9 +1873,9 @@
         if (!demo) {
           const styles = bridge.styles(c, rand)
           const presence = council.presenceMap(g, names)
-          const v = await narrate(g, c, '你是联邦真空叙事导演。玩家刚刚动用秘密资金在暗中完成了一次 0 AP 专业暗线操作「' + res.title + '」（不消耗行动点、不推进 6 小时大时段，全程绝密，主席团同僚不知晓具体经费流向）。严格按结算回执写出 280 至 520 字的冷峻幕后行动场景与副手回报（禁止编造额外数值变动）。' + LOCATION_IRON_RULE + RESOLUTION_IRON_RULE + NPC_SPEECH_RULE + NO_CHOICE_ENDING + MEMORY_RULE + '输出 {title,body,options,cg,location,memory,mood,dispatch}。role 对白格式为{角色名}：<头像代号|神态>台词</头像代号>。' + styles.join('\n'), {
+          const v = await narrate(g, c, '你是联邦真空叙事导演。玩家刚刚动用秘密资金在暗中完成了一次 0 AP 专业暗线操作「' + res.title + '」（不消耗行动点、不推进 6 小时大时段，全程绝密，主席团同僚不知晓具体经费流向）。严格按结算回执写出 280 至 520 字的冷峻幕后行动场景与副手回报（禁止编造额外数值变动）。' + replacementIronRule(g) + LOCATION_IRON_RULE + RESOLUTION_IRON_RULE + NPC_SPEECH_RULE + NO_CHOICE_ENDING + MEMORY_RULE + '输出 {title,body,options,cg,location,memory,mood,dispatch}。role 对白格式为{角色名}：<头像代号|神态>台词</头像代号>。' + styles.join('\n'), {
             当前地点: w.地点, 操作: res.title, 回执明细: res.notes, 行动摘要: res.summary, 玩家补充要求: t || '按常规绝密预案落实',
-            当前在场委员: presence.here, 人物与副手代号: actorDirectory, 身份: h, 近期: compactRecent(g.log.slice(-3)), 摘要: g.memory, 场景键: scenes
+            当前在场委员: presence.here, 人物与副手代号: buildActorDirectory(g), 身份: h, 近期: compactRecent(g.log.slice(-3)), 摘要: g.memory, 场景键: scenes
           })
           if (v?.body && parse(v.body).body) {
             const parsed = parse(v.body)
@@ -2493,52 +2786,68 @@
       if (isMultiSym && arenaLib) arenaLib.ensureSymSeats(g, names, c)
       const activeRivals = active.filter(n => m[n].状态 === '在任')
       const activeCrisis = !demo ? council.detectActiveCrisis(g) : null
-      const decisions = []
-      const batchSize = isMulti ? 3 : activeRivals.length || 1
-      for (let idx = 0; idx < activeRivals.length; idx += batchSize) {
-        const batch = activeRivals.slice(idx, idx + batchSize)
-        const settledBatch = await Promise.all(batch.map(async n => {
-          const seatIdx = names.indexOf(n)
-          const a = m[n], preferred = [0, 1, 2, 4, 3, 2, 0][seatIdx]
-          const profile = council.privateView(g, n)
-          const fallback = { action: profile.trust < 0 ? '窃听挖料' : rand(3) ? plots[preferred] : pick(plots), bloc: rand(3) ? blocs[[0, 2, 1, 3, 0, 1, 4][seatIdx]] : pick(blocs), intent: profile.goal }
-          let v = fallback
-          if (isMulti) {
-            const seatCfg = isMultiSym && arenaLib ? arenaLib.resolveSeatConfig(c, seatIdx, 0) : c
-            const symSeat = isMultiSym ? g.symSeats?.[n] : null
-            const canFirefight = !!(activeCrisis && (g.rivalAP?.[n]?.cur ?? 0) > 0 && g.firefightPeriod !== w.治丧倒计时小时)
-            const candidatePlots = canFirefight ? [...plots, '对口救火'] : plots
-            const symExtraRule = isMultiSym
-              ? '【多模型对称对抗模式已启用】你此刻拥有与主角对等的 3 点 AP、独立合法性、政治资本、军警控制、秘密资金与机密卷宗库！除常规字段外，还可额外返回可选字段：symAction（从"调查挖料"|"公开卷宗"|"暗中军推"|"资金运作"|"拉拢票仓"|""中选填，代表你本轮动用对称特权的高级行动）、target（目标委员全名或主角全名）、node（若选暗中军推则选"灰楼"|"联邦大厦"|"广播塔"|"电话总局"|"三号桥"）、whisperTo（可选向另一位在任委员发送的加密私信对象全名）、whisperMsg（30至80字加密私信内容，用于AI之间秘密串联、换票或联手倒敌）。'
-              : ''
-            try {
-              const out = await llm(seatCfg, '扮演单一政敌，依据自己立场和有限情报作独立决定。结合个人记忆、与主角的单独密谈记忆与已生效主席团决议修正判断。本剧为 1974 年北美「新大陆联邦（首都华盛顿）」现代党政军背景，speech 与 judgment 严禁使用「诸侯」「进京」「入京」「京城」「朝堂」「藩镇」等中国古代封建词汇，请称「地方第一书记/地方代表/华盛顿/首都/赴首都」。' + symExtraRule + (canFirefight ? '当前爆发国家紧急危机「' + activeCrisis.label + '」，你可结合自身性格与利益自主权衡：选择「对口救火」亲自消耗 1 AP 出手压危机并立功赚威信（失手会背责），或继续选择常规政斗行动坐观局势/趁火打劫。' : '') + '返回 {action,bloc,intent,judgment,speech,partner,move,location,proactiveCall' + (isMultiSym ? ',symAction,target,node,whisperTo,whisperMsg' : '') + '}，partner选同僚关系中的一人，move从结盟、交易、密谋、背叛中选择，背叛需盟约，结盟需信任至少20，judgment是私下对玩家的评价，speech是30字内的本轮公开发言，不得泄露私下情报，location为本轮你在华盛顿的去向（若你尚在匹兹堡未抵华盛顿则保持原地），行动和票仓必须从候选选取，意图限50字。proactiveCall为纯可选项（绝大多数轮次请填 null 保持沉默，绝不硬塞；仅当你结合自身利益与局势，确实想主动拨通主角红机求结盟、串联倒敌或密室交易时，才填 {intent:"pact"|"coalition"|"deal",message:"80至200字第一人称纯对白来电（禁旁白括号引号）",terms:"20至50字拟定条件或盟约条款",mood:"2至4字神态"}）。', { 姓名: n, 当前地点: g.locations?.[n] || '联邦大厦', 合法地点: council.CAPITAL_LOCATIONS, 当前国家紧急危机: canFirefight ? { 危机: activeCrisis.label, 严重度: activeCrisis.level } : null, 已生效的主席团决议: g.resolutions || [], 我方所受程序约束: g.restraints?.[n] || null, 与主角是否已结盟: !!g.pacts?.[n], 主角政治地位:council.careerReport(g).title,本人可知的调查线索:witnessContext(g,n), 同僚关系: factions.own(g, n), 独立记忆: profile, 与主角的单独密谈记忆_仅你我二人知情: g.privateMemories?.[n] || '', 本人: strip(W[901 + seatIdx]), 状态: a, 对称实权资源: symSeat ? { 剩余AP: symSeat.ap, 合法性: symSeat.legality, 政治资本: symSeat.capital, 军警控制: symSeat.security, 秘密资金: symSeat.funds, 已核验卷宗: (symSeat.dossiers || []).filter(d => !d.used).map(d => d.title + '(目标:' + d.target + ')') } : null, 公开局势: forecast(g, kind === '议场发言' ? action : '未披露'), 上轮意图: g.minds[n], 候选: candidatePlots, 票仓: blocs }, true)
-              if (out && candidatePlots.includes(out.action) && blocs.includes(out.bloc)) v = out
-            } catch {
-              // 单个政敌接口触发限流/超时/JSON 异常时静默降级为本地规则决策，避免整轮雪崩
-            }
-          }
-          g.minds[n] = String(v.intent || '').slice(0, 80)
-          const aiCall = (isMulti && v.proactiveCall && typeof v.proactiveCall === 'object') ? { ...v.proactiveCall, who: n } : null
-          return {
-            n,
-            pair: factions.proposal(g, n, v, rand),
-            speech: typeof v.speech === 'string' ? v.speech.slice(0, 100) : '',
-            judgment: typeof v.judgment === 'string' ? v.judgment.slice(0, 100) : '',
-            action: v.action,
-            bloc: v.bloc,
-            location: typeof v.location === 'string' ? v.location : '',
-            proactiveCall: aiCall,
-            symAction: isMultiSym && typeof v.symAction === 'string' ? v.symAction : '',
-            target: isMultiSym && typeof v.target === 'string' ? v.target : '',
-            node: isMultiSym && typeof v.node === 'string' ? v.node : '',
-            whisperTo: isMultiSym && typeof v.whisperTo === 'string' ? v.whisperTo : '',
-            whisperMsg: isMultiSym && typeof v.whisperMsg === 'string' ? v.whisperMsg : '',
-            priority: rand(35) - profile.trust / 3 + a.阴谋进度 / 4 - a.对玩家态度 / 3
-          }
-        }))
-        decisions.push(...settledBatch)
+      const lastLogItem = g.log.at(-1)
+      const publicFloorContext = {
+        上轮各方公开发言: Object.fromEntries(Object.entries(g.speeches || {}).filter(([k, val]) => val && m[k]?.状态 === '在任')),
+        上轮公开动向: Array.isArray(lastLogItem?.publicNews) ? lastLogItem.publicNews.slice(-6) : [],
+        上轮公开回执摘要: (lastLogItem?.receipts || []).filter(r => /唱票|决议生效|平叛|抢点|同盟|公开|危机|救火/.test(String(r))).slice(-5),
+        近期已生效决议: (g.resolutions || []).slice(-4).map(r => r.title)
       }
+      // 多代理优化：1) 取消分批排队改为单批全并发；2) AP 归零或遭停职锁死的委员跳过大模型空转请求，省时省额度；3) 互看上轮公开动向与发言，并允许自主拟定议案
+      const decisions = await Promise.all(activeRivals.map(async n => {
+        const seatIdx = names.indexOf(n)
+        const a = m[n], preferred = [0, 1, 2, 4, 3, 2, 0][seatIdx]
+        const profile = council.privateView(g, n)
+        const fallback = { action: profile.trust < 0 ? '窃听挖料' : rand(3) ? plots[preferred] : pick(plots), bloc: rand(3) ? blocs[[0, 2, 1, 3, 0, 1, 4][seatIdx]] : pick(blocs), intent: g.minds[n] || profile.goal }
+        let v = fallback
+        const curRivalAp = g.rivalAP?.[n]?.cur ?? 2
+        const isSuspendedSeat = !!g.restraints?.[n]?.suspended
+        const shouldWakeAgent = isMulti && !isSuspendedSeat && (tick || curRivalAp > 0 || (isMultiSym && (g.symSeats?.[n]?.ap ?? 0) > 0) || kind === '议场发言')
+        if (shouldWakeAgent) {
+          const seatCfg = isMultiSym && arenaLib ? arenaLib.resolveSeatConfig(c, seatIdx, 0) : c
+          const symSeat = isMultiSym ? g.symSeats?.[n] : null
+          const canFirefight = !!(activeCrisis && curRivalAp > 0 && g.firefightPeriod !== w.治丧倒计时小时)
+          const candidatePlots = canFirefight ? [...plots, '对口救火'] : plots
+          const isFriendlySeat = !!(g.pacts?.[n] || a.对玩家态度 >= 25)
+          const canProposeNow = !g.end && !g.pendingMotion && !g.eve?.active && (g.turn || 0) >= 1 && curRivalAp > 0 && !/匹兹堡|途中|未抵京|未抵华盛顿|未抵首都/.test(String(g.locations?.[n] || ''))
+          const symExtraRule = isMultiSym
+            ? '【多模型对称对抗模式已启用】你此刻拥有与主角对等的 3 点 AP、独立合法性、政治资本、军警控制、秘密资金与机密卷宗库！除常规字段外，还可额外返回可选字段：symAction（从"调查挖料"|"公开卷宗"|"暗中军推"|"资金运作"|"拉拢票仓"|""中选填，代表你本轮动用对称特权的高级行动）、target（目标委员全名或主角全名）、node（若选暗中军推则选"灰楼"|"联邦大厦"|"广播塔"|"电话总局"|"三号桥"）、whisperTo（可选向另一位在任委员发送的加密私信对象全名）、whisperMsg（30至80字加密私信内容，用于AI之间秘密串联、换票或联手倒敌）。'
+            : ''
+          const motionRule = canProposeNow
+            ? 'proposeMotion 为纯可选项（大多数常规轮次请填 null；仅当你确实想在本轮耗 1 AP 向主席团拍桌发起正式议案时才填：' + (isFriendlySeat ? '{type:"ally_nominate"|"ally_restraint_enemy"|"ally_joint_law",title:"18字内公文级提案名",text:"35至90字提案正文",target:"若针对某政敌填全名否则空字符串"}' : '{type:"restraint"|"seize"|"patronage",title:"18字内公文级提案名",text:"35至90字提案正文",target:""}') + '）。'
+            : ''
+          const allyRoleHint = isFriendlySeat
+            ? '【友军协同权限】你当前与主角结盟或高度友善，你本轮选择的 action（拉票串联/舆论放风/军警布防/窃听挖料/秘密交易）与 bloc 将真实消耗 1 AP 为我方稳固票仓、降温局势或压制共同敌手！'
+            : ''
+          try {
+            const out = await llm(seatCfg, '扮演单一主席团委员，依据自己立场、有限情报以及【上轮议场公开发言与公开动态】作独立决定（你可以呼应盟友、反击他人放风、趁火打劫或联手夹击）。结合个人记忆、与主角的单独密谈记忆与已生效主席团决议修正判断。' + replacementIronRule(g) + '本剧为 1974 年北美「新大陆联邦（首都华盛顿）」现代党政军背景，speech 与 judgment 严禁使用「诸侯」「进京」「入京」「京城」「朝堂」「藩镇」等中国古代封建词汇，请称「地方第一书记/地方代表/华盛顿/首都/赴首都」。' + allyRoleHint + symExtraRule + (canFirefight ? '当前爆发国家紧急危机「' + activeCrisis.label + '」，你可结合自身性格与利益自主权衡：选择「对口救火」亲自消耗 1 AP 出手压危机并立功赚威信（失手会背责），或继续选择常规政斗行动坐观局势/趁火打劫。' : '') + '返回 {action,bloc,intent,judgment,speech,partner,move,location,proactiveCall' + (canProposeNow ? ',proposeMotion' : '') + (isMultiSym ? ',symAction,target,node,whisperTo,whisperMsg' : '') + '}，partner选同僚关系中的一人，move从结盟、交易、密谋、背叛中选择，背叛需盟约，结盟需信任至少20，judgment是私下对玩家的评价，speech是30字内的本轮公开发言，不得泄露私下情报，location为本轮你在华盛顿的去向（若你尚在匹兹堡未抵华盛顿则保持原地），行动和票仓必须从候选选取，意图限50字。' + motionRule + 'proactiveCall为纯可选项（绝大多数轮次请填 null 保持沉默，绝不硬塞；仅当你结合自身利益与局势，确实想主动拨通主角红机求结盟、串联倒敌或密室交易时，才填 {intent:"pact"|"coalition"|"deal",message:"80至200字第一人称纯对白来电（禁旁白括号引号）",terms:"20至50字拟定条件或盟约条款",mood:"2至4字神态"}）。', { 姓名: n, 当前地点: g.locations?.[n] || '联邦大厦', 合法地点: council.CAPITAL_LOCATIONS, 剩余行动点: curRivalAp, 上轮议场公开发言与公开动态: publicFloorContext, 当前国家紧急危机: canFirefight ? { 危机: activeCrisis.label, 严重度: activeCrisis.level } : null, 已生效的主席团决议: g.resolutions || [], 我方所受程序约束: g.restraints?.[n] || null, 与主角是否已结盟: !!g.pacts?.[n], 主角政治地位: council.careerReport(g).title, 主角身份: { 姓名: h.姓名, 职务: h.职务, 派系: h.派系 }, 本人可知的调查线索: witnessContext(g, n), 同僚关系: factions.own(g, n), 独立记忆: profile, 与主角的单独密谈记忆_仅你我二人知情: g.privateMemories?.[n] || '', 本人: replaceOriginalText(strip(W[901 + seatIdx]), g), 状态: a, 对称实权资源: symSeat ? { 剩余AP: symSeat.ap, 合法性: symSeat.legality, 政治资本: symSeat.capital, 军警控制: symSeat.security, 秘密资金: symSeat.funds, 已核验卷宗: (symSeat.dossiers || []).filter(d => !d.used).map(d => d.title + '(目标:' + d.target + ')') } : null, 公开局势: forecast(g, kind === '议场发言' ? action : '未披露'), 上轮意图: g.minds[n], 候选: candidatePlots, 票仓: blocs }, true)
+            if (out && candidatePlots.includes(out.action) && blocs.includes(out.bloc)) v = out
+          } catch {
+            // 单个政敌接口触发限流/超时/JSON 异常时静默降级为本地规则决策，避免整轮雪崩
+          }
+        }
+        g.minds[n] = String(v.intent || '').slice(0, 80)
+        const aiCall = (isMulti && v.proactiveCall && typeof v.proactiveCall === 'object') ? { ...v.proactiveCall, who: n } : null
+        const aiMotion = (isMulti && v.proposeMotion && typeof v.proposeMotion === 'object' && String(v.proposeMotion.title || '').trim()) ? v.proposeMotion : null
+        return {
+          n,
+          pair: factions.proposal(g, n, v, rand),
+          speech: typeof v.speech === 'string' ? v.speech.slice(0, 100) : '',
+          judgment: typeof v.judgment === 'string' ? v.judgment.slice(0, 100) : '',
+          action: v.action,
+          bloc: v.bloc,
+          location: typeof v.location === 'string' ? v.location : '',
+          proactiveCall: aiCall,
+          proposeMotion: aiMotion,
+          wokeAgent: shouldWakeAgent,
+          symAction: isMultiSym && typeof v.symAction === 'string' ? v.symAction : '',
+          target: isMultiSym && typeof v.target === 'string' ? v.target : '',
+          node: isMultiSym && typeof v.node === 'string' ? v.node : '',
+          whisperTo: isMultiSym && typeof v.whisperTo === 'string' ? v.whisperTo : '',
+          whisperMsg: isMultiSym && typeof v.whisperMsg === 'string' ? v.whisperMsg : '',
+          priority: rand(35) - profile.trust / 3 + a.阴谋进度 / 4 - a.对玩家态度 / 3
+        }
+      }))
       decisions.sort((a, b) => b.priority - a.priority)
       // 多代理与单模型模式下，均由 AI 结合人设与上下文自主决定是否出手救火（纯本地演示模式不自动代劳）
       if (isMulti) {
@@ -2583,7 +2892,8 @@
           }
         }
       }
-      for (const v of decisions.filter(v => v.action !== '对口救火' && m[v.n].对玩家态度 < 0 && (g.rivalAP?.[v.n]?.cur ?? 0) > 0).slice(0, tick ? 2 : 1)) {
+      const hostilePlotCap = isMulti ? (tick ? 3 : 2) : (tick ? 2 : 1)
+      for (const v of decisions.filter(v => v.action !== '对口救火' && !g.restraints?.[v.n]?.suspended && m[v.n].对玩家态度 < 0 && (g.rivalAP?.[v.n]?.cur ?? 0) > 0).slice(0, hostilePlotCap)) {
         if (!council.spendRivalAP(g, v.n, 1)) continue
         const ev = run('@plot(' + v.n + ',行动=' + v.action + ',票仓=' + v.bloc + ',隐蔽=是)')
         v.executed = true; v.leaked = ev.leaked; v.success = ev.success
@@ -2601,6 +2911,48 @@
           if (events.at(-1)?.type === 'plot') events.pop()
         }
         if (v.leaked) m[v.n].当前动向 = '行动暴露 · ' + v.action
+      }
+      // 多代理模式下，让友军/同盟代理真正按自己决策的 action & bloc 消耗 1 AP 为我方落地助力
+      if (isMulti && !g.eve?.active && !wernerDiedThisTurn) {
+        const allyAct = decisions.find(v => {
+          if (v.executed || v.action === '对口救火' || g.restraints?.[v.n]?.suspended) return false
+          if (!(g.pacts?.[v.n] || (m[v.n]?.对玩家态度 ?? 0) >= 25)) return false
+          const leftAp = g.rivalAP?.[v.n]?.cur ?? 0
+          if (leftAp <= 0) return false
+          if (v.proposeMotion && !g.pendingMotion && (g.turn || 0) >= 1 && leftAp <= 1) return false
+          return true
+        })
+        if (allyAct && council.spendRivalAP(g, allyAct.n, 1)) {
+          allyAct.executed = true; allyAct.success = true
+          const aShort = allyAct.n.split('·').at(-1)
+          const isPact = !!g.pacts?.[allyAct.n]
+          const blocObj = s.地方与部门票仓?.[allyAct.bloc]
+          if ((allyAct.action === '拉票串联' || allyAct.action === '秘密交易') && blocObj) {
+            const gain = isPact ? 7 : 5
+            blocObj.倾向 = clamp((blocObj.倾向 || 0) + gain)
+            receipts.push('【友军代理协同 · ' + allyAct.n + '】主动执行「' + allyAct.action + '」，替我方稳固【' + allyAct.bloc + '】票仓（倾向 +' + gain + '）。')
+          } else if (allyAct.action === '舆论放风') {
+            pr.合法性 = Math.min(100, (pr.合法性 || 0) + 2)
+            if (blocObj) blocObj.倾向 = clamp((blocObj.倾向 || 0) + 4)
+            receipts.push('【友军代理协同 · ' + allyAct.n + '】通过外围喉舌为我方造势，合法性 +2' + (blocObj ? ('，【' + allyAct.bloc + '】倾向 +4') : '') + '。')
+          } else if (allyAct.action === '军警布防') {
+            pr.军警控制 = Math.min(100, (pr.军警控制 || 0) + 2)
+            w.局势紧张度 = Math.max(0, (w.局势紧张度 || 0) - 2)
+            receipts.push('【友军代理协同 · ' + allyAct.n + '】调动外围力量协助护卫秩序，我方军警控制 +2、紧张度 −2。')
+          } else {
+            const topEnemy = Object.entries(m)
+              .filter(([en, ea]) => en !== allyAct.n && ea.状态 === '在任' && !g.pacts?.[en] && (ea.对玩家态度 < 0 || ea.阴谋进度 >= 40))
+              .sort((x, y) => (y[1].阴谋进度 || 0) - (x[1].阴谋进度 || 0))[0]
+            if (topEnemy) {
+              const [en, ea] = topEnemy
+              ea.阴谋进度 = Math.max(0, (ea.阴谋进度 || 0) - (isPact ? 8 : 6))
+              receipts.push('【友军代理协同 · ' + allyAct.n + '】暗中摸清并截断 ' + en.split('·').at(-1) + ' 的部分暗线（对方阴谋 −' + (isPact ? 8 : 6) + '）。')
+            } else {
+              pr.政治资本 = Math.min(100, (pr.政治资本 || 0) + 3)
+              receipts.push('【友军代理协同 · ' + allyAct.n + '】在外围替 ' + aShort + '—我方阵营打点协调，政治资本 +3。')
+            }
+          }
+        }
       }
       // 多模型对称对抗模式：结算政敌的对称高级特权（卷宗/军推/资金/票仓与AI间加密私信）
       if (isMultiSym && arenaLib) {
@@ -2679,7 +3031,7 @@
       let next = { title: wernerDiedThisTurn ? '主席专线中断 · 凌晨 03:17' : g.ending ? ('终局 · ' + g.ending.title) : (coupState === 'coup_started' ? '终局午夜反扑 · 首都政变爆发' : kind), body: wernerDiedThisTurn ? '凌晨 03:17，一号官邸的专线突然中断。值班医师随后确认，最高主席卡尔·维尔纳已经逝世，最后留下的书面文件没有指定继承人。前夜的试探与暗流骤然收束，七人主席团立刻进入一百六十八小时治丧与权力真空期。' : (tick ? crisis + '\n\n' : '') + (g.ending ? '【' + g.ending.badge + '】' + g.ending.summary : ('【本地推演】' + (g.end || '本轮行动已结算。请查阅回执，决定下一步。'))), options: [], cg: fallbackCg }
       if (!demo) {
         const scope = [action, w.地点, g.log.at(-1).body.slice(-800)].join(' ')
-        const lore = card.character_book.entries.filter(a => a.enabled && ![3, 4, 5, 6, 7, 8, 30, 32, 33].includes(a.id) && (!s.替位原名 || !a.comment.includes(s.替位原名)) && (a.constant || a.id >= 901 || a.keys.some(k => scope.includes(k)))).map(a => a.comment + '\n' + strip(a.content))
+        const lore = buildLoreForGame(g, scope)
         lore.push(strip(W[3].match(/<阶段规则_[^>]+>[\s\S]*?<\/阶段规则_[^>]+>/g)[stage]))
         const styles = bridge.styles(c, rand)
         if (c.mode === 'single' && kind === '议场发言') styles.push('本轮是公开讨论。另返回 speeches 对象，以在任委员全名为键，逐人写一句回应玩家发言的公开台词。不得公开密谋。')
@@ -2698,11 +3050,11 @@
           当前状态: (p.stableTicks || 0) > 0 ? (p.crisis + '（刚稳控冷却中，禁止再写成堵塞/谣言）') : p.crisis,
           专列线路: (p.stableTicks || 0) > 0 ? '已恢复通行（稳控期内勿再写受阻）' : p.routeStatus
         }))
-        const v = await narrate(g,c, '你是联邦真空叙事导演，仅负责小说叙事。以已结算回执为准，不修改变量，不打印数值、幕后推演或宏，不泄漏未被发现的密谋。不要代玩家决定。' + LOCATION_IRON_RULE + RESOLUTION_IRON_RULE + NPC_SPEECH_RULE + NO_CHOICE_ENDING + MEMORY_RULE + '输出 {title,body,options,proactiveCall,cg,location,memory,mood,dispatch}。mood为场景氛围。dispatch是可选数组，最多两条“地点|同步发生的公开事件”，不可泄露秘密；【播报去重铁律】若“近期已播报快讯”已出现过“部队调动/兵变谣言”或“铁路堵塞/专列受阻”，或地方局势标注“已恢复通行/刚稳控冷却中”，严禁再次重复编造同质谣言或堵车，必须写本轮真正推进的新事件或设为 []。proactiveCall为纯可选项（绝大多数常规轮次请填 null，绝不硬塞；仅当你从本轮局势与各委员利益判断，确实有某位在任委员此刻按捺不住、极有必要暗中主动拨通主角红机求结盟、串联倒敌或密室交易时，才填 {who:"在任委员全名",intent:"pact"|"coalition"|"deal",message:"90至220字第一人称纯对白来电（禁旁白括号引号）",terms:"20至55字具体盟约或交易条款",mood:"2至4字神态"}）。body 600至1200字，分段，角色对白格式为{角色全名}：<头像代号|神态>台词</头像代号>，未执行的意图不能写成事实。只在证据充分后揭露死亡真相；options 为4条可点击的具体行动字符串；cg 只能从场景键选或留空，location为本轮落点。' + styles.join('\n'), {
+        const v = await narrate(g,c, '你是联邦真空叙事导演，仅负责小说叙事。以已结算回执为准，不修改变量，不打印数值、幕后推演或宏，不泄漏未被发现的密谋。不要代玩家决定。' + replacementIronRule(g) + LOCATION_IRON_RULE + RESOLUTION_IRON_RULE + NPC_SPEECH_RULE + NO_CHOICE_ENDING + MEMORY_RULE + '输出 {title,body,options,proactiveCall,cg,location,memory,mood,dispatch}。mood为场景氛围。dispatch是可选数组，最多两条“地点|同步发生的公开事件”，不可泄露秘密；【播报去重铁律】若“近期已播报快讯”已出现过“部队调动/兵变谣言”或“铁路堵塞/专列受阻”，或地方局势标注“已恢复通行/刚稳控冷却中”，严禁再次重复编造同质谣言或堵车，必须写本轮真正推进的新事件或设为 []。proactiveCall为纯可选项（绝大多数常规轮次请填 null，绝不硬塞；仅当你从本轮局势与各委员利益判断，确实有某位在任委员此刻按捺不住、极有必要暗中主动拨通主角红机求结盟、串联倒敌或密室交易时，才填 {who:"在任委员全名",intent:"pact"|"coalition"|"deal",message:"90至220字第一人称纯对白来电（禁旁白括号引号）",terms:"20至55字具体盟约或交易条款",mood:"2至4字神态"}）。body 600至1200字，分段，角色对白格式为{角色全名}：<头像代号|神态>台词</头像代号>，未执行的意图不能写成事实。只在证据充分后揭露死亡真相；options 为4条可点击的具体行动字符串；cg 只能从场景键选或留空，location为本轮落点。' + styles.join('\n'), {
           当前地点: w.地点, 当前在场委员: presence.here, 不在场委员与真实所在地点: presence.away,
           已生效的主席团决议: g.resolutions || [], 受程序约束的委员与禁令: g.restraints || {},
           终局午夜政变状态: g.endgameCoup || null, 中局武装抢点状态: g.midgameGrabs || null, 白鹰乔装干涉军隐藏线: g.whiteEagle?.unlocked ? g.whiteEagle : null, 近期近身PVP交锋: g.combat || null, 结构化结局档案: g.ending || null, 近期已签批的部门公文: (g.dispatchArchive || []).slice(-3),
-          政敌间往来仅导演可见_只有known为真才可公开: contacts, 每日日程: council.getSchedule(g), 当前议案: g.motion, 证据链进度: council.dossierChains(g), 地方局势: dirProvinces, 近期已播报快讯_严禁复读同质谣言或堵塞: recentDispatches, 议场发言: g.speeches, 同盟: g.pacts, 本日简报: g.bulletins.at(-1), 主角与先主席最后一面: codex?.LAST_AUDIENCES?.[g.i] || null, 人物与副手代号: actorDirectory, 背景: lore, 身份: h, 实际局势: forecast(g, action), 境外: s.境外态势, 战区: s.战区, 配角: kind === '接触配角' ? (npc.find(v => v.name === other)?.raw || null) : null, 已替位: s.替位原名, 幕后情报仅供导演: decisions.map(v => ({ 角色: v.n, 所在地点: g.locations?.[v.n] || '联邦大厦', 受约束: !!g.restraints?.[v.n], 意图: g.minds[v.n], 行动: v.action, 票仓: v.bloc, 执行: !!v.executed, 成功: v.success, 暴露: v.leaked })), 客观事件编年_不可篡改: g.chronicle || [], 近期: compactRecent(g.log.slice(-3)), 摘要: g.memory, 行动: action, 回执: receipts, 时段事件候选: tick ? crisis : null, 待处理: s.待处理事件, 结局: g.end, 场景键: scenes
+          政敌间往来仅导演可见_只有known为真才可公开: contacts, 每日日程: council.getSchedule(g), 当前议案: g.motion, 证据链进度: council.dossierChains(g), 地方局势: dirProvinces, 近期已播报快讯_严禁复读同质谣言或堵塞: recentDispatches, 议场发言: g.speeches, 同盟: g.pacts, 本日简报: g.bulletins.at(-1), 主角与先主席最后一面: buildLastAudience(g), 人物与副手代号: buildActorDirectory(g), 背景: lore, 身份: h, 实际局势: forecast(g, action), 境外: s.境外态势, 战区: s.战区, 配角: kind === '接触配角' ? replaceOriginalText(npc.find(v => v.name === other)?.raw || '', g) || null : null, 已替位: s.替位原名, 幕后情报仅供导演: decisions.map(v => ({ 角色: v.n, 所在地点: g.locations?.[v.n] || '联邦大厦', 受约束: !!g.restraints?.[v.n], 意图: g.minds[v.n], 行动: v.action, 票仓: v.bloc, 执行: !!v.executed, 成功: v.success, 暴露: v.leaked })), 客观事件编年_不可篡改: g.chronicle || [], 近期: compactRecent(g.log.slice(-3)), 摘要: g.memory, 行动: action, 回执: receipts, 时段事件候选: tick ? crisis : null, 待处理: s.待处理事件, 结局: g.end, 场景键: scenes
         })
         check(typeof v.body === 'string' && v.body.length, '叙事为空')
         g.memory = String(v.memory || g.memory).slice(0, 1800)
@@ -2761,9 +3113,11 @@
         .split('\n')
         .filter(line => !/^(?:战斗定位|六维|血条|政治四维|技能[:：]?|- [^：:]+（(?:攻击|控制|恢复|战术))/.test(line.trim()))
         .join('\n')
+      const origRep = String(s.替位原名 || '').trim()
+      const origSn = origRep ? (origRep.split('·').at(-1) || '') : ''
       const personas = card.character_book.entries
-        .filter(a => a.enabled && a.id >= 901 && (!s.替位原名 || !a.comment.includes(s.替位原名)))
-        .map(a => a.comment + '\n' + stripCombatLines(strip(a.content)))
+        .filter(a => a.enabled && a.id >= 901 && (!origRep || (a.id !== 901 + g.i && !a.comment.includes(origRep) && (!origSn || !a.comment.includes(origSn)))))
+        .map(a => replaceOriginalText(a.comment + '\n' + stripCombatLines(strip(a.content)), g))
       const chatHistory = (g.directorChat || []).slice(-8).map(x => ({ 角色: x.role === 'user' ? '玩家(OOC)' : '导演AI', 内容: x.text }))
       const v = await llm(c, '你是《联邦真空：197X》的幕后全权限总编剧兼沙盘导演（OOC 元叙事控制台）。玩家正在场外直接向你下达修改指令，你可以修改正文、议案内容、唱票档案、已生效决议、程序约束、地点、关系、资源、危机、私聊记忆与摘要。\n' +
         '【可调用的结构化 patch 工具字段（按需填写，未改动项省略即可；纯讨论不改数据时 patch 设为 null）】\n' +
@@ -2805,9 +3159,10 @@
         受程序约束的委员与禁令: g.restraints || {},
         当前正式同盟: g.pacts || {},
         各委员专属私聊记忆: g.privateMemories || {},
-        主角与先主席最后一面: codex?.LAST_AUDIENCES?.[g.i] || null,
+        主角与先主席最后一面: buildLastAudience(g),
+        自创替位铁律: replacementIronRule(g) || null,
         七席人设参考: personas,
-        人物与副手代号: actorDirectory,
+        人物与副手代号: buildActorDirectory(g),
         客观事件编年: g.chronicle || [],
         当前记忆摘要: g.memory || '',
         导演室历史对话: chatHistory,
@@ -3222,7 +3577,7 @@
         .split('\n')
         .filter(line => !/^(?:战斗定位|六维|血条|政治四维|技能[:：]?|- [^：:]+（(?:攻击|控制|恢复|战术))/.test(line.trim()))
         .join('\n')
-      const personaText = W[901 + rivalIdx] ? stripCombatLines(strip(W[901 + rivalIdx])) : ''
+      const personaText = W[901 + rivalIdx] ? replaceOriginalText(stripCombatLines(strip(W[901 + rivalIdx])), g) : ''
 
       let replyText = ''
       let mood = '审视'
@@ -3254,6 +3609,7 @@
           : ''
         const v = await llm(c,
           '你现在完全沉浸扮演《联邦真空：197X》中的主席团委员【' + who + '】，正在与【' + h.姓名 + '】（' + h.职务 + '）进行一对一秘密私聊（' + via + '）。\n' +
+          (replacementIronRule(g) ? replacementIronRule(g) + '\n' : '') +
           '【绝对保密与视角隔离铁律】\n' +
           '1. 你只拥有属于【' + who + '】本人的世界书档案、公开局势、你自己的关系网，以及只属于你与玩家两人的历史私聊记录与私人记忆；绝对不可知晓你未参与的其他人私密对话。\n' +
           '2. 本次私聊为 0 AP 密室/红机商议，不结算正式表决、抓捕或时间推进；若玩家提出筹码交换、拉票或试探，你可以冷峻讨价还价、开出真实政治条件、试探虚实或给出私下默契，但必须保持 1974 年冷战政治老手的克制与锋芒，严禁 OOC 或变成客服口吻。\n' +
