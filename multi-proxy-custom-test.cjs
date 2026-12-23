@@ -151,7 +151,7 @@ async function main() {
     const userPayload = JSON.parse(body.messages[1].content)
     if (userPayload.姓名) {
       wokeAgents.push(userPayload.姓名)
-      if (userPayload.上轮议场公开发言与公开动态 && userPayload.上轮议场公开发言与公开动态.上轮各方公开发言) {
+      if (Array.isArray(userPayload.上轮公开记录) && userPayload.上轮公开记录.some(r => r.n === '露西娅·凯恩')) {
         floorContextSeen = true
       }
       if (userPayload.姓名 === '玛格丽特·霍恩') {
@@ -168,9 +168,9 @@ async function main() {
                 move: '交易',
                 location: '一号官邸',
                 proactiveCall: null,
-                proposeMotion: {
+                motion: {
                   type: 'ally_joint_law',
-                  title: '关于保障近卫后勤与中枢稳定的联名法案',
+                  title: '近卫后勤与中枢稳定联名案',
                   text: '由霍恩与主角联名提请主席团保障首都防务预算并重申合法交接秩序。',
                   target: ''
                 }
@@ -192,7 +192,7 @@ async function main() {
               move: '密谋',
               location: '灰楼',
               proactiveCall: null,
-              proposeMotion: null
+              motion: null
             })
           }
         }]
@@ -216,7 +216,7 @@ async function main() {
 
   let mg = rtMulti.start({ i: 0, mode: 'preset' })
   mg.turn = 2
-  mg.speeches = { '露西娅·凯恩': '保卫部将维持灰楼二级警戒。' }
+  mg.publicRound = [{ n: '露西娅·凯恩', speech: '保卫部将维持灰楼二级警戒。', action: '', motion: '' }]
   mg.locations['玛格丽特·霍恩'] = '一号官邸'
   mg.sd.主席团成员['玛格丽特·霍恩'].对玩家态度 = 40
   mg.pacts = { '玛格丽特·霍恩': { terms: '共同进退', turn: 1, day: 1 } }
@@ -238,8 +238,8 @@ async function main() {
   assert.ok(wokeAgents.includes('玛格丽特·霍恩') && wokeAgents.includes('露西娅·凯恩'))
   assert.equal(floorContextSeen, true, '多代理应收到上轮议场公开发言与公开动态上下文')
   assert.ok(mg.sd.地方与部门票仓['军方代表团'].倾向 > beforeMilBloc, '友军代理选择拉票串联应真实提升对应票仓倾向')
-  assert.ok(mg.log.at(-1).receipts.some(r => r.includes('友军代理协同') && r.includes('霍恩')), '应生成友军代理协同回执')
-  assert.ok(mg.pendingMotion && mg.pendingMotion.title === '关于保障近卫后勤与中枢稳定的联名法案', '应优先采纳代理自主拟定的议案标题')
+  assert.ok(mg.log.at(-1).receipts.some(r => r.includes('友军助力') && r.includes('霍恩')), '应生成友军代理协同回执')
+  assert.ok(mg.pendingMotion && mg.pendingMotion.title === '近卫后勤与中枢稳定联名案', '应优先采纳代理自主拟定的议案标题')
   console.log('3) Multi-agent optimization (skip 0-AP, floor context, ally execution, custom motion) OK')
 }
 
