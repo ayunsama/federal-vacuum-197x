@@ -457,6 +457,11 @@
     g.chronicle ??= []
     g.resolutions ??= []
     g.restraints ??= {}
+    g.executions ??= {}
+    g.terrifiedSeats ??= {}
+    g.pendingDeals ??= {}
+    g.worldHooks ??= []
+    g.worldHookLastTurn ??= -10
     g.recruitedPawns ??= {}
     // 兼容老存档：若密谋承诺中已收编过 12 枚棋子，自动纳入实权棋子档案激活光环
     for (const pName of Object.keys(PAWN_SPECS)) {
@@ -559,14 +564,18 @@
 
     // 2. 政治气候随真实局势演变
     const suspendedNames = Object.entries(g.restraints || {}).filter(([, r]) => r?.suspended).map(([n]) => n.split('·').at(-1))
-    const purgedNames = Object.entries(m).filter(([, a]) => a.状态 !== '在任').map(([n]) => n.split('·').at(-1))
+    const deadNames = Object.entries(m).filter(([, a]) => isSeatDead(a)).map(([n]) => n.split('·').at(-1))
+    const purgedNames = Object.entries(m).filter(([, a]) => a.状态 !== '在任' && !isSeatDead(a)).map(([n]) => n.split('·').at(-1))
     if (g.endgameCoup?.active) {
       w.政治气候 = g.endgameCoup.leader + '发动首都武装反扑，联邦中枢进入紧急平叛态'
-    } else if (!(g.turn===0 && g.log?.[0]?.opening) && (day > 1 || g.auth || resCount > 0 || tension >= 55)) {
+    } else if (g.bloodPurgeMode && deadNames.length) {
+      w.政治气候 = '血色清洗震骇华盛顿：' + deadNames.join('、') + '已伏法/身亡，主席团进入高压肃反与武装戒备态'
+    } else if (!(g.turn===0 && g.log?.[0]?.opening) && (day > 1 || g.auth || resCount > 0 || tension >= 55 || deadNames.length)) {
       const parts = []
       if (g.auth) parts.push(h.姓名.split('·').at(-1) + '已获主席团授权代理主持')
       else parts.push('主席团围绕治丧主持与接班程序激烈拉锯')
-      if (suspendedNames.length) parts.push(suspendedNames.join('、') + '遭决议停职，军政神经高度紧绷')
+      if (deadNames.length) parts.push(deadNames.join('、') + '已死于中枢清洗，红木长桌血色弥漫')
+      else if (suspendedNames.length) parts.push(suspendedNames.join('、') + '遭决议停职，军政神经高度紧绷')
       else if (purgedNames.length) parts.push(purgedNames.join('、') + '已被隔离审查，各派人人自危')
       else if (resCount >= 2) parts.push('已通过 ' + resCount + ' 项中枢决议，派系重组加速')
       if (tension >= 80) parts.push('华盛顿戒备拉满、冲突一触即发')
@@ -598,7 +607,13 @@
       const loc = g.locations?.[n] || '联邦大厦'
       const restr = g.restraints?.[n]
       if (a.状态 !== '在任') {
-        a.当前动向 = '已被隔离审查（' + a.状态 + '）'
+        if (isSeatDead(a)) {
+          const ex = g.executions?.[n]
+          const coverLabel = ex?.coverStory === 'medical' ? '官方通报突发心梗' : ex?.coverStory === 'treason' ? '定性叛国伏法' : ex?.coverStory === 'purge_terror' ? '定性反党肃清' : ex?.coverStory === 'resisted_arrest' ? '武装拒捕击毙' : '死因待定性'
+          a.当前动向 = a.状态 + '（' + coverLabel + '）'
+        } else {
+          a.当前动向 = '已被隔离审查（' + a.状态 + '）'
+        }
         continue
       }
       const isStaleOpening = OPENING_MOVE_PATTERNS.some(re => re.test(String(a.当前动向 || '').trim()))
@@ -1057,6 +1072,10 @@
           else {
             if (g.pacts[n]) v.对玩家态度 = limit(v.对玩家态度 + 12)
             if (g.profiles[n].conditionMet) { v.对玩家态度 = limit(v.对玩家态度 + 14); metMap[n] = true }
+            const tf = g.terrifiedSeats?.[n]
+            if (tf && (g.turn || 0) <= (tf.untilTurn ?? 999) && (money.军警控制 || 0) >= 55 && !isArmedSeat(n)) {
+              v.对玩家态度 = Math.max(v.对玩家态度, g.bloodPurgeMode ? 18 : 6)
+            }
           }
         }
         vote = run('@vote(' + motionTitle + ',范围=主席团)')
@@ -2310,6 +2329,8 @@
 
     const whyTxt = reason === 'plot_100'
       ? '阴谋进度已憋满 100%，不惜孤注一掷调兵抢占首都战略要冲'
+      : reason === 'anti_tyrant_revolt'
+      ? '惊闻主席团竟有人当场开枪处决同僚，怒斥此举彻底粉碎法统，立即率部起兵抢占要冲护宪清君侧'
       : reason === 'player_blitz'
       ? '眼见你竟直接动兵强占首都核心要冲，立刻以「护宪反政变」为名紧急调兵反抢阵地'
       : '眼见中枢大势偏向我方且自身受逼，趁手中尚握实兵狗急跳墙抢占要冲施压'
@@ -2644,8 +2665,13 @@
     const playerShort = h.姓名.split('·').at(-1)
     const coupRes = g.endgameCoup?.result || ''
     const coupLeader = g.endgameCoup?.leader || ''
+    const executedList = Object.values(g.executions || {})
+    const executedCount = executedList.length
+    const publicExecCount = executedList.filter(x => x && x.mode === 'public').length
 
     const legacyTags = []
+    if (executedCount >= 1) legacyTags.push('血色清洗（物理清除 ' + executedCount + ' 席）')
+    if (g.bloodPurgeMode) legacyTags.push('大肃反戒严体制')
     if (coupRes === 'defeated') legacyTags.push('粉碎午夜政变')
     if (coupRes === 'lost') legacyTags.push('午夜反扑失守')
     if (pactNames.length >= 2) legacyTags.push('多派同盟执政（' + pactNames.length + ' 席）')
@@ -2687,12 +2713,21 @@
         subtitle: '境外密电原件被拍在红木桌上，全场无人再敢替你投下一票',
         summary: '你与境外势力的秘密交易留痕彻底暴露（100%），保卫部与军委联合呈交无可辩驳的加密往来铁证。主席团当场通过叛国审查令，你的政治生命在铁证与震怒声中瞬间终结。'
       }
-    } else if (coupRes === 'lost') {
-      ending = {
-        id: 'coup_overthrown', tier: 'C', badge: '政变败局 · 终局翻盘', cg: 'ending_purged',
-        title: '午夜政变失守：被软禁的「名义主席」',
-        subtitle: '全会 61 票的掌声尚未散尽，装甲车已停在联邦大厦正门',
-        summary: '你在纸面上赢得了中央全会追认，却留下了未获清算的强力对手。当夜 ' + coupLeader + ' 宣布国家紧急状态、接管广播塔与电话总局，将你软禁于联邦大厦顶层。历史档案里，你成了新大陆联邦任期最短的一任「十二小时主席」。'
+    } else if (coupRes === 'lost' || (((money.合法性 ?? 0) <= 0 || h.身份状态 !== '在任') && publicExecCount >= 1)) {
+      if (publicExecCount >= 1) {
+        ending = {
+          id: 'september_storm_fall', tier: 'C', badge: '血色反噬败局 · 护宪清算', cg: 'ending_purged',
+          title: '波托马克河的九月风暴',
+          subtitle: '你第一个在主席团内开了杀戒，却没能压住反弹的枪口与法统怒火',
+          summary: '当场枪决主席团委员彻底击碎了维尔纳时代留下的政治底线。军方元老与幸存委员结成「护宪救国紧急委员会」，以“反党暗杀与非法政变罪”迅速封锁联邦大厦并剥夺你的一切职务。在连夜召开的特别军事法庭上，你成为新大陆联邦史上第一个因当庭弑僚而被判极刑的高层人物。'
+        }
+      } else {
+        ending = {
+          id: 'coup_overthrown', tier: 'C', badge: '政变败局 · 终局翻盘', cg: 'ending_purged',
+          title: '午夜政变失守：被软禁的「名义主席」',
+          subtitle: '全会 61 票的掌声尚未散尽，装甲车已停在联邦大厦正门',
+          summary: '你在纸面上赢得了中央全会追认，却留下了未获清算的强力对手。当夜 ' + coupLeader + ' 宣布国家紧急状态、接管广播塔与电话总局，将你软禁于联邦大厦顶层。历史档案里，你成了新大陆联邦任期最短的一任「十二小时主席」。'
+        }
       }
     } else if ((money.合法性 ?? 0) <= 0 || h.身份状态 !== '在任') {
       const exiled = (w.局势紧张度 || 0) >= 75
@@ -2719,6 +2754,13 @@
           summary: cleanTrace
             ? '当全城陷入武装对峙、纯文官政务院眼看即将出局之际，你果断启用了新奥尔良秘密通道，放行三百八十名乔装为外贸技术员的罗斯拉维亚「白鹰」干涉分队潜入华盛顿。他们替你啃下了最硬的武装防线，你又在全会追认前及时抹平了通敌底账。坐进一号官邸的这一刻，华盛顿没人知道你当年那张底牌究竟从何而来。'
             : '你凭借潜伏进华盛顿的白鹰乔装干涉军惊险度过了权力真空并拿下全会追认，但也由此与新西伯利亚之间留下了一条无法彻底洗净的暗线账簿。未来十年间，新大陆联邦的每一份白令海条约与外贸照会背后，都隐约投下那几百名不曾登记在册的外籍武装人员的阴影。'
+        }
+      } else if (executedCount >= 2 || (publicExecCount >= 1 && g.bloodPurgeMode)) {
+        ending = {
+          id: 'bloody_presidium', tier: 'A', badge: 'A 级暗黑结局 · 血色清洗', cg: 'ending_iron_hand',
+          title: '血色主席团：寂静的联邦大厦',
+          subtitle: '鲜血洗刷了红木长桌，掌声雷动的中央全会厅里再无任何反对声音',
+          summary: '七日国丧之内，你亲手打破了党内“不杀高层同僚”的隐秘红线，以物理清除（共处决 ' + executedCount + ' 席）与铁血震慑生生压垮了所有反扑。当你在中央全会上宣读就职演说时，台下 120 名代表无一人敢低头私语。你独揽了堪比战时元帅的至高权力，但新大陆联邦也随之坠入长达十年的大肃反寒冬。'
         }
       } else if (coupRes === 'defeated' && !regionalCrisis && (money.合法性 ?? 0) >= 50) {
         ending = {
@@ -2789,6 +2831,19 @@
         fate = '政变掌权'; exprMood = 'smirk'; detail = '1975 年以「国家紧急状态委员会」核心身份接管首都实权，改写了后维尔纳时代十年的铁腕走向。'
       } else if (n === coupLeader && coupRes === 'defeated') {
         fate = '叛乱清算'; exprMood = 'detained'; detail = '午夜政变败露后被剥夺全部党政军职务，1976 年秘密公审定罪，余生幽禁于北部冻原特殊疗养院。'
+      } else if (isSeatDead(a)) {
+        const ex = g.executions?.[n] || {}
+        fate = a.状态 === '当场击毙' ? '拒捕伏法' : '清洗处决'
+        exprMood = 'detained'
+        if (ex.coverStory === 'medical') {
+          detail = '1974 年冬官方通报其「因连日治丧操劳突发心梗抢救无效逝世」，风光国葬；直至 1988 年灰楼密档解密，外界才得知其真正死于中枢秘密清除。'
+        } else if (ex.coverStory === 'treason') {
+          detail = '被定性为「勾结境外势力图谋武装叛乱、拒捕伏法」，其生前照片与档案在 1975 年全境教材与报刊中被连夜抹去。'
+        } else if (ex.coverStory === 'purge_terror') {
+          detail = '在「肃清反党阴谋集团」紧急行动中遭当场处决，成为震慑全联邦各级干部的头号警示案例，其派系旧部在随后三年内悉数遭清查。'
+        } else {
+          detail = '在 1974 年权力真空最惨烈的流血冲突中命丧首都，空出的主席团席位与旧部震动成为后维尔纳时代挥之不去的阴影。'
+        }
       } else if (a.状态 !== '在任') {
         fate = '隔离审查'; exprMood = 'detained'; detail = '国丧结束前即遭停职隔离，其派系网络在 1975–1977 年的干部轮岗中被彻底拆解，晚年被安置在郊外农场撰写未公开回忆录。'
       } else if (won && g.pacts?.[n]) {
@@ -3617,6 +3672,23 @@
 
     bomb.exploded = true
     const [rName] = hostile
+    if (bomb.type === 'execution_leak') {
+      const targetShort = String(bomb.target || '').split('·').at(-1)
+      pr.合法性 = Math.max(0, (pr.合法性 || 0) - 26)
+      w.局势紧张度 = clamp0100((w.局势紧张度 || 0) + 20)
+      if (g.executions?.[bomb.target]) g.executions[bomb.target].exposed = true
+      for (const [n, a] of Object.entries(m)) {
+        if (a && a.状态 === '在任' && !g.pacts?.[n]) {
+          a.对玩家态度 = limit((a.对玩家态度 || 0) - 18)
+          a.阴谋进度 = clamp0100((a.阴谋进度 || 0) + 15)
+        }
+      }
+      receipts.push('【秘密处决真相穿帮！】' + rName + ' 找到了活口证人（' + (bomb.witness || '内部目击者') + '），当众捅破了《' + bomb.title + '》！' + targetShort + '并非自然身亡的消息引爆中枢：合法性 −26，紧张度 +20，未结盟委员态度 −18、阴谋 +15！')
+      g.chronicle ??= []
+      g.chronicle.push('第' + (w.天数 || 1) + '天 · ' + rName + '揭穿' + targetShort + '遭秘密处决真相，华盛顿舆论大哗')
+      s.待处理事件 = '【秘密处决穿帮危机】' + rName + ' 亮出活口证言指证你暗中处决了 ' + targetShort + '，主席团与全会代表团哗然，必须立刻强力稳局或反制！'
+      return bomb
+    }
     pr.合法性 = Math.max(0, (pr.合法性 || 0) - 12)
     w.局势紧张度 = clamp0100((w.局势紧张度 || 0) + 10)
     if (s.地方与部门票仓?.['工人与工会代表']) {
@@ -5322,7 +5394,8 @@
     let estYes = 0
     for (const [k, v] of Object.entries(blocs)) {
       if (k === local) continue
-      const score = limit((v.倾向 || 0) - (earlyPlenum ? 10 : 0))
+      const terrorBonus = (g.bloodPurgeMode && (pr.军警控制 || 0) >= 65) ? 10 : 0
+      const score = limit((v.倾向 || 0) - (earlyPlenum ? 10 : 0) + terrorBonus)
       const yes = Math.round((v.席位 || 0) * Math.max(0.08, Math.min(0.95, 0.5 + score / 145)))
       estYes += yes
       delegations.push({ name: k, seats: v.席位, score, estYes: yes })
@@ -5456,17 +5529,23 @@
         { year: '1985 · 历史回响', text: '十年后解密的内部简报重新提及' + short + '的名字——有人叹息一步之差，也有人认为那场风暴从维尔纳倒下的凌晨 03:17 起便已注定。' }
       ]
     }
-    const y1975 = rb.status === 'forged_success'
+    const y1975 = ending.id === 'bloody_presidium'
+      ? '在血色国丧的震慑余波中，' + short + '于 1975 年春成立直属最高主席的「特别清查委员会」，各级干部人人自危，无人敢对中枢政令提出半句异议。'
+      : rb.status === 'forged_success'
       ? '凭借「红匣子遗嘱」的至高法统，' + short + '在 1975 年春雷厉风行完成部长会议与书记处大改组；只有极少数知情者被永远封口，密匣原件沉入最高绝密保险库。'
       : rb.status === 'opened_original'
         ? '在三方密钥启封的维尔纳原始遗嘱加持下，' + short + '于 1975 年平稳完成政权交接，' + faction + '迅速确立核心施政路线。'
         : short + '正式入主联邦大厦最高办公室，1975 年起依据全会纲领重塑中枢权力格局，逐步消化七日国丧留下的派系裂痕。'
-    const y1979 = regionalCrisis
+    const y1979 = ending.id === 'bloody_presidium'
+      ? '1979 年，长期高压肃反造成大批技术官僚与科学家沉默或外逃，重工业增速放缓，但保卫部与卫戍部队把华盛顿守得铁桶一般。'
+      : regionalCrisis
       ? '1979 年，五大湖与外围加盟共和国爆发激烈的财政留成博弈，华盛顿被迫签署《新联邦分权协定》，勉强维系住名义上的统一版图。'
       : foreignCrisis
         ? '1979 年，白令海冰线与欧陆工潮再度掀起冷战寒流，联邦依靠重工业战备体制硬生生顶住外部封锁，但国内消费品配给长期紧绷。'
         : '1979 年，四大加盟共和国铁路网与工业联合体步入稳定期，华盛顿借着和平过渡红利启动了五年统筹规划，社会秩序趋于稳固。'
-    const y1985 = ending.tier === 'S'
+    const y1985 = ending.id === 'bloody_presidium'
+      ? '1985 年，' + short + '依旧以无人能撼动的铁腕统治着新大陆联邦。史学家在暗中将这十年称为「寂静的十年」——红木长桌再无争吵，也再无敢说真话的人。'
+      : ending.tier === 'S'
       ? '1985 年，后世史家将这十年称为「' + short + '黄金十年」——那场 1974 年冬夜的七日权力真空，终以铁腕与法统的双重胜利载入新大陆联邦正史。'
       : ending.tier === 'A'
         ? '1985 年，主席团集体领导制度历经十年考验得以延续，联邦避免了血腥内耗，却也始终在多派妥协的钢丝上谨慎前行。'
@@ -5640,7 +5719,9 @@
     { id: 'dept_monopoly', name: '大权独揽', icon: '🎖', desc: '同时执掌或兼任至少 3 个中央核心部门权力卡' },
     { id: 'purge_master', name: '铁腕清场', icon: '⚖', desc: '单局依法隔离审查至少 2 名主席团政敌' },
     { id: 'crisis_tamer', name: '定海神针', icon: '🧭', desc: '获胜时白令海、瓦尔登与西欧渗透均低于 40' },
-    { id: 'doomsday_witness', name: '末日见证者', icon: '☢', desc: '见证任意 1 个外患崩盘隐藏结局' }
+    { id: 'doomsday_witness', name: '末日见证者', icon: '☢', desc: '见证任意 1 个外患崩盘隐藏结局' },
+    { id: 'iron_executioner', name: '血色肃反', icon: '🩸', desc: '在单局内物理清除至少 1 名主席团政敌并最终执掌最高权力' },
+    { id: 'coverup_architect', name: '完美封口', icon: '🕯', desc: '实施秘密处决并成功完成死因定性与证人封口，直至终局未被揭穿' }
   ]
 
   function computeEarnedMedals(g, ending) {
@@ -5650,6 +5731,7 @@
     const heroName = g.sd?.主角?.姓名 || ''
     const ownedDepts = Object.values(g.departments || {}).filter(d => d.holder === heroName && (d.mode === 'native' || d.mode === 'concurrent')).length
     const purgedCount = g.career?.purges?.length || 0
+    const execList = Object.values(g.executions || {})
 
     if (ending?.tier === 'S') out.push('iron_law')
     if (won && g.ratified && g.career?.captured===false && countPlayerWarNodes(g) === 0) out.push('bloodless_crown')
@@ -5663,6 +5745,8 @@
     if (purgedCount >= 2) out.push('purge_master')
     if (won && (ext.罗斯拉维亚战备 || 0) < 40 && (ext.瓦尔登工潮 || 0) < 40 && (ext.西欧金融渗透 || 0) < 40) out.push('crisis_tamer')
     if (['bering_war_collapse', 'labor_strike_collapse', 'finance_default_collapse', 'treason_purge_collapse'].includes(ending?.id)) out.push('doomsday_witness')
+    if (won && execList.length >= 1) out.push('iron_executioner')
+    if (won && execList.some(x => x && x.mode === 'secret' && !x.exposed && x.coverStory && x.coverStory !== 'pending')) out.push('coverup_architect')
     return out
   }
 
@@ -5970,6 +6054,650 @@
     }
   }
 
+  // =========================================================================
+  // 系统 #7：现场处决 / 秘密处决 / 拒捕击毙状态机 & 死因定性 & 活口封口
+  // =========================================================================
+  const DEAD_STATUSES = ['已处决', '当场击毙', '已身亡']
+
+  function isSeatDead(a) {
+    return !!(a && DEAD_STATUSES.includes(a.状态))
+  }
+
+  const SEAT_BACKLASH = {
+    '亚历山德拉·格雷戈里': { bloc: '中央党务系统', prov: '', witness: '书记处值班机要秘书' },
+    '露西娅·凯恩': { bloc: '内务安全系统', prov: '', witness: '灰楼地下室押解上尉' },
+    '玛格丽特·霍恩': { bloc: '军方代表团', prov: '太平洋共和国', witness: '近卫装甲师值班副官' },
+    '维多利亚·兰伯特': { bloc: '政务院官僚团', prov: '墨西哥湾共和国', witness: '政务院特护保健医师' },
+    '埃琳娜·莫罗': { bloc: '工人与工会代表', prov: '', witness: '真理灯塔报夜班校对员' },
+    '海因里希·克劳斯': { bloc: '军方代表团', prov: '大平原共和国', witness: '总参作战室执勤少校' },
+    '帕维尔·斯通': { bloc: local, prov: '五大湖共和国', witness: '匹兹堡专列随行警卫长' }
+  }
+
+  function executeSeat(g, targetName, mode = 'public', receipts = [], opts = {}) {
+    const s = g.sd, h = s.主角, m = s.主席团成员 || {}, pr = h.政治资源 || {}, w = s.世界状态
+    const target = m[targetName]
+    if (!target || isSeatDead(target)) return { ok: false, reason: '目标已不在人世' }
+    const allowedSecret = mode === 'secret' && (target.状态 === '在任' || target.状态 === '隔离审查' || target.状态 === '被捕')
+    if (!allowedSecret && target.状态 !== '在任') return { ok: false, reason: '目标当前无法执行现场清除' }
+
+    const short = targetName.split('·').at(-1)
+    const spec = SEAT_BACKLASH[targetName] || { bloc: '中央党务系统', prov: '', witness: '一号官邸值班卫兵' }
+    const hasFormalBasis = !!(g.auth || g.restraints?.[targetName] || Object.values(h.机密档案库 || {}).some(f => f && f.目标 === targetName && f.已核验 && !f.伪造确认 && !f.已销毁))
+    const finalStatus = mode === 'field_pvp' ? '当场击毙' : '已处决'
+
+    target.状态 = finalStatus
+    target.阴谋进度 = 0
+    target.威信 = 0
+    if (target.基础状态?.HP) target.基础状态.HP.当前 = 0
+    if (typeof target.HP === 'number') target.HP = 0
+    if (g.rivalAP?.[targetName]) g.rivalAP[targetName].cur = 0
+    if (g.pacts?.[targetName]) delete g.pacts[targetName]
+    if (g.restraints?.[targetName]) delete g.restraints[targetName]
+    if (g.unreadPrivate?.[targetName]) delete g.unreadPrivate[targetName]
+    if (g.pendingDeals?.[targetName]) delete g.pendingDeals[targetName]
+    if (g.pendingMotion?.sponsor === targetName) g.pendingMotion = null
+    if (g.endgameCoup?.active && g.endgameCoup.leader === targetName) {
+      g.endgameCoup.active = false
+      g.endgameCoup.result = 'defeated'
+      receipts.push('【斩首平叛】午夜政变主谋 ' + targetName + ' 已被当场击毙，政变指挥链瞬间瓦解！')
+    }
+
+    syncDepartments(g)
+    g.career ??= { purges: [], executions: [], allies: [], ruptures: [] }
+    g.career.purges ??= []
+    g.career.executions ??= []
+    if (!g.career.purges.includes(targetName)) g.career.purges.push(targetName)
+    if (!g.career.executions.includes(targetName)) g.career.executions.push(targetName)
+
+    g.executions ??= {}
+    const exRecord = {
+      name: targetName,
+      short,
+      mode,
+      day: w.天数 || 1,
+      time: w.时刻 || '',
+      turn: g.turn || 0,
+      coverStory: mode === 'field_pvp' && hasFormalBasis ? 'resisted_arrest' : 'pending',
+      witness: spec.witness,
+      witnessSilenced: false,
+      exposed: false
+    }
+    g.executions[targetName] = exRecord
+
+    let legDelta = 0, tenDelta = 0
+    if (mode === 'public') {
+      legDelta = hasFormalBasis ? -22 : -30
+      tenDelta = 28
+      g.bloodPurgeMode = true
+      w.局势紧张度 = clamp0100(Math.max(72, (w.局势紧张度 || 0) + tenDelta))
+      pr.合法性 = Math.max(0, (pr.合法性 || 0) + legDelta)
+    } else if (mode === 'secret') {
+      legDelta = -4
+      tenDelta = 10
+      pr.合法性 = Math.max(0, (pr.合法性 || 0) + legDelta)
+      w.局势紧张度 = clamp0100((w.局势紧张度 || 0) + tenDelta)
+      g.coverupBombs ??= []
+      g.coverupBombs.push({
+        id: 'exec_leak_' + targetName + '_' + (g.turn || 0),
+        type: 'execution_leak',
+        target: targetName,
+        witness: spec.witness,
+        title: short + '秘密处决弹壳与未署名手令',
+        plantedTurn: g.turn || 0,
+        exploded: false
+      })
+    } else {
+      legDelta = hasFormalBasis ? -4 : -18
+      tenDelta = hasFormalBasis ? 12 : 20
+      pr.合法性 = Math.max(0, (pr.合法性 || 0) + legDelta)
+      w.局势紧张度 = clamp0100((w.局势紧张度 || 0) + tenDelta)
+    }
+
+    const aliveRivals = Object.keys(m).filter(n => n !== targetName && m[n]?.状态 === '在任')
+    const terrifiedList = []
+    const revoltList = []
+    g.terrifiedSeats ??= {}
+    for (const rn of aliveRivals) {
+      const ra = m[rn]
+      const fearAdd = mode === 'public' ? 36 : mode === 'field_pvp' ? 22 : 16
+      adjustFear(g, rn, fearAdd, 0)
+      if (mode === 'public') {
+        if (g.pacts?.[rn] && (ra.对玩家态度 || 0) < 35) {
+          delete g.pacts[rn]
+          if (g.career && !g.career.ruptures.includes(rn)) g.career.ruptures.push(rn)
+          receipts.push('【盟约震裂】' + rn + ' 惊骇于你当场枪决同僚的行径，连夜宣布中止与你的政治同盟！')
+        }
+        const isHardliner = isArmedSeat(rn) || (ra.威信 || 50) >= 68
+        if (!g.pacts?.[rn] && isHardliner) {
+          ra.对玩家态度 = limit((ra.对玩家态度 || 0) - 28)
+          ra.阴谋进度 = clamp0100((ra.阴谋进度 || 0) + 25)
+          revoltList.push(rn)
+        } else if (!g.pacts?.[rn] && (pr.军警控制 || 0) >= 55 && !isArmedSeat(rn)) {
+          ra.对玩家态度 = limit((ra.对玩家态度 || 0) - 16)
+          g.terrifiedSeats[rn] = { turn: g.turn || 0, untilTurn: (g.turn || 0) + 6 }
+          terrifiedList.push(rn)
+        } else if (!g.pacts?.[rn]) {
+          ra.对玩家态度 = limit((ra.对玩家态度 || 0) - 22)
+          ra.阴谋进度 = clamp0100((ra.阴谋进度 || 0) + 12)
+        }
+      } else if (mode === 'field_pvp') {
+        if (!g.pacts?.[rn]) {
+          ra.对玩家态度 = limit((ra.对玩家态度 || 0) - (hasFormalBasis ? 8 : 16))
+          ra.阴谋进度 = clamp0100((ra.阴谋进度 || 0) + (hasFormalBasis ? 6 : 14))
+        }
+      } else {
+        if (!g.pacts?.[rn]) {
+          ra.警戒度 = clamp0100((ra.警戒度 || 30) + 12)
+        }
+      }
+    }
+
+    if (mode === 'public' && revoltList.length >= 2) {
+      const [rA, rB] = revoltList
+      const link = (g.links || []).find(e => (e.a === rA && e.b === rB) || (e.a === rB && e.b === rA))
+      if (link) {
+        link.trust = Math.max(link.trust || 0, 62)
+        link.allied = true
+        link.known = true
+        link.rumorRevealed = true
+        link.rumorNote = '因震惊于现场枪决同僚，双方仓促缔结「护宪自保紧急密约」'
+      }
+      receipts.push('【反暴君自保密约】' + rA.split('·').at(-1) + ' 与 ' + rB.split('·').at(-1) + ' 感到唇亡齿寒，紧急停火并公开结成护宪自保阵线！')
+    }
+    if (mode === 'public') {
+      const armedRevolter = revoltList.find(rn => isArmedSeat(rn) && seatHoldsArmedCommand(g, rn))
+      if (armedRevolter) {
+        triggerArmedMidgameGrab(g, armedRevolter, receipts, 'anti_tyrant_revolt')
+      }
+    }
+    if (terrifiedList.length) {
+      receipts.push('【血色震慑】' + terrifiedList.map(x => x.split('·').at(-1)).join('、') + ' 在强力军警威慑下陷入极度恐惧，短期表决将被迫屈服或弃权！')
+    }
+
+    const blocDrop = mode === 'public' ? -26 : mode === 'field_pvp' ? (hasFormalBasis ? -10 : -18) : -6
+    if (spec.bloc && s.地方与部门票仓?.[spec.bloc]) {
+      s.地方与部门票仓[spec.bloc].倾向 = limit((s.地方与部门票仓[spec.bloc].倾向 || 0) + blocDrop)
+    }
+    if (spec.prov && Array.isArray(g.provinces)) {
+      const pv = g.provinces.find(p => p.name === spec.prov)
+      if (pv) {
+        const pvDrop = mode === 'public' ? -24 : mode === 'field_pvp' ? -14 : -5
+        pv.score = limit((pv.score || 0) + pvDrop)
+        pv.loyalty = clamp0100((pv.loyalty ?? 55) + pvDrop)
+        if (mode === 'public' && spec.prov === '五大湖共和国') {
+          pv.labor = clamp0100((pv.labor ?? 55) - 22)
+          pv.rail = clamp0100((pv.rail ?? 55) - 18)
+          pv.crisis = '惊闻斯通在华盛顿遭枪决，钢铁厂与铁路工潮全面爆发'
+        }
+      }
+    }
+
+    if (exRecord.coverStory === 'pending') {
+      g.pendingCoverup = {
+        target: targetName,
+        short,
+        mode,
+        witness: spec.witness,
+        day: w.天数 || 1,
+        turn: g.turn || 0,
+        deadlineTurn: (g.turn || 0) + 2
+      }
+    }
+
+    const modeTitle = mode === 'public' ? '现场枪决政敌 · 中枢喋血' : mode === 'secret' ? '秘密处决政敌 · 暗室灭口' : '当场击毙拒捕政敌'
+    receipts.push('【' + modeTitle + '】' + targetName + ' 已被物理清除（状态：' + finalStatus + '，其原属部门已转为「空缺」可发起人事任命）！合法性 ' + legDelta + '，紧张度 +' + tenDelta + '，' + (spec.bloc || '相关票仓') + ' ' + blocDrop + '。' + (exRecord.coverStory === 'pending' ? '【紧急】请在 2 轮内完成《死因通告定性》，否则流言将引爆全联邦！' : ''))
+    g.chronicle ??= []
+    g.chronicle.push('第' + (w.天数 || 1) + '天 · ' + h.姓名.split('·').at(-1) + (mode === 'public' ? '在首都当场枪决' : mode === 'secret' ? '下令秘密处决' : '在武装冲突中当场击毙') + targetName)
+    s.待处理事件 = exRecord.coverStory === 'pending'
+      ? '【紧急善后·死因定性】' + short + ' 已经身亡（目击活口：' + spec.witness + '），中枢内外风声鹤唳，必须立刻拍板官方死因通告！'
+      : '【血色余波】' + short + ' 已被当场击毙，各派与原属系统震动剧烈，须迅速收编空缺部门并压制反扑！'
+    return { ok: true, record: exRecord, terrifiedList, revoltList }
+  }
+
+  function resolveExecutionCoverup(g, targetName, choice, receipts = []) {
+    const s = g.sd, h = s.主角, m = s.主席团成员 || {}, pr = h.政治资源 || {}, w = s.世界状态
+    const pending = g.pendingCoverup
+    const tName = targetName || pending?.target || ''
+    const ex = g.executions?.[tName]
+    if (!ex) throw Error('当前没有待定性的政敌死因记录')
+    if (!['medical', 'treason', 'purge_terror'].includes(choice)) throw Error('无效的死因定性口径')
+
+    const short = tName.split('·').at(-1)
+    const notes = []
+    if (choice === 'medical') {
+      const hasProp = Object.values(g.departments || {}).some(d => d.id === 'propaganda' && (d.holder === h.姓名 || (d.holder && g.pacts?.[d.holder])))
+      const costFunds = hasProp ? 0 : 8
+      if (!hasProp && (pr.秘密资金 || 0) >= costFunds) {
+        pr.秘密资金 -= costFunds
+        notes.push('动用 8 秘密资金买通保健局与通讯社统一口径')
+      }
+      if (ex.mode === 'public') {
+        pr.合法性 = Math.max(0, (pr.合法性 || 0) - 8)
+        w.局势紧张度 = clamp0100((w.局势紧张度 || 0) - 4)
+        notes.push('当众开枪仍硬称「突发心梗」，中枢私下嗤之以鼻（合法性 −8，仅略压街头流言）')
+      } else {
+        pr.合法性 = Math.min(100, (pr.合法性 || 0) + (hasProp ? 8 : 5))
+        w.局势紧张度 = clamp0100((w.局势紧张度 || 0) - 9)
+        notes.push('以「操劳过度突发心梗抢救无效」体面发丧，成功压住初步恐慌（合法性 +' + (hasProp ? 8 : 5) + '，紧张度 −9）')
+      }
+      g.coverupBombs ??= []
+      if (!g.coverupBombs.some(b => b.type === 'execution_leak' && b.target === tName && !b.exploded)) {
+        g.coverupBombs.push({
+          id: 'exec_med_' + tName + '_' + (g.turn || 0),
+          type: 'execution_leak',
+          target: tName,
+          witness: ex.witness || '值班保健医师',
+          title: short + '伪造心梗尸检报告与弹孔底片',
+          plantedTurn: g.turn || 0,
+          exploded: false
+        })
+      }
+      notes.push('警告：活口「' + (ex.witness || '保健医师') + '」仍掌握真相，可在自由行动中对其「封口/灭口」拆除穿帮暗雷')
+    } else if (choice === 'treason') {
+      const vault = h.机密档案库 || {}
+      const matchingKey = Object.keys(vault).find(k => vault[k] && vault[k].目标 === tName && !vault[k].已销毁)
+      if (matchingKey) {
+        vault[matchingKey].已使用 = true
+        vault[matchingKey].状态 = '已公开'
+        pr.合法性 = Math.min(100, (pr.合法性 || 0) + 12)
+        w.局势紧张度 = clamp0100((w.局势紧张度 || 0) - 5)
+        for (const [n, a] of Object.entries(m)) {
+          if (a && a.状态 === '在任') a.对玩家态度 = limit((a.对玩家态度 || 0) + 6)
+        }
+        notes.push('当众抛出卷宗《' + matchingKey + '》坐实「勾结境外武装叛国、现场伏法」罪名：合法性 +12，紧张度 −5，在任委员态度 +6')
+      } else {
+        pr.合法性 = Math.min(100, (pr.合法性 || 0) + 4)
+        w.局势紧张度 = clamp0100((w.局势紧张度 || 0) + 4)
+        for (const [n, a] of Object.entries(m)) {
+          if (a && a.状态 === '在任' && !g.pacts?.[n]) a.对玩家态度 = limit((a.对玩家态度 || 0) - 8)
+        }
+        notes.push('手中缺乏对应黑料强行定性「叛国伏法」，虽勉强止血（合法性 +4），但各派人人自危（未结盟态度 −8，紧张度 +4）')
+      }
+      if (Array.isArray(g.coverupBombs)) {
+        for (const b of g.coverupBombs) if (b.type === 'execution_leak' && b.target === tName) b.exploded = true
+      }
+    } else if (choice === 'purge_terror') {
+      g.bloodPurgeMode = true
+      pr.军警控制 = Math.min(100, (pr.军警控制 || 0) + 8)
+      pr.合法性 = Math.max(0, (pr.合法性 || 0) - 6)
+      s.境外态势 ??= {}
+      s.境外态势.罗斯拉维亚战备 = clamp0100((s.境外态势.罗斯拉维亚战备 || 0) + 14)
+      s.境外态势.西欧金融渗透 = clamp0100((s.境外态势.西欧金融渗透 || 0) + 10)
+      if (s.地方与部门票仓?.['工人与工会代表']) {
+        s.地方与部门票仓['工人与工会代表'].倾向 = limit(s.地方与部门票仓['工人与工会代表'].倾向 - 8)
+      }
+      g.terrifiedSeats ??= {}
+      for (const [n, a] of Object.entries(m)) {
+        if (a && a.状态 === '在任') {
+          adjustFear(g, n, 20, 0)
+          if (!isArmedSeat(n) && !g.pacts?.[n]) {
+            g.terrifiedSeats[n] = { turn: g.turn || 0, untilTurn: (g.turn || 0) + 8 }
+          }
+        }
+      }
+      if (Array.isArray(g.coverupBombs)) {
+        for (const b of g.coverupBombs) if (b.type === 'execution_leak' && b.target === tName) b.exploded = true
+      }
+      notes.push('正式发布最高应急戒严令《肃清反党阴谋集团》：锁定血色大清洗路线！军警控制 +8，全员忌惮 +20，全会获刺刀威慑加成（军警≥65 时全团 +10）；代价：合法性 −6，罗斯战备 +14，西欧断贷渗透 +10')
+    }
+
+    ex.coverStory = choice
+    if (g.pendingCoverup?.target === tName) g.pendingCoverup = null
+    const labelMap = { medical: '突发心梗体面发丧', treason: '勾结境外叛国伏法', purge_terror: '肃清反党阴谋集团（铁血戒严）' }
+    receipts.push('【死因通告已定调 · ' + labelMap[choice] + '】' + notes.join('；'))
+    g.chronicle ??= []
+    g.chronicle.push('第' + (w.天数 || 1) + '天 · 中枢就' + short + '身亡定调「' + labelMap[choice] + '」')
+    return { ok: true, choice, label: labelMap[choice], notes }
+  }
+
+  function silenceExecutionWitness(g, targetName, method = 'bribe', receipts = []) {
+    const s = g.sd, h = s.主角, pr = h.政治资源 || {}, w = s.世界状态
+    const bombs = (g.coverupBombs || []).filter(b => b && b.type === 'execution_leak' && !b.exploded && (!targetName || b.target === targetName))
+    const bomb = bombs[0]
+    if (!bomb) return { ok: false, note: '当前没有活跃的处决目击暗雷需要封口' }
+    const ex = g.executions?.[bomb.target]
+    if (method === 'eliminate') {
+      if ((pr.军警控制 || 0) < 35) return { ok: false, note: '军警控制不足 35，无法秘密灭口活口「' + bomb.witness + '」' }
+      bomb.exploded = true
+      if (ex) ex.witnessSilenced = true
+      pr.合法性 = Math.max(0, (pr.合法性 || 0) - 8)
+      w.局势紧张度 = clamp0100((w.局势紧张度 || 0) + 8)
+      const note = '已暗中清除活口「' + bomb.witness + '」，拆除穿帮暗雷（合法性 −8，紧张度 +8）'
+      receipts.push('【灭口封锁】' + note)
+      return { ok: true, note }
+    }
+    if ((pr.秘密资金 || 0) < 10) return { ok: false, note: '秘密资金不足 10 点，无法收买调离活口「' + bomb.witness + '」' }
+    pr.秘密资金 -= 10
+    bomb.exploded = true
+    if (ex) ex.witnessSilenced = true
+    const note = '拨付 10 秘密资金并外派高升，稳妥封口活口「' + bomb.witness + '」，彻底拆除穿帮暗雷'
+    receipts.push('【重金封口】' + note)
+    return { ok: true, note }
+  }
+
+  function checkPendingCoverupDeadline(g, receipts = []) {
+    const pc = g.pendingCoverup
+    if (!pc || g.end) return null
+    if ((g.turn || 0) < (pc.deadlineTurn || 0)) return null
+    const s = g.sd, pr = s.主角.政治资源 || {}, w = s.世界状态
+    pr.合法性 = Math.max(0, (pr.合法性 || 0) - 16)
+    w.局势紧张度 = clamp0100((w.局势紧张度 || 0) + 14)
+    if (g.executions?.[pc.target]) {
+      g.executions[pc.target].coverStory = 'leaked_uncontrolled'
+      g.executions[pc.target].exposed = true
+    }
+    g.pendingCoverup = null
+    receipts.push('【死因久拖未决 · 流言失控】你未能及时对 ' + pc.short + ' 身亡作出官方定性，活口「' + pc.witness + '」的风声传遍华盛顿与四大共和国：合法性 −16，紧张度 +14！')
+    return pc
+  }
+
+  // =========================================================================
+  // 系统 #8：AI 自由度受控规则底座（红机筹码交易 / 世界涌现钩子 / 政敌奇谋）
+  // =========================================================================
+  const DEAL_GIVE_LABELS = {
+    give_dossier: '交出 1 份目标黑料卷宗',
+    shift_bloc: '动用影响力拉升所属票仓 +12',
+    lower_scheme: '销毁暗线计划（自身阴谋 −25 并停火）',
+    boost_security: '调派心腹卫队协防（我方军警 +8）',
+    boost_legality: '公开背书支持（我方合法性 +7）'
+  }
+  const DEAL_ASK_LABELS = {
+    pay_funds: '拨付秘密资金',
+    pay_capital: '让渡政治资本',
+    entrust_dept: '将 1 个空缺核心部门交由其代管',
+    destroy_dossier: '销毁手里针对对方的 1 份卷宗',
+    promise_clause: '在主线修正案中写入对方核心政治条件'
+  }
+
+  function registerDealProposal(g, who, rawDeal) {
+    if (!rawDeal || typeof rawDeal !== 'object') return null
+    const m = g.sd?.主席团成员 || {}
+    if (!m[who] || m[who].状态 !== '在任') return null
+    const giveType = Object.hasOwn(DEAL_GIVE_LABELS, rawDeal.giveType) ? rawDeal.giveType : ''
+    const askType = Object.hasOwn(DEAL_ASK_LABELS, rawDeal.askType) ? rawDeal.askType : ''
+    if (!giveType || !askType) return null
+
+    const giveVal = typeof rawDeal.giveVal === 'string' ? rawDeal.giveVal.trim().slice(0, 40) : ''
+    const askValNum = Number(rawDeal.askVal)
+    const askAmount = (askType === 'pay_funds' || askType === 'pay_capital')
+      ? Math.max(6, Math.min(18, Number.isFinite(askValNum) ? Math.round(askValNum) : 10))
+      : 0
+    const askText = (askType === 'pay_funds' || askType === 'pay_capital')
+      ? (DEAL_ASK_LABELS[askType] + ' ' + askAmount + ' 点')
+      : DEAL_ASK_LABELS[askType]
+
+    const deal = {
+      id: 'deal_' + who.split('·').at(-1) + '_' + Date.now(),
+      who,
+      title: String(rawDeal.title || (who.split('·').at(-1) + '密室筹码交换')).trim().slice(0, 32),
+      summary: String(rawDeal.summary || (DEAL_GIVE_LABELS[giveType] + ' ⇄ ' + askText)).trim().slice(0, 120),
+      giveType,
+      giveVal,
+      giveLabel: DEAL_GIVE_LABELS[giveType] + (giveVal && giveType === 'give_dossier' ? '（指向 ' + giveVal.split('·').at(-1) + '）' : ''),
+      askType,
+      askAmount,
+      askVal: typeof rawDeal.askVal === 'string' ? rawDeal.askVal.trim().slice(0, 40) : '',
+      askLabel: askText,
+      status: 'pending',
+      turn: g.turn || 0,
+      day: g.sd.世界状态?.天数 || 1
+    }
+    g.pendingDeals ??= {}
+    g.pendingDeals[who] = deal
+    return deal
+  }
+
+  function resolvePrivateDeal(g, who, accept, rand, receipts = []) {
+    const s = g.sd, h = s.主角, m = s.主席团成员 || {}, pr = h.政治资源 || {}, w = s.世界状态
+    g.pendingDeals ??= {}
+    const deal = g.pendingDeals[who]
+    if (!deal || deal.status !== 'pending') throw Error('当前没有待签署的筹码交换密约')
+    if (!m[who] || m[who].状态 !== '在任') throw Error(who + ' 已不在任，无法履约')
+
+    if (!accept) {
+      deal.status = 'rejected'
+      delete g.pendingDeals[who]
+      return { accepted: false, deal, notes: ['你婉拒了 ' + who.split('·').at(-1) + ' 提出的筹码交换协议。'] }
+    }
+
+    const notes = []
+    if (deal.askType === 'pay_funds') {
+      if ((pr.秘密资金 || 0) < deal.askAmount) throw Error('秘密资金不足 ' + deal.askAmount + ' 点，无法签署此密约')
+      pr.秘密资金 -= deal.askAmount
+      notes.push('我方拨付秘密资金 −' + deal.askAmount)
+    } else if (deal.askType === 'pay_capital') {
+      if ((pr.政治资本 || 0) < deal.askAmount) throw Error('政治资本不足 ' + deal.askAmount + ' 点，无法签署此密约')
+      pr.政治资本 -= deal.askAmount
+      notes.push('我方让渡政治资本 −' + deal.askAmount)
+    } else if (deal.askType === 'entrust_dept') {
+      syncDepartments(g)
+      const vacant = Object.values(g.departments || {}).find(d => d.mode === 'vacant')
+      if (!vacant) throw Error('当前主席团暂无空缺的核心部门可供托付代管')
+      vacant.holder = who
+      vacant.mode = 'entrusted'
+      notes.push('将空缺的「' + vacant.name + '」托付 ' + who.split('·').at(-1) + ' 代管')
+    } else if (deal.askType === 'destroy_dossier') {
+      const vault = h.机密档案库 || {}
+      const hitKey = Object.keys(vault).find(k => vault[k] && vault[k].目标 === who && !vault[k].已销毁 && !vault[k].已使用)
+      if (!hitKey) throw Error('档案库里没有未使用的针对 ' + who.split('·').at(-1) + ' 的在库卷宗可供销毁')
+      vault[hitKey].已使用 = true
+      vault[hitKey].已销毁 = true
+      vault[hitKey].状态 = '已销毁'
+      notes.push('当面销毁针对对方的卷宗《' + hitKey + '》')
+    } else if (deal.askType === 'promise_clause') {
+      const cond = g.seats?.[who]?.pressure || (who.split('·').at(-1) + '的核心政治诉求')
+      g.motion ??= { title: '推举治丧主席', text: '', version: 1, clauses: [] }
+      g.motion.clauses = (g.motion.clauses || []).filter(c => c.by !== who)
+      g.motion.clauses.push({ by: who, condition: cond, turn: g.turn || 0 })
+      g.motion.version = (g.motion.version || 1) + 1
+      g.motion.text = '《治丧与交接程序修正案 v' + g.motion.version + '》：' + g.motion.clauses.map(c => '【' + c.by.split('·').at(-1) + '条文】' + c.condition).join('；') + '。'
+      if (g.profiles?.[who]) g.profiles[who].conditionMet = true
+      notes.push('已将「' + cond + '」写入主线修正案')
+    }
+
+    if (deal.giveType === 'give_dossier') {
+      const candidates = Object.keys(m).filter(n => n !== who && m[n]?.状态 === '在任')
+      const targetRival = candidates.find(n => deal.giveVal && n.includes(deal.giveVal)) || candidates[0] || who
+      const got = createInvestigationDossier(g, targetRival, rand || (n => Math.floor(Math.random() * n)))
+      if (got && h.机密档案库?.[got.key]) {
+        h.机密档案库[got.key].已核验 = true
+        h.机密档案库[got.key].可能伪造 = false
+        h.机密档案库[got.key].可信度 = 90
+        notes.push('对方秘密转交已核验卷宗《' + got.key + '》')
+      }
+    } else if (deal.giveType === 'shift_bloc') {
+      const bKey = SEAT_BACKLASH[who]?.bloc || '中央党务系统'
+      if (s.地方与部门票仓?.[bKey]) {
+        s.地方与部门票仓[bKey].倾向 = limit((s.地方与部门票仓[bKey].倾向 || 0) + 12)
+        notes.push(bKey + '倾向 +12')
+      }
+    } else if (deal.giveType === 'lower_scheme') {
+      m[who].阴谋进度 = Math.max(0, (m[who].阴谋进度 || 0) - 25)
+      notes.push(who.split('·').at(-1) + ' 撤回暗线（阴谋 −25）')
+    } else if (deal.giveType === 'boost_security') {
+      pr.军警控制 = Math.min(100, (pr.军警控制 || 0) + 8)
+      notes.push('对方抽调心腹卫队协防（军警控制 +8）')
+    } else if (deal.giveType === 'boost_legality') {
+      pr.合法性 = Math.min(100, (pr.合法性 || 0) + 7)
+      notes.push('对方表态公开背书（合法性 +7）')
+    }
+
+    m[who].对玩家态度 = limit((m[who].对玩家态度 || 0) + 10)
+    deal.status = 'accepted'
+    delete g.pendingDeals[who]
+    g.chronicle ??= []
+    g.chronicle.push('第' + (w.天数 || 1) + '天 · 与' + who.split('·').at(-1) + '秘密签署筹码交换协议《' + deal.title + '》')
+    receipts.push('【密约交割完成 · ' + deal.title + '】' + notes.join('；') + '；' + who.split('·').at(-1) + '态度 +10。')
+    return { accepted: true, deal, notes }
+  }
+
+  function applyAiWorldHook(g, rawHook, receipts = []) {
+    if (!rawHook || typeof rawHook !== 'object' || g.end || g.eve?.active) return null
+    const curTurn = g.turn || 0
+    if (curTurn - (g.worldHookLastTurn ?? -10) < 3) return null
+    g.worldHooks ??= []
+    const activeHooks = g.worldHooks.filter(x => x && x.status === 'active')
+    if (activeHooks.length >= 2) return null
+
+    const type = ['witness_defect', 'rumor_wave', 'public_incident'].includes(rawHook.type) ? rawHook.type : ''
+    const title = String(rawHook.title || '').trim().slice(0, 28)
+    const detail = String(rawHook.detail || '').trim().slice(0, 140)
+    if (!type || !title || !detail) return null
+    if (g.worldHooks.some(x => x && x.title === title)) return null
+
+    const m = g.sd?.主席团成员 || {}
+    let targetSeat = ''
+    if (typeof rawHook.targetSeat === 'string' && rawHook.targetSeat.trim()) {
+      const hit = Object.keys(m).find(n => m[n]?.状态 === '在任' && (n === rawHook.targetSeat.trim() || n.includes(rawHook.targetSeat.trim())))
+      if (hit) targetSeat = hit
+    }
+    const targetRegion = (g.provinces || []).find(p => rawHook.targetRegion && p.name.includes(String(rawHook.targetRegion).slice(0, 2)))?.name || ''
+    const hook = {
+      id: 'hook_' + curTurn + '_' + (g.worldHooks.length + 1),
+      type,
+      typeLabel: type === 'witness_defect' ? '线人投诚' : type === 'rumor_wave' ? '中枢流言' : '突发插曲',
+      title,
+      detail,
+      targetSeat,
+      targetRegion,
+      status: 'active',
+      createdTurn: curTurn,
+      expiresTurn: curTurn + 2,
+      day: g.sd.世界状态?.天数 || 1
+    }
+    g.worldHooks.push(hook)
+    if (g.worldHooks.length > 10) g.worldHooks = g.worldHooks.slice(-10)
+    g.worldHookLastTurn = curTurn
+    receipts.push('【动态局势涌现 · ' + hook.typeLabel + '】《' + hook.title + '》——' + hook.detail + '（请在 2 轮内处置，否则可能进一步发酵）')
+    return hook
+  }
+
+  function tickWorldHooks(g, receipts = []) {
+    if (!Array.isArray(g.worldHooks) || !g.worldHooks.length || g.end) return
+    const curTurn = g.turn || 0
+    const pr = g.sd.主角.政治资源 || {}, w = g.sd.世界状态
+    for (const hk of g.worldHooks) {
+      if (!hk || hk.status !== 'active') continue
+      if (curTurn >= (hk.expiresTurn || 0)) {
+        hk.status = 'expired'
+        if (hk.type === 'rumor_wave') {
+          pr.合法性 = Math.max(0, (pr.合法性 || 0) - 6)
+          w.局势紧张度 = clamp0100((w.局势紧张度 || 0) + 5)
+          receipts.push('【流言发酵失控】《' + hk.title + '》久未平息，引发基层猜忌：合法性 −6，紧张度 +5。')
+        } else if (hk.type === 'public_incident') {
+          w.局势紧张度 = clamp0100((w.局势紧张度 || 0) + 6)
+          receipts.push('【突发插曲升温】《' + hk.title + '》未获及时安抚，紧张度 +6。')
+        } else {
+          receipts.push('【线人失联】原本有意投诚的线报《' + hk.title + '》见久无回音，已悄然隐匿。')
+        }
+      }
+    }
+  }
+
+  function resolveWorldHook(g, hookId, choice, rand, receipts = []) {
+    const hk = (g.worldHooks || []).find(x => x && x.id === hookId && x.status === 'active')
+    if (!hk) throw Error('该局势动态已过期或已处置')
+    const s = g.sd, h = s.主角, pr = h.政治资源 || {}, w = s.世界状态, m = s.主席团成员 || {}
+    const notes = []
+    if (choice === 'suppress') {
+      if ((pr.政治资本 || 0) < 4 && (pr.秘密资金 || 0) < 5) throw Error('压制处置需要至少 4 政治资本或 5 秘密资金')
+      if ((pr.政治资本 || 0) >= 4) { pr.政治资本 -= 4; notes.push('政治资本 −4') }
+      else { pr.秘密资金 -= 5; notes.push('秘密资金 −5') }
+      pr.合法性 = Math.min(100, (pr.合法性 || 0) + 4)
+      w.局势紧张度 = clamp0100((w.局势紧张度 || 0) - 5)
+      notes.push('及时压下风波：合法性 +4，紧张度 −5')
+    } else if (choice === 'exploit') {
+      if (hk.type === 'witness_defect') {
+        const tn = (hk.targetSeat && m[hk.targetSeat]?.状态 === '在任') ? hk.targetSeat : Object.keys(m).find(n => m[n]?.状态 === '在任')
+        if (tn) {
+          const got = createInvestigationDossier(g, tn, rand || (n => Math.floor(Math.random() * n)))
+          notes.push('秘密接应线人，获取新卷宗《' + got.key + '》')
+        }
+        pr.秘密资金 = Math.max(0, (pr.秘密资金 || 0) - 4)
+        notes.push('支付线人费（秘密资金 −4）')
+      } else {
+        pr.政治资本 = Math.min(100, (pr.政治资本 || 0) + 5)
+        w.局势紧张度 = clamp0100((w.局势紧张度 || 0) + 3)
+        if (hk.targetSeat && m[hk.targetSeat]?.状态 === '在任') {
+          m[hk.targetSeat].威信 = Math.max(0, (m[hk.targetSeat].威信 || 50) - 6)
+          notes.push('借势反击 ' + hk.targetSeat.split('·').at(-1) + '（对方威信 −6）')
+        }
+        notes.push('借题发挥造势：政治资本 +5，紧张度 +3')
+      }
+    } else {
+      notes.push('选择冷处理并撤下该简报')
+    }
+    hk.status = 'resolved'
+    hk.resolvedChoice = choice
+    receipts.push('【处置动态事件 · ' + hk.title + '】' + notes.join('；'))
+    return { ok: true, hook: hk, notes }
+  }
+
+  function resolveRivalCustomScheme(g, who, rawScheme, rand, receipts = []) {
+    if (!rawScheme || typeof rawScheme !== 'object') return null
+    const m = g.sd?.主席团成员 || {}, h = g.sd.主角, w = g.sd.世界状态
+    const actor = m[who]
+    if (!actor || actor.状态 !== '在任' || g.pacts?.[who]) return null
+    const op = ['sow_discord', 'plant_fake_dossier', 'move_seat', 'bribe_pawn'].includes(rawScheme.op) ? rawScheme.op : ''
+    if (!op) return null
+
+    const d20 = (typeof rand === 'function' ? rand(20) + 1 : Math.floor(Math.random() * 20) + 1)
+    const mod = Math.floor(((actor.威信 || 50) - 40) / 15) + 1
+    const total = d20 + mod
+    const success = total >= 13
+    const leaked = d20 <= 6 || (total < 13 && d20 <= 11)
+    const short = who.split('·').at(-1)
+    const detail = String(rawScheme.detail || '').trim().slice(0, 48)
+
+    if (!success) {
+      if (leaked) {
+        actor.阴谋进度 = Math.max(0, (actor.阴谋进度 || 0) - 6)
+        receipts.push('【政敌奇谋败露】' + short + ' 暗中策划「' + (detail || op) + '」失手泄密（暗骰 ' + total + ' vs DC13），自身阴谋 −6！')
+      }
+      return { op, success: false, leaked }
+    }
+
+    if (op === 'sow_discord') {
+      const ally = Object.keys(g.pacts || {}).find(n => m[n]?.状态 === '在任')
+      if (ally) {
+        m[ally].对玩家态度 = limit((m[ally].对玩家态度 || 0) - 10)
+        if (leaked) receipts.push('【政敌暗招 · 离间盟友】' + short + ' 暗中离间你与 ' + ally.split('·').at(-1) + '（' + (detail || '散布密谈流言') + '），对方态度 −10！')
+      }
+    } else if (op === 'plant_fake_dossier') {
+      const targetOther = Object.keys(m).find(n => n !== who && m[n]?.状态 === '在任' && (!rawScheme.target || n.includes(String(rawScheme.target))))
+      if (targetOther && h.机密档案库) {
+        const fakeKey = targetOther.split('·').at(-1) + '匿名密报（来源不明）'
+        if (!h.机密档案库[fakeKey]) {
+          h.机密档案库[fakeKey] = {
+            目标: targetOther,
+            来源: '匿名投递信封',
+            摘要: detail || ('匿名举报' + targetOther.split('·').at(-1) + '私调密账的复印件，印章边缘略有模糊'),
+            可能伪造: true,
+            已核验: false,
+            已使用: false,
+            已销毁: false,
+            可信度: 42,
+            状态: '在库'
+          }
+          receipts.push('【匿名密信入库】有人悄然向你案头塞入一份《' + fakeKey + '》（请务必先【核验卷宗】以防政敌钓鱼栽赃！）')
+        }
+      }
+    } else if (op === 'move_seat') {
+      const dest = CAPITAL_LOCATIONS.find(loc => rawScheme.target && loc.includes(String(rawScheme.target)))
+      if (dest && !/匹兹堡|途中|未抵/.test(g.locations?.[who] || '')) {
+        g.locations[who] = dest
+        if (leaked) receipts.push('【政敌密动】眼线回报 ' + short + ' 悄然转移至「' + dest + '」部署（' + (detail || '秘密联络') + '）。')
+      }
+    } else if (op === 'bribe_pawn') {
+      const pawn = Object.keys(g.recruitedPawns || {})[0]
+      if (pawn) {
+        w.局势紧张度 = clamp0100((w.局势紧张度 || 0) + 4)
+        receipts.push('【暗线渗透预警】' + short + ' 正在暗中接触你收编的棋子「' + pawn + '」（紧张度 +4），务必留意稳固人心！')
+      }
+    }
+    return { op, success: true, leaked }
+  }
+
   return {
     setupCampaign,careerReport,auditSnapshot,scenarios,objectives,goals,ensure, prepare, sync, privateView, finish, brief, relation, stance, publicStance,
     contact, voices, getSchedule, dossierChains, createInvestigationDossier, tickProvinces, ensureDossiers,
@@ -5978,6 +6706,8 @@
     checkEndgameCoup, evaluateEnding, detectActiveCrisis, runCrisisFirefighting,
     shouldTriggerDispatch, maybeGenerateDispatch, resolveDispatch,
     syncWorldNarrativeState, adjustFear, computePurgeSupport, executeAssistedPurge,
+    DEAD_STATUSES, isSeatDead, executeSeat, resolveExecutionCoverup, silenceExecutionWitness, checkPendingCoverupDeadline,
+    registerDealProposal, resolvePrivateDeal, applyAiWorldHook, tickWorldHooks, resolveWorldHook, resolveRivalCustomScheme,
     computePrivateWhispers, computeMapAlerts, pickProactiveCaller, acceptPrivatePact,
     checkCrisisEscalation, resolveEscalatedCrisis,
     PAWN_SPECS, GREEDY_PAWNS, activatePawn, computeWargamePawnBonus, applyPawnTickAuras,
