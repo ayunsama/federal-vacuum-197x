@@ -21,7 +21,7 @@ const source = fs.readFileSync(__dirname+'/public/app.js','utf8')
 const box = {}
 const context = {window:globalThis, esc:String, g:{sd:{主角:actors[2]}}, $:()=>box, document:{querySelectorAll:()=>[]}}
 vm.runInNewContext(source.slice(source.indexOf('function buildSkillInspectorHtml'),source.indexOf('function status()'))+
-  source.slice(source.indexOf('function guideBanner()'),source.indexOf('function formatArchiveBody')),context)
+  source.slice(source.indexOf('function plenumEstimate(g)'),source.indexOf('function formatArchiveBody')),context)
 assert.match(context.guideBanner(),/调查老书记之死[\s\S]*获得主席团授权[\s\S]*获得61票过半上位/)
 const deck = context.renderHeroSkillCards(actors[2])
 for (let i=0;i<3;i++) assert.ok(deck.includes('web/horn'+i+'.webp'))
@@ -59,3 +59,9 @@ assert.doesNotMatch(source,/<div class="fund-ops">/)
 assert.match(source,/全部 30 项专业指令/)
 assert.match(source,/手腕检定失败仍扣 5 政治资本/)
 console.log('Fund ops migration and UI regressions passed')
+vm.runInNewContext(source.slice(source.indexOf('function openingBrief('),source.indexOf('const SEAT_PLAIN_POWER')),context)
+const eveBrief=context.openingBrief({day:0,hours:null,seat:'格雷戈里'})
+assert.match(eveBrief,/维尔纳在任/)
+assert.doesNotMatch(eveBrief,/余 .*小时|undefined|null/)
+assert.equal(context.openingBrief({day:1}), '')
+assert.match(context.openingBrief({day:1,hours:168,facts:['授权','未取得','预计','60票']}),/168 小时.*60票/)

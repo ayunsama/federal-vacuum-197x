@@ -135,43 +135,67 @@
     return g.locations
   }
 
-  function updateLocations(g, names, decisions, kind, tick, remote = false) {
+  function updateLocations(g, names, decisions, kind, tick, remote = false, summon = false) {
     ensureLocations(g, names)
     const w = g.sd.世界状态, m = g.sd.主席团成员
     const alerts = []
+    const remoteCallers = []
     const curLoc = CAPITAL_LOCATIONS.includes(w.地点) ? w.地点 : '一号官邸'
     const isCouncilVenueAction = ['议场发言', '主席团表决'].includes(kind)
     const isCongressAction = kind === '全会表决'
+    const shouldSummon = !remote && !!summon
     const meetingVenue = isCongressAction ? '联邦大厦' : (['一号官邸', '联邦大厦', '治丧大厅'].includes(curLoc) ? curLoc : '联邦大厦')
 
-    if (!remote && isCongressAction && w.地点 !== '联邦大厦') {
+    if (shouldSummon && isCongressAction && w.地点 !== '联邦大厦') {
       w.地点 = '联邦大厦'
-      alerts.push('会场转移 · 中央全会在联邦大厦召开，你与在华盛顿的委员齐聚大会堂')
-    } else if (!remote && isCouncilVenueAction && w.地点 !== meetingVenue) {
+      alerts.push('会场转移 · 中央全会在联邦大厦召开，你前往大会堂主持全体追认程序')
+    } else if (shouldSummon && isCouncilVenueAction && w.地点 !== meetingVenue) {
       w.地点 = meetingVenue
-      alerts.push('会场转移 · 主席团紧急会议改至「' + meetingVenue + '」召开')
+      alerts.push('会场转移 · 主席团正式会议改至「' + meetingVenue + '」召开')
     }
 
     for (const [n, a] of Object.entries(m)) {
-      const idx = names.indexOf(n)
       const prevLoc = g.locations[n]
       if (a.状态 !== '在任') { g.locations[n] = '灰楼（软禁审查）'; continue }
       // 斯通赴首都时间线：第1天前期在匹兹堡，第1天中后期上专列，第2天正式抵达华盛顿
-      if (idx === 6 && isOffCapital(prevLoc)) {
+      if (n.includes('斯通') && isOffCapital(prevLoc)) {
         if (w.天数 >= 2) {
-          g.locations[n] = meetingVenue === '一号官邸' && isCouncilVenueAction ? '一号官邸' : '联邦大厦'
+          g.locations[n] = (shouldSummon && meetingVenue === '一号官邸' && isCouncilVenueAction) ? '一号官邸' : '联邦大厦'
           alerts.push('行踪动向 · ' + n + '已乘专机/专列抵达华盛顿「' + g.locations[n] + '」')
         } else if (w.治丧倒计时小时 <= 156 && prevLoc !== '赴首都专列（途中）') {
           g.locations[n] = '赴首都专列（途中）'
           alerts.push('行踪动向 · ' + n + '已离开匹兹堡，正乘专列赶赴华盛顿')
         }
+        if ((isCouncilVenueAction || isCongressAction) && g.locations[n] !== (w.地点 || meetingVenue)) {
+          remoteCallers.push(n.split('·').at(-1) + '（' + g.locations[n] + '）')
+        }
         continue
       }
-      // 主席团表决 / 议场发言尊重玩家当前所在合法会场（如一号官邸），绝不再把同场委员强行瞬移到联邦大厦！
+      const isRebelHolding = !!(g.midgameGrabs?.[n] && !g.midgameGrabs[n].cleared)
+      const isSuspendedSeat = !!g.restraints?.[n]?.suspended
+      // 议场发言 / 主席团表决默认不再强制瞬移调人：同场者当面交锋，异地委员留守原驻地走加密红机专线；仅在全会或主动勾选正式召集赴会时才召集常规华盛顿委员
       if (isCouncilVenueAction || isCongressAction) {
-        if (prevLoc !== meetingVenue) {
-          g.locations[n] = meetingVenue
-          alerts.push('行踪动向 · ' + n + '自「' + prevLoc + '」赶赴「' + meetingVenue + '」出席会议')
+        if (isRebelHolding || isSuspendedSeat) {
+          const stayLoc = isRebelHolding ? (ARMED_GRAB_SPECS[n]?.loc || prevLoc) : prevLoc
+          if (stayLoc && stayLoc !== prevLoc) g.locations[n] = stayLoc
+          alerts.push('远程接入 · ' + n + '因' + (isRebelHolding ? '正调兵武装占领要冲' : '处于停职抗命对峙') + '，留守「' + (g.locations[n] || prevLoc) + '」通过加密红机专线远程接入议程')
+          continue
+        }
+        if (shouldSummon) {
+          if (prevLoc !== meetingVenue) {
+            g.locations[n] = meetingVenue
+            alerts.push('行踪动向 · ' + n + '自「' + prevLoc + '」赶赴「' + meetingVenue + '」出席会议')
+          }
+        } else if (prevLoc !== (w.地点 || curLoc)) {
+          remoteCallers.push(n.split('·').at(-1) + '（' + prevLoc + '）')
+        }
+        continue
+      }
+      if (isRebelHolding) {
+        const grabLoc = ARMED_GRAB_SPECS[n]?.loc || prevLoc
+        if (grabLoc && prevLoc !== grabLoc) {
+          g.locations[n] = grabLoc
+          alerts.push('行踪动向 · ' + n + '退守武装据点「' + grabLoc + '」持续对抗')
         }
         continue
       }
@@ -186,18 +210,21 @@
       if (!keepTogether && d?.executed) {
         const act = d?.action || ''
         let targetLoc = prevLoc
-        if (act === '军警布防') targetLoc = idx === 1 ? '灰楼' : idx === 2 ? '近卫军基地' : prevLoc
-        else if (act === '窃听挖料' && idx === 1) targetLoc = '灰楼'
-        else if (act === '舆论放风' && idx === 4) targetLoc = '中央广播塔'
+        if (act === '军警布防') targetLoc = n.includes('凯恩') ? '灰楼' : n.includes('霍恩') ? '近卫军基地' : prevLoc
+        else if (act === '窃听挖料' && n.includes('凯恩')) targetLoc = '灰楼'
+        else if (act === '舆论放风' && n.includes('莫罗')) targetLoc = '中央广播塔'
         else if (tick && (act === '拉票串联' || act === '秘密交易') && w.天数 >= 2) targetLoc = w.天数 >= 3 ? '治丧大厅' : '联邦大厦'
         if (targetLoc && targetLoc !== prevLoc) {
           g.locations[n] = targetLoc
           alerts.push('行踪动向 · ' + n + '已自「' + prevLoc + '」动身前往「' + targetLoc + '」')
         }
-      } else if (tick && w.天数 === 1 && w.治丧倒计时小时 <= 162 && idx === 2 && prevLoc === '近卫军基地') {
+      } else if (tick && w.天数 === 1 && w.治丧倒计时小时 <= 162 && n.includes('霍恩') && prevLoc === '近卫军基地') {
         g.locations[n] = curLoc === '一号官邸' ? '一号官邸' : '联邦大厦'
         alerts.push('行踪动向 · ' + n + '已率随行副官自近卫军基地抵达「' + g.locations[n] + '」')
       }
+    }
+    if (remoteCallers.length) {
+      alerts.push('红机专线接入 · ' + remoteCallers.join('、') + '留守原驻地，通过加密红机专线远程接入本次' + kind + '（未强行调动到场）')
     }
     return alerts
   }
@@ -594,6 +621,8 @@
         a.当前动向 = (a.阴谋进度 >= 65 || a.对玩家态度 <= -40)
           ? ('遭决议停职但暗中抗命 · 在' + loc + '紧盯指挥链')
           : ('已遭主席团停职待查 · 滞留' + loc)
+      } else if (/已遭主席团停职待查|遭决议停职但暗中抗命/.test(String(a.当前动向 || ''))) {
+        a.当前动向 = '在' + loc + '恢复出席中枢议程，权衡各方筹码'
       } else if (day >= 2 || resCount > 0 || (isStaleOpening && loc !== '一号官邸' && !isOffCapital(loc))) {
         if (isStaleOpening || !a.当前动向) {
           if (g.pacts?.[n]) a.当前动向 = '在' + loc + '配合同盟协调主席团票数'
@@ -933,37 +962,64 @@
       const hasAiIntent = !!(b._resIntent && typeof b._resIntent === 'object')
       const aiIntent = hasAiIntent ? b._resIntent : {}
       const targetMatchers = [
-        [0, /格雷戈里|书记处|人事档案|会议排程/],
-        [1, /凯恩|保卫部|内务|灰楼|监听|拘捕|抓人|官邸警卫/],
-        [2, /霍恩|近卫|装甲|军队|调兵|戒严|警备/],
-        [3, /兰伯特|政务院|外汇|财政|托拉斯|计委/],
-        [4, /莫罗|宣传|广播|报纸|社论|舆论/],
-        [5, /克劳斯|元帅|军委/],
-        [6, /斯通|地方|五大湖|矿区|钢厂/]
+        ['格雷戈里', /格雷戈里|中央书记处|书记处|常务书记|党务组织|组织部|人事档案|会议排程/],
+        ['凯恩', /凯恩|国家保卫部|保卫部|内务部|内务|灰楼|内卫警备旅|监听|拘捕|抓人|官邸警卫/],
+        ['霍恩', /霍恩|第一近卫集群|近卫集群|近卫军|近卫装甲|装甲师|装甲团|三号桥|卫戍/],
+        ['兰伯特', /兰伯特|政务院|国务院|外汇|财政|托拉斯|计委|配给/],
+        ['莫罗', /莫罗|中央宣传|宣传部|宣创处|广播塔|广播电台|真相报|真理灯塔|报纸|社论|舆论/],
+        ['克劳斯', /克劳斯|军事委员会|中央军委|军委|元帅|总参/],
+        ['斯通', /斯通|五大湖|工业区|重工业|地方代表|矿区|钢厂|匹兹堡/]
       ]
       const matchedTargets = new Set()
       if (isCustom) {
+        // 精准剥离“由XXX代管/督办/协同/主持”等授权归属短语，避免把负责督办的盟友误判为被停职/约束目标
+        const actionClause = customText.replace(/(?:暂?由|交由|委托|授权)[^，。；！？]{0,18}(?:代管|接管|督办|执行|主持|负责|协同|清查|核查)/g, '')
+        const hostileVerbRe = /立案|双规|隔离审查|停职|罢免|撤职|逮捕|清除|法办|查办|限制|约束|冻结|停权|禁止|交出|擅自|停止[^，。；！？]{0,8}(?:权力|职权|职务)|剥夺|解除|免去|定性|取缔|追责|收押/
+        const regexTargets = new Set()
+        const mentionedTargets = new Set()
+        const clauses = actionClause.split(/[，。；！？\n]+/)
+        for (const [surname, re] of targetMatchers) {
+          const tn = Object.keys(m).find(n => n.includes(surname) && m[n].状态 === '在任')
+          if (!tn) continue
+          if (!re.test(actionClause)) continue
+          mentionedTargets.add(tn)
+          const inHostileClause = clauses.some(cl => re.test(cl) && hostileVerbRe.test(cl))
+          if (inHostileClause || !hostileVerbRe.test(actionClause)) regexTargets.add(tn)
+        }
+        // 同时按当前执掌/兼任的部门全称匹配（兼容后续人事任命变化）
+        if (g.departments) {
+          for (const d of Object.values(g.departments)) {
+            const sp = DEPT_SPECS?.[d?.id]
+            if (!sp || !d.holder || !Object.hasOwn(m, d.holder) || m[d.holder].状态 !== '在任') continue
+            if (!actionClause.includes(sp.name)) continue
+            mentionedTargets.add(d.holder)
+            const inHostileClause = clauses.some(cl => cl.includes(sp.name) && hostileVerbRe.test(cl))
+            if (inHostileClause || !hostileVerbRe.test(actionClause)) regexTargets.add(d.holder)
+          }
+        }
+        // 跨分句承接处理：例如“停止内务部权力，定性叛党分子，直接将其双规”仅在某分句提到具体对象而在后分句用“将其”施以双规时，采纳该明确提及的对象
+        if (!regexTargets.size && mentionedTargets.size && hostileVerbRe.test(actionClause)) {
+          for (const tn of mentionedTargets) regexTargets.add(tn)
+        }
+
+        const aiTargets = []
         if (hasAiIntent && Array.isArray(aiIntent.targets) && aiIntent.targets.length) {
           for (const rawT of aiIntent.targets) {
             const hit = Object.keys(m).find(n => m[n].状态 === '在任' && (n === rawT || n.includes(String(rawT || ''))))
-            if (hit) matchedTargets.add(hit)
+            if (hit) aiTargets.push(hit)
           }
-        } else {
-          // 精准剥离“由XXX代管/督办/协同/主持”等授权归属短语，避免把负责督办的盟友误判为被停职/约束目标
-          const actionClause = customText.replace(/(?:暂?由|交由|委托|授权)[^，。；！？]{0,18}(?:代管|接管|督办|执行|主持|负责|协同|清查|核查)/g, '')
-          const hostileVerbRe = /立案|双规|隔离审查|停职|罢免|撤职|逮捕|清除|法办|查办|限制|约束|冻结|停权|禁止|交出|擅自/
-          for (const [idx, re] of targetMatchers) {
-            const tn = names[idx]
-            if (!tn || !Object.hasOwn(m, tn) || m[tn].状态 !== '在任') continue
-            if (!re.test(actionClause)) continue
-            // 若条款里同时包含惩戒/限制动词，则仅纳入与该动词同分句的对象，防止误伤盟友
-            const clauses = actionClause.split(/[，。；！？\n]+/)
-            const inHostileClause = clauses.some(cl => re.test(cl) && hostileVerbRe.test(cl))
-            if (inHostileClause || !hostileVerbRe.test(actionClause)) matchedTargets.add(tn)
+        }
+
+        if (regexTargets.size > 0) {
+          // 若正文已明确点名具体委员或部门（如“内务部”），优先保留正文指向，杜绝 AI 误判锁定第一席
+          for (const tn of regexTargets) matchedTargets.add(tn)
+          for (const tn of aiTargets) {
+            if (regexTargets.has(tn)) matchedTargets.add(tn)
           }
-          if (!matchedTargets.size && who && Object.hasOwn(m, who) && m[who].状态 === '在任' && hostileVerbRe.test(customText)) {
-            matchedTargets.add(who)
-          }
+        } else if (aiTargets.length && !mentionedTargets.size) {
+          for (const tn of aiTargets) matchedTargets.add(tn)
+        } else if (who && Object.hasOwn(m, who) && m[who].状态 === '在任' && hostileVerbRe.test(customText) && !mentionedTargets.size && /(?:将他|将其|此人|该委员|把此人|对他|对她)/.test(customText)) {
+          matchedTargets.add(who)
         }
       }
       const targets = [...matchedTargets]
@@ -971,7 +1027,7 @@
       const negAuth = /(?:禁止|不得|反对|取消|撤回)[^，。；]{0,8}(?:代理主席|治丧主席|最高主席|主持主席团|接班授权|全会授权)/.test(customText)
       const wantAuth = isCustom && (hasAiIntent ? !!aiIntent.isAuth : (!negAuth && /代理主席|治丧主席|最高主席|主持主席团|接班授权|全会授权/.test(customText)))
       const wantAmend = isCustom && (hasAiIntent ? !!aiIntent.isAmendment : /修正案|条款|预算|外贸|留成|列席|集体领导|特供|复核|让步|吸纳/.test(customText))
-      const wantPurge = isCustom && (hasAiIntent ? !!aiIntent.isPurge : (!negPurge && /立案|双规|隔离审查|停职|罢免|撤职|逮捕|清除|法办|查办/.test(customText)))
+      const wantPurge = isCustom && (hasAiIntent ? !!aiIntent.isPurge : (!negPurge && /立案|双规|隔离审查|停职|罢免|撤职|逮捕|清除|法办|查办|定性.{0,6}叛|剥夺.{0,6}权/.test(customText)))
       const wantRestraint = isCustom && (hasAiIntent ? !!aiIntent.isRestraint : /限制|约束|申请|审批|联署|禁止|冻结|停权|交出|不得|必须|监督|移交|报批|核准/.test(customText))
       const hostileTargets = new Set((wantPurge || wantRestraint) ? targets : [])
 
@@ -1642,6 +1698,40 @@
     return { actor, crisis: crisis.label, ok, receipt }
   }
 
+  // 在其他行动消耗 AP 前处理本轮草案。失败时保留常规行动和规则提案。
+  function submitAgentMotion(g, decisions, rand) {
+    const w = g.sd.世界状态, m = g.sd.主席团成员
+    if (g.end || g.pendingMotion || g.turn < 1 || g.motionPeriod === w.治丧倒计时小时) return null
+    const clean = (v, len) => typeof v === 'string' ? v.replace(/[<>@\r\n]/g, '').trim().slice(0, len) : ''
+    for (const { n, motion } of decisions) {
+      if (!motion || m[n]?.状态 !== '在任' || isOffCapital(g.locations?.[n]) || !(g.rivalAP?.[n]?.cur > 0)) continue
+      const { type, target = '' } = motion
+      const title = clean(motion.title, 24), text = clean(motion.text, 160)
+      if (!title || typeof target !== 'string') continue
+      const ally = g.pacts?.[n] || m[n].对玩家态度 >= 25
+      if (type === 'ally_restraint_enemy' || type === 'rival_restraint') {
+        if (target === n || m[target]?.状态 !== '在任' || g.restraints?.[target] ||
+            hasRecentTradeBetween(g, n, target) || isMotionOnCooldown(g, 'ally_restraint_enemy::' + target, target)) continue
+        if (ally && g.pacts?.[target]) continue
+      } else if (type === 'restraint' ? target !== g.sd.主角.姓名 : target) continue
+      let result
+      if (ally) {
+        if (!['ally_nominate', 'ally_joint_law', 'ally_restraint_enemy'].includes(type)) continue
+        if (type === 'ally_nominate' && (g.auth || isMotionOnCooldown(g, type))) continue
+        if (type === 'ally_joint_law' && isMotionOnCooldown(g, type + '::' + n)) continue
+        result = createAllyMotion(g, n, { type, title, text, target }, rand)
+      } else {
+        if (!['restraint', 'seize', 'patronage', 'rival_restraint'].includes(type) || isMotionOnCooldown(g, 'rival::' + n)) continue
+        result = createRivalMotion(g, n, rand, { type, title, text, target })
+      }
+      if (result) {
+        result.turn = g.turn + 1
+        return result
+      }
+    }
+    return null
+  }
+
   function maybeProposeRivalMotion(g, names, decisions, rand, recentContacts = []) {
     const w = g.sd.世界状态, m = g.sd.主席团成员, h = g.sd.主角
     if (g.end || g.pendingMotion || g.turn < 2) return null
@@ -1739,19 +1829,27 @@
 
     const top = eligible.find(d => !isMotionOnCooldown(g, 'rival::' + d.n)) || null
     if (!top) return null
-    const sponsor = top.n
+    return createRivalMotion(g, top.n, rand)
+  }
+
+  function createRivalMotion(g, sponsor, rand, spec) {
+    const w = g.sd.世界状态, m = g.sd.主席团成员, h = g.sd.主角
     const a = m[sponsor]
     if (!spendRivalAP(g, sponsor, 1)) return null
     g.motionPeriod = w.治丧倒计时小时
     const p = g.profiles[sponsor] || {}
     const playerDept = deptName(h)
     let type = 'patronage', title = '', text = '', passHint = ''
-    if (a.对玩家态度 <= -15) {
+    if (spec?.type === 'rival_restraint') {
+      type = spec.type
+      text = sponsor + '提请主席团限制' + spec.target + '的越权行动，重大指令须经联署。'
+      passHint = '若通过：' + spec.target + '受程序约束，阴谋 −15、威信 −6'
+    } else if (spec ? spec.type === 'restraint' : a.对玩家态度 <= -15) {
       type = 'restraint'
       title = '限制' + playerDept + '权限议案'
       text = sponsor + '提议：在最高主席未正式产生前，' + playerDept + '一切重大人事与审查指令须经主席团联署审批。'
       passHint = '政敌提案 · 若通过：我方合法性 −10、政治资本 −5，并写入已生效决议限制我方话语权'
-    } else if (a.阴谋进度 >= 55 || a.威信 >= 72) {
+    } else if (spec ? spec.type === 'seize' : a.阴谋进度 >= 55 || a.威信 >= 72) {
       type = 'seize'
       title = '推举' + sponsor.split('·').at(-1) + '暂代主持权'
       text = sponsor + '提议：由本席暂代治丧委员会与主席团日常议程主持权，统筹七日国丧期间的中枢调度。'
@@ -1764,7 +1862,8 @@
     }
     const motion = {
       id: 'rm_' + g.turn + '_' + rand(9999),
-      sponsor, type, isAlly: false, title, text, passHint,
+      sponsor, type, isAlly: false, title: spec?.title || title, text: spec?.text || text, passHint,
+      target: spec?.target || '',
       day: w.天数, time: w.时刻, turn: g.turn
     }
     g.pendingMotion = motion
@@ -1779,6 +1878,10 @@
     if (!pm) return ''
     const m = g.sd.主席团成员, money = g.sd.主角?.政治资源
     const label = pm.isAlly ? '同盟动议' : '政敌动议'
+    if (pm.type === 'rival_restraint' && m[pm.target]?.状态 !== '在任') {
+      g.pendingMotion = null
+      return '【动议作废】被提案人已不在任，《' + pm.title + '》自动撤销。'
+    }
     if (m[pm.sponsor]?.状态 !== '在任') {
       g.pendingMotion = null
       return '【' + label + '作废】因提案人 ' + pm.sponsor + ' 已不在任，议案《' + pm.title + '》自动撤销。'
@@ -1797,6 +1900,7 @@
     const motion = g.pendingMotion
     if (!motion) throw Error('当前没有待表决的突发议案')
     const m = g.sd.主席团成员, h = g.sd.主角, w = g.sd.世界状态, money = h.政治资源
+    if (motion.type === 'rival_restraint' && m[motion.target]?.状态 !== '在任') throw Error('被提案人已不在任')
     if (m[motion.sponsor]?.状态 !== '在任') {
       g.pendingMotion = null
       throw Error('提案人 ' + motion.sponsor + ' 已不在任，该议案已自动作废')
@@ -1842,7 +1946,7 @@
         if (choice === '反对') score -= 25
         if (lobbied === n) score += (choice === '赞成' ? 32 : choice === '反对' ? -30 : 0)
       } else {
-        score = (link?.allied ? 30 : 0) + Math.round((link?.trust || 0) * 0.45) - Math.round(a.对玩家态度 * 0.45) - (g.pacts?.[n] ? 24 : 0) + (rand(15) - 7)
+        score = (n === motion.target ? -45 : 0) + (link?.allied ? 30 : 0) + Math.round((link?.trust || 0) * 0.45) - Math.round(a.对玩家态度 * 0.45) - (g.pacts?.[n] ? 24 : 0) + (rand(15) - 7)
         if (choice === '赞成') score += 16
         if (lobbied === n) score += (choice === '反对' ? -30 : choice === '赞成' ? 30 : 0)
       }
@@ -2007,7 +2111,14 @@
         receipts.push('【同盟联名议案未获通过】《' + motion.title + '》仅获 ' + yes + '/' + activeSeats + ' 票（反对 ' + no + ' / 弃权 ' + abstain + '，需 ' + threshold + ' 票）未通过。')
       }
     } else if (passed) {
-      if (motion.type === 'restraint') {
+      if (motion.type === 'rival_restraint') {
+        const target = m[motion.target]
+        g.restraints ??= {}
+        g.restraints[motion.target] = { title: motion.title, text: motion.text, turn: g.turn + 1, day: w.天数 }
+        target.阴谋进度 = Math.max(0, target.阴谋进度 - 15)
+        target.威信 = Math.max(0, target.威信 - 6)
+        effects.push(motion.target + '受决议约束（阴谋 −15、威信 −6）')
+      } else if (motion.type === 'restraint') {
         money.合法性 = Math.max(0, money.合法性 - 10)
         money.政治资本 = Math.max(0, money.政治资本 - 5)
         effects.push('我方受决议制约（合法性 −10，政资 −5）')
@@ -2048,7 +2159,8 @@
       turn: g.turn + 1, day: w.天数, time: w.时刻
     })
     // 记录提案冷却，避免同一限制法案/紧急提案反复刷屏
-    if (motion.type === 'ally_restraint_enemy' && motion.target) {
+    if (motion.type === 'rival_restraint') markMotionCooldown(g, 'rival::' + motion.sponsor, motion.sponsor, 8, 1)
+    if (['ally_restraint_enemy', 'rival_restraint'].includes(motion.type) && motion.target) {
       markMotionCooldown(g, 'ally_restraint_enemy::' + motion.target, motion.target, passed ? 24 : 10, passed ? 4 : 2)
     } else if (motion.type === 'ally_nominate') {
       markMotionCooldown(g, 'ally_nominate', '', passed ? 99 : 8, passed ? 9 : 1)
@@ -2270,6 +2382,7 @@
       const rAlive = rival?.状态 === '在任'
       if (isPlayerWarOwner(curOwner) || curOwner === '中立' || (!rAlive && curOwner !== rec.unit)) {
         rec.cleared = true
+        if (wz[rec.node] && isPlayerWarOwner(curOwner)) wz[rec.node].rebelCleared = true
         if (rName === '维多利亚·兰伯特' && g.whiteEagle?.mode === 'ai_rival') {
           g.whiteEagle.active = false
           g.whiteEagle.exposed = true
@@ -2385,21 +2498,37 @@
     return ['灰楼', '联邦大厦', '广播塔', '电话总局', '三号桥'].filter(n => isPlayerWarOwner(wz[n]?.归属)).length
   }
 
+  function isRebelLiberatedNode(g, nodeName) {
+    const wz = g?.sd?.战区 || {}
+    if (wz[nodeName]?.rebelCleared) return true
+    if (Object.values(g?.midgameGrabs || {}).some(r => r && r.node === nodeName)) return true
+    if (g?.whiteEagle?.mode === 'ai_rival' && g?.whiteEagle?.node === nodeName) return true
+    return false
+  }
+
   /**
    * 玩家开局掀桌/端老窝的即时护宪武装反制：
-   * 只要玩家夺占「灰楼」「联邦大厦」或累计夺控 ≥ 2 座首都节点，无视天数限制，
-   * 在任且未结盟的武装席位（凯恩/霍恩/克劳斯）立即调兵反抢要冲，并推动主席团紧急谴责动议
+   * 仅当玩家主动强占（排除平叛清剿叛占节点）「灰楼」「联邦大厦」或累计主动夺控 ≥ 2 座节点时，
+   * 对玩家非友好（态度 < 15 且非本轮同盟联名发起方）且未停职、未结盟、尚握实兵的武装席位才调兵反抢要冲，
+   * 避免正当平叛后莫名触发友军反叛与军推。
    */
   function checkPlayerBlitzCounter(g, receipts = []) {
     const s = g.sd, w = s.世界状态, h = s.主角, m = s.主席团成员 || {}, wz = s.战区 || {}
     if (g.end) return null
-    const captured = countPlayerWarNodes(g)
-    const hitGray = isPlayerWarOwner(wz['灰楼']?.归属)
-    const hitHall = isPlayerWarOwner(wz['联邦大厦']?.归属)
-    if (!hitGray && !hitHall && captured < 2) return null
+    const warNodeNames = ['灰楼', '联邦大厦', '广播塔', '电话总局', '三号桥']
+    const aggressiveCaptured = warNodeNames.filter(n => isPlayerWarOwner(wz[n]?.归属) && !isRebelLiberatedNode(g, n)).length
+    const hitGray = isPlayerWarOwner(wz['灰楼']?.归属) && !isRebelLiberatedNode(g, '灰楼')
+    const hitHall = isPlayerWarOwner(wz['联邦大厦']?.归属) && !isRebelLiberatedNode(g, '联邦大厦')
+    if (!hitGray && !hitHall && aggressiveCaptured < 2) return null
 
     const unmobilized = Object.keys(ARMED_GRAB_SPECS)
-      .filter(n => n !== h.姓名 && seatHoldsArmedCommand(g, n) && !g.pacts?.[n] && !g.midgameGrabs?.[n])
+      .filter(n => {
+        if (n === h.姓名 || !seatHoldsArmedCommand(g, n)) return false
+        if (g.pacts?.[n] || g.midgameGrabs?.[n] || g.restraints?.[n]?.suspended) return false
+        if ((m[n]?.对玩家态度 ?? 0) >= 15) return false
+        if (g.pendingMotion?.isAlly && g.pendingMotion?.sponsor === n) return false
+        return true
+      })
       .sort((a, b) => {
         const pa = (hitGray && a === '露西娅·凯恩' ? 50 : 0) + (hitHall && (a === '海因里希·克劳斯' || a === '玛格丽特·霍恩') ? 40 : 0) - (m[a]?.对玩家态度 || 0)
         const pb = (hitGray && b === '露西娅·凯恩' ? 50 : 0) + (hitHall && (b === '海因里希·克劳斯' || b === '玛格丽特·霍恩') ? 40 : 0) - (m[b]?.对玩家态度 || 0)
@@ -4731,19 +4860,48 @@
     }
   }
 
+  const SEAT_DEPT_ORDER = ['secretariat', 'security', 'guards', 'cabinet', 'propaganda', 'military', 'industry']
+
+  function heroNativeDeptId(g) {
+    if (!g?.sd) return ''
+    const heroName = g.sd.主角?.姓名 || ''
+    const replaced = g.sd.替位原名 || ''
+    if (Number.isInteger(g.i) && g.i >= 0 && g.i < SEAT_DEPT_ORDER.length) {
+      return SEAT_DEPT_ORDER[g.i]
+    }
+    for (const spec of Object.values(DEPT_SPECS)) {
+      if (spec.owner === heroName || (replaced && spec.owner === replaced)) return spec.id
+    }
+    return ''
+  }
+
   function ensureDepartments(g) {
     if (!g?.sd) return {}
     const heroName = g.sd.主角?.姓名 || ''
+    const replaced = g.sd.替位原名 || ''
+    const nativeId = heroNativeDeptId(g)
+    const heroAlive = g.sd.主角?.身份状态 === '在任' || !g.sd.主角?.身份状态
     g.departments ??= {}
     for (const spec of Object.values(DEPT_SPECS)) {
+      const isHeroNative = spec.id === nativeId || spec.owner === heroName || (!!replaced && spec.owner === replaced)
       if (!g.departments[spec.id]) {
-        const isHeroNative = spec.owner === heroName
         g.departments[spec.id] = {
           id: spec.id,
-          holder: spec.owner,
-          originalOwner: spec.owner,
+          holder: isHeroNative ? heroName : spec.owner,
+          originalOwner: isHeroNative ? heroName : spec.owner,
           mode: isHeroNative ? 'native' : 'native_npc',
           grantedTurn: 0
+        }
+      } else if (isHeroNative && heroName) {
+        // 兼容旧的自创人物存档：若本职部门此前因未匹配到自创姓名而被误标为空缺或仍挂替位原名，自动修复归属给当前主角
+        const cur = g.departments[spec.id]
+        const brokenCustom = cur.holder === replaced || cur.holder === spec.owner || (cur.mode === 'vacant' && heroAlive)
+        if (brokenCustom) {
+          cur.holder = heroName
+          cur.originalOwner = heroName
+          cur.mode = 'native'
+        } else if (cur.originalOwner === replaced || cur.originalOwner === spec.owner) {
+          cur.originalOwner = heroName
         }
       }
     }
@@ -4756,7 +4914,12 @@
     const members = g.sd.主席团成员 || {}
     const hero = g.sd.主角
     const heroName = hero?.姓名 || ''
+    const nativeId = heroNativeDeptId(g)
     for (const d of Object.values(depts)) {
+      if (d.id === nativeId && d.mode === 'native' && heroName && (hero?.身份状态 === '在任' || !hero?.身份状态)) {
+        d.holder = heroName
+        continue
+      }
       if (!d.holder || d.holder === heroName) continue
       const m = members[d.holder]
       const inactive = !m || m.状态 !== '在任' || !!g.restraints?.[d.holder]?.suspended
@@ -6539,7 +6702,7 @@
     setupCampaign,careerReport,auditSnapshot,scenarios,objectives,goals,ensure, prepare, sync, privateView, finish, brief, relation, stance, publicStance,
     contact, voices, getSchedule, dossierChains, createInvestigationDossier, tickProvinces, ensureDossiers,
     ensureLocations, updateLocations, applyDirectorLocations, presenceMap, CAPITAL_LOCATIONS, deptName,
-    refillRivalAP, spendRivalAP, createAllyMotion, maybeProposeRivalMotion, resolveRivalMotion, checkPendingMotion, sanitizeArchiveTitles,
+    refillRivalAP, spendRivalAP, createAllyMotion, submitAgentMotion, maybeProposeRivalMotion, resolveRivalMotion, checkPendingMotion, sanitizeArchiveTitles,
     checkEndgameCoup, evaluateEnding, detectActiveCrisis, runCrisisFirefighting,
     shouldTriggerDispatch, maybeGenerateDispatch, resolveDispatch,
     syncWorldNarrativeState, adjustFear, computePurgeSupport, executeAssistedPurge,
@@ -6555,7 +6718,7 @@
     previewPlenum, MEDAL_SPECS, computeEarnedMedals, execFundOperation, markProvinceStabilized,
     PROVINCE_CRISIS_POOLS, maybeTriggerMilestoneCrisis, checkCoverupBombs,
     isArmedSeat, triggerArmedMidgameGrab, findDesperateArmedRival, syncMidgameGrabs, runRivalCounterPvp,
-    checkPlayerBlitzCounter, hasFullMilitaryTakeover,
+    checkPlayerBlitzCounter, hasFullMilitaryTakeover, isRebelLiberatedNode,
     WHITE_EAGLE_UNIT, isPlayerWarOwner, ensureWhiteEagle,
     GOVERNANCE_PLATFORMS, EPILOGUE_CHAPTERS, normalizeManifesto, buildEpilogueDossier
   }

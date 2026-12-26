@@ -500,3 +500,80 @@ dialog:has(.glb-studio){width:min(980px,96%)}
 .chr-card.unlocked{border-left:3px solid #dfb872;background:#191b1c}
 .chr-card.locked{opacity:.52}
 .chr-card small{display:block;margin-top:4px;font-size:11.5px;color:#a79e8d}
+/* 首都军推：战区和行动指令保持在同一视野内 */
+dialog:has(#warLive){width:min(1280px,97vw);max-height:96dvh}
+dialog:has(#warLive) .office>h2{font-size:22px;margin:4px 0 10px}
+#warLive{font-size:13px;line-height:1.45}
+.wl-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(292px,29%);gap:12px;align-items:start}
+.wl-board,#warDetail{min-width:0}
+.wl-top,.wl-methods,#warRadio,.wl-force div{display:flex;align-items:center;gap:10px}
+.wl-top{border-block:1px solid #bba17144;flex-wrap:wrap;padding:6px 0;gap:5px 22px;color:#c5bdab}
+.wl-top b{color:#e6c68e;margin-left:5px}
+#warReplay{margin-left:auto;padding:4px 9px;font-size:12px}
+#warDetail{background:linear-gradient(120deg,#222a2d,#13191d);border:1px solid #b89a6344;padding:14px;box-sizing:border-box}
+#warDetail h3{margin:4px 0;font-size:23px;color:#f3dfba}
+#warDetail p{font-size:13px;margin:5px 0 12px;line-height:1.5;color:#d0c6b5}
+.wl-title small{color:#ceac77;letter-spacing:1px}
+.wl-methods{gap:5px}
+.wl-methods button,#warNodeBtns button{flex:1;min-width:0;font-size:13px;padding:8px 2px;white-space:normal}
+#warLive button[aria-pressed=true]{border-color:#ddbb7f;color:#f6dfb4;background:#372f22;box-shadow:inset 0 -2px #c69b60}
+#warDetail .wl-hint{margin:8px 0;min-height:39px}
+.wl-risk{border-left:2px solid #7dbc99;padding:6px 9px;background:#17251f;color:#a5d1b9;font-size:12px}
+.wl-risk.warn{border-color:#ce6855;background:#321c19;color:#ffb6a1}
+#warCommit{display:block;width:100%;margin:10px 0;padding:10px;background:linear-gradient(110deg,#862e24,#b54b34);border-color:#ca7257;color:#fff0d7;font-weight:bold;letter-spacing:1px}
+#warCommit:disabled{background:#242a2d;color:#b5afa1;border-color:#594d41;opacity:1}
+.wl-force{padding:8px 0;border-top:1px solid #c4b08f30;font-size:12px}
+.wl-force b{font-weight:500;color:#d5c6a9}
+.wl-force div{margin-top:4px;color:#c0b9aa}
+.wl-force em{font:12px system-ui;text-align:right;min-width:68px}
+.wl-force i,.wl-force u{height:5px;display:block;background:#363d3d}
+.wl-force i{flex:1}
+.wl-force u{background:#d28a6d}
+.wl-force.atk u{background:#79b7a3}
+#warDetail details{padding:5px 0 0;background:none;margin:0;border:none}
+#warDetail summary{font-size:12px;color:#baad99}
+#warRadio{background:#151d21;border:1px solid #826e4e77;padding:9px 12px;flex-wrap:wrap;gap:4px 16px;color:#cfc3ab}
+#warRadio b{color:#e8c28b}
+#warRadio.won b{color:#9edfb3}
+#warRadio.held b{color:#eca18c}
+#warNodeBtns{display:flex;gap:5px;margin:8px 0 0;flex-wrap:nowrap}
+#warNodeBtns small{margin-left:6px;color:#baab8f;font-size:11px}
+#warLive .war-map-viewport{touch-action:pan-y}
+#warLive .war-map-viewport.zoomed{touch-action:none}
+#warLive .war-legend{gap:6px 16px}
+#warLive .war-layers,#warLive .war-zoom{gap:3px}
+#warLive .war-toolbar button{padding:5px 8px}
+.wl-unit,.wl-wave{pointer-events:none}
+.wl-wave{animation:wl-wave .55s ease-out 2 both}
+@keyframes wl-wave{from{r:32;opacity:1}to{r:82;opacity:0}}
+.wl-playing .tac-arrow-group>g:not(.wl-unit),.wl-pending .tac-arrow-group>g:not(.wl-unit){display:none}
+.wl-pending #warRadio{background:linear-gradient(100deg,#172125 20%,#4a3e29,#172125 75%);background-size:200%;animation:wl-wait 1.7s infinite}
+@keyframes wl-wait{to{background-position:200% 0}}
+@media(max-width:850px){
+ .wl-layout{grid-template-columns:1fr;gap:8px}
+ #warLive .war-toolbar{gap:4px;padding:5px}
+ #warLive .war-toolbar button{font-size:11px;padding:5px}
+ #warNodeBtns button{font-size:12px;padding:5px 1px}
+ #warNodeBtns small{display:block;margin:0}
+ #warDetail{padding:9px}
+ #warDetail h3{font-size:18px;display:inline;margin-right:6px}
+ #warDetail .wl-title p{display:inline;font-size:11px}
+ .wl-title small{display:block}
+ .wl-methods{margin-top:6px}
+ #warDetail .wl-hint{min-height:0}
+ #warRadio{font-size:12px;padding:6px}
+ #warLive .wl-top{gap:4px 10px;font-size:12px}
+}
+@media(prefers-reduced-motion:reduce){#warLive *{animation:none!important;transition:none!important}}
+.wl-tip,.wl-stamp{position:absolute;pointer-events:none;color:#f3e4c8;background:#10181af5;border:1px solid #c5a56d;box-shadow:0 3px 10px #0009;font:12px/1.4 system-ui;padding:6px 9px}
+.wl-tip{max-width:92%}
+.wl-stamp{transform:translate(-50%,-50%);color:#ffac96;border:3px double currentColor;padding:5px 13px;text-align:center;animation:wl-stamp 2.35s both;white-space:nowrap}
+.wl-stamp.won{color:#9cdeb9}
+.wl-stamp b{display:block;font:700 clamp(15px,2vw,20px)/1.35 serif;letter-spacing:.1em}
+.wl-stamp small{font-size:12px;color:#eee2ce}
+.wl-impact{animation:wl-strike .42s both}
+@keyframes wl-stamp{0%{opacity:0;scale:1.4}12%,80%{opacity:1;scale:1}100%{opacity:0}}
+@keyframes wl-strike{from{scale:.2;opacity:.25}40%{opacity:1}to{scale:1.5;opacity:0}}
+#warLive.wl-quiet *{animation:none!important;transition:none!important}
+#warLive .wl-unit{filter:drop-shadow(0 1px 3px black)}
+@media(max-width:600px){.wl-stamp{padding:2px 6px}.wl-stamp small{font-size:10px}}

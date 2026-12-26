@@ -16,6 +16,11 @@ const start=(scenario,i=0)=>rt.start({mode:'preset',i,scenario,seed:'12AB',shuff
 async function test(){
  for(let i=0;i<7;i++){
   let g=start(7,i)
+  const opening=g.log[0], lines=opening.blocks.filter(b=>b.type==="speech")
+  assert.equal(lines.length,2)
+  assert.ok(lines.every(b=>b.id==="chairman"&&opening.body.includes(b.text)))
+  assert.match(opening.body,/留给自己的日子恐怕不多/)
+  assert.ok(lines[1].text.startsWith(g.sd.主角.姓名.replace(/[（(].*/, "").split("·").at(-1)+"同志"))
   assert.equal(g.sd.最高主席.手腕,20)
   assert.equal(g.sd.最高主席.合法性,100)
   assert.equal(g.sd.世界状态.天数,0)
