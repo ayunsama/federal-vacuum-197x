@@ -246,7 +246,7 @@ async function api(b) {
     fs.renameSync(slot(i) + '.tmp', slot(i))
     return outView
   }
-  check(['turn', 'start', 'undo', 'director', 'privateChat', 'dispatch', 'funds', 'epilogue'].includes(b.op), '未知操作')
+  check(['turn', 'start', 'undo', 'director', 'privateChat', 'dispatch', 'funds', 'resolveCoverup', 'resolveHook', 'silenceWitness', 'epilogue'].includes(b.op), '未知操作')
   check(!busy, '本轮尚未结束')
   busy = true
   try {
@@ -275,12 +275,24 @@ async function api(b) {
     } else if (b.op === 'funds') {
       check(old && old.turn === b.turn && old.id === b.id, '进度已变，请重新读档')
       g = rt.execFunds(old, b)
+    } else if (b.op === 'resolveCoverup') {
+      check(old && old.turn === b.turn && old.id === b.id, '进度已变，请重新读档')
+      g = rt.resolveCoverup(old, b)
+    } else if (b.op === 'resolveHook') {
+      check(old && old.turn === b.turn && old.id === b.id, '进度已变，请重新读档')
+      g = rt.resolveHook(old, b)
+    } else if (b.op === 'silenceWitness') {
+      check(old && old.turn === b.turn && old.id === b.id, '进度已变，请重新读档')
+      g = rt.silenceWitness(old, b)
     } else if (b.op === 'epilogue') {
       check(old && old.id === b.id, '存档已切换，请刷新页面后重试')
       g = await rt.generateEpilogueChapter(old, b, cfg)
     } else {
       check(old && old.turn === b.turn && old.id === b.id, '进度已变，请重新读档')
       g = await rt.turn(old, b, cfg)
+      if (g && g.__confirmOnly) {
+        return { needsConfirmation: true, riskPreview: g.riskPreview }
+      }
     }
     rt.ensureCommit(g)
     fs.writeFileSync(slot(i) + '.tmp', JSON.stringify(g))

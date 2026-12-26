@@ -117,7 +117,7 @@ const HELP_TOPICS={
   tip:'每次正式表决或游说前，先赶到现场免费聊几句摸清动向，几乎零成本。'
  },
  action_自由行动:{
-  title:'自由行动（1 AP · 24 种全沙盘奇谋原子）',
+  title:'自由行动（1 AP · 30 种全沙盘奇谋原子 · 含高危风险核验）',
   tag:'全沙盘高自由度奇谋',
   what:'你想干的任何政治奇谋都能直接打字下令——支持 24 种沙盘原子组合效果，几乎能撬动游戏里的每一块核心系统。',
   steps:[
@@ -1256,8 +1256,94 @@ function setupScenarios(){
  }
  pick.onchange()
 }
+function openCoverupModal(){
+ const pc=g?.pendingCoverup
+ if(!pc)return
+ const left=Math.max(0,(pc.deadlineTurn||0)-(g.turn||0))
+ const vault=g.sd?.主角?.机密档案库||{}
+ const hasDossier=Object.values(vault).some(f=>f&&f.目标===pc.target&&!f.已销毁)
+ modal(`<div class="office cab coverup-modal">
+  <div class="meta" style="color:#b83c2e;font-weight:700">中枢绝密急件 · 0 AP 应急定性（距流言失控余 ${left} 轮）</div>
+  <h2>《死因通告定性》· ${esc(pc.short)} 身亡善后</h2>
+  <p style="margin:6px 0 12px;line-height:1.65"><b>${esc(pc.target)}</b> 已在中枢行动中身亡（方式：${pc.mode==='public'?'公开现场枪决':pc.mode==='secret'?'暗室秘密处决':'流血交锋击毙'}）。现场目击活口：<b>${esc(pc.witness||'内部值班人员')}</b>。你必须立即拍板官方对外口径，否则流言将于 ${left} 轮后引爆全联邦。</p>
+  <div class="coverup-opts">
+   <button type="button" class="cabItem coverup-opt" data-cover="medical"><b>A. 宣布「突发心梗 / 医疗抢救无效」体面发丧</b><small>${pc.mode==='public'?'警告：当众开枪硬称心梗将遭中枢嗤笑（合法性 −8）；':'无宣传部配合需耗 8 秘密资金，可压住初步恐慌（合法性 +5~+8，紧张度 −9）；'}保留活口暗雷，须后续封口。</small></button>
+   <button type="button" class="cabItem coverup-opt" data-cover="treason"><b>B. 宣布「勾结境外武装叛国，现场伏法」</b><small>${hasDossier?'档案库存在目标卷宗！可顺势抛出坐实罪名（合法性 +12，紧张度 −5，委员态度 +6）并拆除隐瞒暗雷。':'当前缺乏目标卷宗，强行栽赃仅小幅止血（合法性 +4），未结盟委员态度 −8、紧张度 +4。'}</small></button>
+   <button type="button" class="cabItem coverup-opt danger" data-cover="purge_terror"><b>C. 发布最高应急戒严令「肃清反党阴谋集团」</b><small>正式锁定【血色大清洗】路线：军警控制 +8，全员忌惮 +20，全会获刺刀威慑加成（军警≥65 全团 +10）；代价：合法性 −6，罗斯战备 +14，西欧渗透 +10。</small></button>
+  </div>
+ </div>`)
+ document.querySelectorAll('.coverup-opt').forEach(btn=>btn.onclick=()=>task(async()=>{
+  const choice=btn.dataset.cover
+  $('dialog').close()
+  g=await api('resolveCoverup',{id:g.id,turn:g.turn,target:pc.target,choice})
+  play()
+  flashTransition('官方死因通告已签发',choice==='purge_terror'?'最高应急戒严令生效 · 联邦进入血色肃反态':'中枢口径已统一 · 请留意后续暗流','red')
+ }))
+}
+function openWitnessModal(bomb){
+ if(!bomb)return
+ const pr=g.sd?.主角?.政治资源||{}
+ modal(`<div class="office cab coverup-modal">
+  <div class="meta" style="color:#b83c2e;font-weight:700">绝密暗雷预警 · 0 AP 封口处置</div>
+  <h2>活口目击威胁 · ${esc(bomb.witness||'内部证人')}</h2>
+  <p style="margin:6px 0 12px;line-height:1.65">围绕《${esc(bomb.title)}》，活口证人 <b>${esc(bomb.witness||'内部证人')}</b> 随时可能被敌对派系挖出并当众捅破（穿帮将导致合法性 −26、紧张度 +20）。</p>
+  <div class="coverup-opts">
+   <button type="button" class="cabItem wit-opt" data-m="bribe" ${(pr.秘密资金||0)<10?'disabled':''}><b>重金收买并外派高升封口（耗 10 秘密资金）</b><small>稳妥彻底拆除穿帮暗雷，不损合法性。（当前秘资：${esc(pr.秘密资金||0)}）</small></button>
+   <button type="button" class="cabItem wit-opt danger" data-m="eliminate" ${(pr.军警控制||0)<35?'disabled':''}><b>秘密灭口清除活口（需军警控制 ≥ 35）</b><small>不花秘密资金，直接拆除暗雷，但合法性 −8、紧张度 +8。（当前军警：${esc(pr.军警控制||0)}）</small></button>
+  </div>
+ </div>`)
+ document.querySelectorAll('.wit-opt').forEach(btn=>btn.onclick=()=>task(async()=>{
+  const method=btn.dataset.m
+  $('dialog').close()
+  g=await api('silenceWitness',{id:g.id,turn:g.turn,target:bomb.target,method})
+  play()
+  flashTransition(method==='eliminate'?'活口已被清除':'重金封口完成','秘密处决穿帮暗雷已拆除','gold')
+ }))
+}
+function openWorldHookModal(hk){
+ if(!hk)return
+ modal(`<div class="office cab coverup-modal">
+  <div class="meta" style="color:#8f6b32;font-weight:700">动态局势涌现 · ${esc(hk.typeLabel||'中枢风波')}（0 AP 应急处置）</div>
+  <h2>${esc(hk.title)}</h2>
+  <p style="margin:6px 0 12px;line-height:1.65">${esc(hk.detail)}</p>
+  <div class="coverup-opts">
+   <button type="button" class="cabItem hk-opt" data-c="suppress"><b>迅速压制平息（耗 4 政治资本或 5 秘密资金）</b><small>稳住局势：合法性 +4，紧张度 −5。</small></button>
+   <button type="button" class="cabItem hk-opt" data-c="exploit"><b>${hk.type==='witness_defect'?'秘密接应线人（耗 4 秘密资金）':'借题发挥反击造势'}</b><small>${hk.type==='witness_defect'?'直接获取 1 份指向目标政敌的新卷宗入库。':'借势打击对手威信 −6，我方政治资本 +5，紧张度 +3。'}</small></button>
+   <button type="button" class="cabItem hk-opt" data-c="ignore"><b>冷处理并撤下简报</b><small>不耗资源，立即消除该提示。</small></button>
+  </div>
+ </div>`)
+ document.querySelectorAll('.hk-opt').forEach(btn=>btn.onclick=()=>task(async()=>{
+  const choice=btn.dataset.c
+  $('dialog').close()
+  g=await api('resolveHook',{id:g.id,turn:g.turn,hookId:hk.id,choice})
+  play()
+  flashTransition('动态局势已处置','《'+hk.title+'》处理完毕','gold')
+ }))
+}
+function openHighRiskConfirmModal(risk,payload,onConfirmed){
+ const isExtreme=risk.level==='EXTREME'
+ modal(`<div class="office cab highrisk-modal ${isExtreme?'extreme':''}">
+  <div class="meta" style="color:#b83c2e;font-weight:700">机要秘书紧急风险核验 · 尚未扣除行动点</div>
+  <h2>${esc(risk.title||'高危指令确认')}</h2>
+  <div class="hr-meta"><span>主检定属性：<b>${esc(risk.stat||'机密')}</b></span><span>预估难度：<b>DC ${esc(risk.dc||14)}</b></span>${risk.targetName?`<span>指向目标：<b>${esc(risk.targetName)}</b></span>`:''}</div>
+  <div class="hr-quote">「首长，您刚下达的指令——『${esc(risk.actionText||'')}』——已触及中枢极高风险红线，一旦落印将不可逆转，请您最后核准！」</div>
+  <ul class="hr-list">${(risk.consequences||[]).map(c=>`<li>${esc(c)}</li>`).join('')}</ul>
+  <div class="hr-btns">
+   <button type="button" class="red" id="hrConfirmBtn">执意签发执行（扣 1 AP 掷骰）</button>
+   <button type="button" id="hrCancelBtn">撤回指令 · 重新权衡</button>
+  </div>
+ </div>`)
+ $('#hrCancelBtn').onclick=()=>$('dialog').close()
+ $('#hrConfirmBtn').onclick=()=>{
+  $('dialog').close()
+  onConfirmed({ ...payload, confirmed: true, cachedPlan: risk.cachedPlan })
+ }
+}
 function affairs(){
  const rows=[],add=(text,go)=>rows.push({text,go})
+ if(g.pendingCoverup)add('【紧急】死因定性 · '+g.pendingCoverup.short+'（余 '+Math.max(0,(g.pendingCoverup.deadlineTurn||0)-(g.turn||0))+' 轮）',openCoverupModal)
+ for(const bm of g.activeWitnessBombs||[])add('【暗雷】活口证人 · '+(bm.witness||'内部目击者'),()=>openWitnessModal(bm))
+ for(const hk of g.worldHooks||[])add('【动态】'+hk.typeLabel+' · '+hk.title,()=>openWorldHookModal(hk))
  if(g.pendingMotion)add('待表决 · '+(g.pendingMotion.title||g.pendingMotion.text||'主席团议案'),()=>delegate('表决政敌议案'))
  if(g.pendingDispatch)add('待签批 · '+g.pendingDispatch.title,openDispatchModal)
  if(g.endgameCoup?.active)add('平定政变 · 剩余 '+g.endgameCoup.roundsLeft+' 轮',()=>wargamePanel())
@@ -1735,7 +1821,7 @@ function status(){
  ${info('我方资源 · 个人能力',personalPanel(h,g.deptBonuses)+renderHeroSkillCards(h))}
  ${renderDeptDrawer()}
  ${window.FedMeta?FedMeta.renderSidebarHub(g):''}
- <div class="rivals"><div class="meta between"><span>主席团席位　/　地点 · AP · 态度 · 阴谋 · 私聊</span>${helpBtn('rivals_panel')}</div>${Object.entries(s.主席团成员).map(([k,m])=>{const seat=g.seats?.[k];const symSeat=g.symView?.seats?.find(x=>x.name===k);const loc=seat?.location||'联邦大厦';const same=m.状态==='在任'&&loc===(w.地点||'一号官邸');const res=g.restraints?.[k];const rap=seat?.ap??2,rapMax=seat?.apMax??2;const pid=data.people.find(a=>a.姓名===k)?.id||'gregory';const ri=seatRoleInfo(k);const pCnt=(g.privateChats?.[k]||[]).length;const canChat=m.状态==='在任'&&!g.end;const seatAvatar=window.FedMeta?FedMeta.renderExprPortrait(pid,seat?.publicStance||m.状态,k,k):img(pid);const symBadge=data?.config?.mode==='multi_sym'&&symSeat?`<span class="loc-tag sym-ai-tag" title="独立模型对称政敌：合法性 ${symSeat.legality} / 资本 ${symSeat.capital} / 军警 ${symSeat.security} / 资金 ${symSeat.funds} / 持卷 ${symSeat.dossierCount}">${esc(symSeat.modelLabel||'对称AI')}</span>`:'';return `<div class="line" title="${esc(ri.label)}｜所在地点：${esc(loc)}｜政敌剩余行动点：${esc(rap)}/${esc(rapMax)}${res?'｜受决议约束：'+esc(res.title):''}｜政治压力：${esc(seat?.pressure||'')}">${seatAvatar}<div>${esc(k.split('·').at(-1))} ${symBadge}<span class="loc-tag ${same?'here':/匹兹堡|途中|未抵京|未抵华盛顿|未抵首都/.test(loc)?'far':''}">${same?'同场·':''}${esc(loc)}</span><span class="loc-tag ${rap>0?'rap':'rap-zero'}" title="本 6 小时时段政敌剩余行动点">AP ${esc(rap)}/${esc(rapMax)}</span>${res?'<span class="loc-tag bound">受约束</span>':''}${canChat?`<button type="button" class="pc-mini-btn ${pCnt?'has-msg':''}" onclick="openPrivateChat('${esc(k)}')" title="打开与 ${esc(k)}（${esc(ri.label)}）的一对一独立私聊小窗（0 AP，独立记忆）">${same?'密谈':'红机'}${pCnt?'·'+Math.ceil(pCnt/2):''}</button>`:''}<small>${ri.deptShort?esc(ri.deptShort)+' · ':''}${esc(seat?.publicStance||m.状态)}${seat?.conditionMet?' · 已允条件':''}${data?.config?.mode==='multi_sym'&&symSeat?' · 合法'+symSeat.legality+' 资'+symSeat.capital+' 军'+symSeat.security+' 卷'+symSeat.dossierCount:''}</small></div><em>${esc(m.对玩家态度)}</em><span class="bar" title="阴谋 ${esc(m.阴谋进度)}%"><i style="width:${pct(m.阴谋进度)}%"></i></span></div>`}).join('')}</div>
+ <div class="rivals"><div class="meta between"><span>主席团席位　/　地点 · AP · 态度 · 阴谋 · 私聊</span>${helpBtn('rivals_panel')}</div>${Object.entries(s.主席团成员).map(([k,m])=>{const seat=g.seats?.[k];const symSeat=g.symView?.seats?.find(x=>x.name===k);const loc=seat?.location||'联邦大厦';const same=m.状态==='在任'&&loc===(w.地点||'一号官邸');const res=g.restraints?.[k];const rap=seat?.ap??2,rapMax=seat?.apMax??2;const pid=data.people.find(a=>a.姓名===k)?.id||'gregory';const ri=seatRoleInfo(k);const pCnt=(g.privateChats?.[k]||[]).length;const canChat=m.状态==='在任'&&!g.end;const isDead=['已处决','当场击毙','已身亡'].includes(m.状态);const seatAvatar=window.FedMeta?FedMeta.renderExprPortrait(pid,seat?.publicStance||m.状态,k,k):img(pid);const symBadge=data?.config?.mode==='multi_sym'&&symSeat?`<span class="loc-tag sym-ai-tag" title="独立模型对称政敌：合法性 ${symSeat.legality} / 资本 ${symSeat.capital} / 军警 ${symSeat.security} / 资金 ${symSeat.funds} / 持卷 ${symSeat.dossierCount}">${esc(symSeat.modelLabel||'对称AI')}</span>`:'';return `<div class="line ${isDead?'seat-dead':''}" title="${esc(ri.label)}｜所在地点：${esc(loc)}｜政敌剩余行动点：${esc(rap)}/${esc(rapMax)}${res?'｜受决议约束：'+esc(res.title):''}｜政治压力：${esc(seat?.pressure||'')}">${seatAvatar}<div>${esc(k.split('·').at(-1))} ${symBadge}<span class="loc-tag ${same?'here':/匹兹堡|途中|未抵京|未抵华盛顿|未抵首都/.test(loc)?'far':''}">${same?'同场·':''}${esc(loc)}</span><span class="loc-tag ${rap>0?'rap':'rap-zero'}" title="本 6 小时时段政敌剩余行动点">AP ${esc(rap)}/${esc(rapMax)}</span>${isDead?'<span class="loc-tag dead-tag">'+esc(m.状态)+'</span>':''}${res?'<span class="loc-tag bound">受约束</span>':''}${canChat?`<button type="button" class="pc-mini-btn ${pCnt?'has-msg':''}" onclick="openPrivateChat('${esc(k)}')" title="打开与 ${esc(k)}（${esc(ri.label)}）的一对一独立私聊小窗（0 AP，独立记忆）">${same?'密谈':'红机'}${pCnt?'·'+Math.ceil(pCnt/2):''}</button>`:''}<small>${ri.deptShort?esc(ri.deptShort)+' · ':''}${esc(seat?.publicStance||m.状态)}${seat?.conditionMet?' · 已允条件':''}${data?.config?.mode==='multi_sym'&&symSeat?' · 合法'+symSeat.legality+' 资'+symSeat.capital+' 军'+symSeat.security+' 卷'+symSeat.dossierCount:''}</small></div><em>${esc(m.对玩家态度)}</em><span class="bar" title="阴谋 ${esc(m.阴谋进度)}%"><i style="width:${pct(m.阴谋进度)}%"></i></span></div>`}).join('')}</div>
  ${data?.config?.mode==='multi_sym'&&g.symView?.visibleWhispers?.length?info('多模型对称截获密电 · '+g.symView.visibleWhispers.length,g.symView.visibleWhispers.slice().reverse().map(w=>`<div class="sym-whisper-item"><b>${esc(w.from.split('·').at(-1))} → ${esc(w.to.split('·').at(-1))}</b><small>第${w.turn}轮</small><p>${esc(w.message)}</p></div>`).join('')):''}
  ${renderBlocsPanel(s.地方与部门票仓)}
  ${renderDossiersPanel(h.机密档案库,h.密谋承诺,g.lastAudience)}
@@ -2958,11 +3044,22 @@ function renderPrivateChatDrawer(){
       ?`<div class="pc-pact-card"><div><b>${ico('relations')}对方发出正式结盟邀约（0 AP 当场立约）</b><small>拟定条款：${esc(item.offerTerms||'在主席团关键表决中互为声援、共进退')}</small></div><div class="pc-pact-btns"><button type="button" class="red pc-accept-pact" data-terms="${esc(item.offerTerms||'')}" ${!canAffordPact?'disabled title="政治资本不足 '+pactCost+'"':''}>签字缔结同盟（耗 ${pactCost} 政资）</button><button type="button" class="pc-decline-pact">暂缓婉拒</button></div></div>`
       :''
   ):''
+  const dp=!isUser&&item.dealProposal?item.dealProposal:null
+  const dealBox=dp?(
+   dp.status==='accepted'
+    ?`<div class="pc-pact-card signed pc-deal-card"><b>✓ 已完成密约筹码交割 · ${esc(dp.title)}</b><small>${esc(dp.summary)}</small></div>`
+    :dp.status==='rejected'
+     ?`<div class="pc-pact-card declined pc-deal-card"><b>已婉拒此项筹码交换</b><small>${esc(dp.title)}</small></div>`
+     :!g.end&&active
+      ?`<div class="pc-pact-card pc-deal-card"><div><b>⚖ 结构化密约交换（0 AP 原子交割）· ${esc(dp.title)}</b><small>对方筹码：${esc(dp.giveLabel||dp.summary)}<br>索要条件：${esc(dp.askLabel||'')}</small></div><div class="pc-pact-btns"><button type="button" class="red pc-accept-deal">签署密约交割</button><button type="button" class="pc-reject-deal">婉拒条件</button></div></div>`
+      :''
+  ):''
   return `<div class="pc-msg ${isUser?'user':'rival'} ${item.proactive?'proactive':''}">
    <div class="pc-meta"><b>${isUser?esc(s.主角.姓名.split('·').at(-1))+'（我方私密）':esc(who)+(item.mood?' · '+esc(item.mood):'')}</b>${proTag}<span>${item.day?'第'+item.day+'天 ':''}${esc(item.time||'')}</span>${deltaTag}${ttsBtn}</div>
    <div class="pc-txt">${esc(item.text)}</div>
    ${!isUser&&item.stanceHint?`<div class="pc-hint">私下口风：${esc(item.stanceHint)}</div>`:''}
    ${pactOfferBox}
+   ${dealBox}
    ${motionBtn}
   </div>`
  }).join(''):`<div class="dir-empty">这是你与 <b>${esc(who)}</b> 的一对一加密红机频道（<b>0 AP · 不推进时间</b>）：<br>• 本频道严格保密，其余委员无从知晓；AI 委员也会在关键局势下<b>主动拨通你的红机串联或求结盟</b><br>• 谈妥条件后可在窗内当场签字立约，盟友还可在此受邀发起主席团联名提案</div>`
@@ -3033,6 +3130,17 @@ function renderPrivateChatDrawer(){
  }))
  el.querySelectorAll('.pc-decline-pact').forEach(b=>b.onclick=()=>task(async()=>{
   g=await api('privateChat',{id:g.id,turn:g.turn,who,action:'declinePact'})
+  renderPrivateChatDrawer()
+ }))
+ el.querySelectorAll('.pc-accept-deal').forEach(b=>b.onclick=()=>task(async()=>{
+  $('#notice').textContent='正在与 '+who.split('·').at(-1)+' 交割密约筹码…'
+  g=await api('privateChat',{id:g.id,turn:g.turn,who,action:'acceptDeal'})
+  play()
+  renderPrivateChatDrawer()
+  flashTransition('红机密约交割生效','双方筹码已按协议严格落盘','gold')
+ }))
+ el.querySelectorAll('.pc-reject-deal').forEach(b=>b.onclick=()=>task(async()=>{
+  g=await api('privateChat',{id:g.id,turn:g.turn,who,action:'rejectDeal'})
   renderPrivateChatDrawer()
  }))
  const logBox=$('#pcLog');if(logBox)logBox.scrollTop=logBox.scrollHeight
@@ -3203,6 +3311,7 @@ function nightOffice(i){
 
 function play(i=g.log.length-1){
  currentLogIndex=i
+ document.body.classList.toggle('blood-purge-mode',!!(g&&g.bloodPurgeMode))
  const s=g.sd,h=s.主角,w=s.世界状态,v=g.log[i],past=i!==g.log.length-1
  document.body.classList.add('reading')
  const uiMode=getUiMode(),isFocus=uiMode==='focus'
@@ -3831,11 +3940,32 @@ function play(i=g.log.length-1){
  const b=Object.fromEntries('kind text who attendance bloc other skill file node method region place stat voteChoice lobbyTarget lobbyPayMode payMode'.split(' ').map(k=>[k,val(k)]))
  b.bribeWithFunds=$('#bribeSwitch')?.checked?'1':''
  const prevDay=g.sd.世界状态.天数
+ const turnPayload={...b,id:g.id,turn:g.turn,who:b.who||Object.keys(s.主席团成员)[0],bloc:b.bloc||data.blocs[0]}
+ const runTurnReq=async(payload)=>{
+  const res=await api('turn',payload)
+  if(res&&res.needsConfirmation&&res.riskPreview){
+   openHighRiskConfirmModal(res.riskPreview,payload,(confirmedPayload)=>task(async()=>{
+    $('#notice').textContent='已核准高危指令，正在掷骰结算第 '+nextTurn+' 轮…'
+    const finalRes=await api('turn',confirmedPayload)
+    g=finalRes
+    const lat=g.log.at(-1)
+    play()
+    if(lat?.deltas)showDeltaToasts(lat.deltas)
+    if(g.pendingCoverup)flashTransition('中枢喋血 · 须定性死因','请立刻点击政务待办拍板《死因通告定性》','red')
+    else flashTransition('高危奇谋已落印','已按确定性规则引擎完成结算','red')
+   }))
+   return false
+  }
+  g=res
+  return true
+ }
+ let committed=false
  try{
-  g=await api('turn',{...b,id:g.id,turn:g.turn,who:b.who||Object.keys(s.主席团成员)[0],bloc:b.bloc||data.blocs[0]})
+  committed=await runTurnReq(turnPayload)
  }finally{
   timers.forEach(clearTimeout)
  }
+ if(!committed)return
  if(g._mode&&data.config&&data.config.mode!==g._mode){
   data.config.mode=g._mode;modeName()
   if(g._mode==='demo')flashTransition('当前已处于「本地演示」无模型模式','请点右上角「模型设置」重新启用大模型（已升级为自动持久化保存）','red')

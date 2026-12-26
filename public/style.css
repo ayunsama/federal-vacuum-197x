@@ -1482,3 +1482,19 @@ body.ui-focus-mode .rail{max-width:820px;margin:0 auto 10px}
 body:not(.ui-focus-mode) .pro-tools-fold{border:0;background:transparent;margin-top:4px}
 body:not(.ui-focus-mode) .pro-tools-fold>summary{display:none}
 body:not(.ui-focus-mode) .pro-tools-fold .pro-tools-body{padding:0}
+
+
+/* vNext: Execution, Coverup, High-Risk & Deal UI */
+.rivals .line.seat-dead{opacity:.66;filter:grayscale(.55);background:rgba(138,32,26,.06);border-left:2px solid #8a201a}
+.loc-tag.dead-tag{background:#7d1d18;color:#fceae8;border:1px solid #b83c2e;font-weight:700}
+body.blood-purge-mode{--accent:#9e221b}
+body.blood-purge-mode .top{border-bottom:2px solid #8e211b;box-shadow:0 2px 12px rgba(142,33,27,.18)}
+.coverup-modal .coverup-opts{display:flex;flex-direction:column;gap:8px;margin-top:8px}
+.coverup-modal .coverup-opt,.coverup-modal .wit-opt,.coverup-modal .hk-opt{display:flex;flex-direction:column;align-items:flex-start;gap:4px;text-align:left;padding:10px 12px}
+.coverup-modal .coverup-opt small,.coverup-modal .wit-opt small,.coverup-modal .hk-opt small{color:#665c50;line-height:1.45;font-weight:400}
+.coverup-modal .coverup-opt.danger,.coverup-modal .wit-opt.danger{border-color:#9e221b;background:rgba(158,34,27,.06)}
+.highrisk-modal .hr-meta{display:flex;flex-wrap:wrap;gap:10px;margin:8px 0;padding:8px 10px;background:rgba(158,34,27,.08);border:1px solid rgba(158,34,27,.28);font-size:13px}
+.highrisk-modal .hr-quote{margin:8px 0;padding:8px 12px;border-left:3px solid #9e221b;background:#f7f1e6;color:#2b231c;font-style:italic;line-height:1.6}
+.highrisk-modal .hr-list{margin:8px 0 14px 18px;padding:0;line-height:1.65;color:#4a332b;font-size:13px}
+.highrisk-modal .hr-btns{display:flex;gap:10px;justify-content:flex-end}
+.pc-deal-card{border-left:3px solid #8f6b32!important;background:rgba(143,107,50,.09)!important}

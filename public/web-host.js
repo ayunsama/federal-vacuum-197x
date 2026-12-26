@@ -287,7 +287,7 @@
       return outView
     }
 
-    check(['turn', 'start', 'undo', 'director', 'privateChat', 'dispatch', 'funds', 'epilogue'].includes(op), '未知操作')
+    check(['turn', 'start', 'undo', 'director', 'privateChat', 'dispatch', 'funds', 'resolveCoverup', 'resolveHook', 'silenceWitness', 'epilogue'].includes(op), '未知操作')
     check(!busy, '本轮尚未结束')
     busy = true
     try {
@@ -316,12 +316,24 @@
       } else if (op === 'funds') {
         check(old && old.turn === args.turn && old.id === args.id, '进度已变，请重新读档')
         g = rt.execFunds(old, args)
+      } else if (op === 'resolveCoverup') {
+        check(old && old.turn === args.turn && old.id === args.id, '进度已变，请重新读档')
+        g = rt.resolveCoverup(old, args)
+      } else if (op === 'resolveHook') {
+        check(old && old.turn === args.turn && old.id === args.id, '进度已变，请重新读档')
+        g = rt.resolveHook(old, args)
+      } else if (op === 'silenceWitness') {
+        check(old && old.turn === args.turn && old.id === args.id, '进度已变，请重新读档')
+        g = rt.silenceWitness(old, args)
       } else if (op === 'epilogue') {
         check(old && old.id === args.id, '存档已切换，请刷新页面后重试')
         g = await rt.generateEpilogueChapter(old, args, cfg)
       } else {
         check(old && old.turn === args.turn && old.id === args.id, '进度已变，请重新读档')
         g = await rt.turn(old, args, cfg)
+        if (g && g.__confirmOnly) {
+          return { needsConfirmation: true, riskPreview: g.riskPreview }
+        }
       }
       rt.ensureCommit(g)
       writeRawSlot(i, g)
